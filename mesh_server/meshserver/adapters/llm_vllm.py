@@ -56,6 +56,17 @@ _TOOL_PARSERS = ("qwen3_xml", "qwen3_coder", "hermes")
 _KV_DTYPES = {"fp8", "fp8_e4m3", "fp8_e5m2", "fp8_inc", "int8"}
 
 
+def _vget(cfg: Any, name: str, default: Any = None) -> Any:
+    """cfg value via the runtime-mutable overlay when present."""
+    eff = getattr(cfg, "effective", None)
+    if callable(eff):
+        try:
+            return eff(name)
+        except Exception:
+            return default
+    return getattr(cfg, name, default)
+
+
 class VllmAdapter(LlmAdapter):
     """vLLM `serve` subprocess serving one HF safetensors repo."""
 
@@ -170,26 +181,22 @@ class VllmAdapter(LlmAdapter):
         """VRAM peak: vLLM pre-allocates gpu-memory-utilization × total
         (weights + KV pool + CUDA graphs), so the honest need is exactly
         that reservation — not weights+ctx arithmetic."""
-        eff = getattr(cfg, "effective", None)
-
-        def _get(name: str, d: Any = None) -> Any:
-            if callable(eff):
-                try:
-                    return eff(name)
-                except Exception:
-                    return d
-            return getattr(cfg, name, d)
-
-        util = float(cls.gpu_util or _get("vllm_gpu_util", 0.72) or 0.72)
+        util = float(cls.gpu_util or _vget(cfg, "vllm_gpu_util", 0.9) or 0.9)
         from meshserver.memory import total_vram_mb
 
         total = total_vram_mb()
         if total:
             return util * total
         # probeless fallback: weights + fp8 KV at the effective ctx
-        ctx = int(_get("llm_ctx", 0) or cls.context_len or 0)
+        ctx = int(_vget(cfg, "vllm_max_len", 0) or _vget(cfg, "llm_ctx", 0) or cls.context_len or 0)
         kv_bpt = int(getattr(cls, "kv_bytes_per_token", 0) or 0)
         return float(cls.est_mem_mb or 0) + ctx * kv_bpt * 0.5 / 1e6
+
+    @classmethod
+    def per_request_ctx(cls, cfg: Any, served: int) -> int:
+        """vllm_max_len wins — it IS the served --max-model-len (a real
+        per-request bound), independent of the shared llm_ctx knob."""
+        return int(_vget(cfg, "vllm_max_len", 0) or 0) or served
 
     # -- server ------------------------------------------------------------- #
 
@@ -229,14 +236,13 @@ class VllmAdapter(LlmAdapter):
                 "or set MESH_LLM_VLLM_BIN"
             )
         prefix, flavor = resolved
-        effective = getattr(self.cfg, "effective", None)
 
         def get(name: str, d: Any = None) -> Any:
-            return effective(name) if effective else getattr(self.cfg, name, d)
+            return _vget(self.cfg, name, d)
 
-        ctx = int(get("llm_ctx", 0) or self.context_len or 16384)
+        ctx = int(get("vllm_max_len", 0) or get("llm_ctx", 0) or self.context_len or 16384)
         seqs = int(get("llm_parallel", 1) or 1)
-        util = float(self.gpu_util or get("vllm_gpu_util", 0.72) or 0.72)
+        util = float(self.gpu_util or get("vllm_gpu_util", 0.9) or 0.9)
         argv = prefix + (
             [self.hf_repo] if flavor == "serve" else ["--model", self.hf_repo]
         )

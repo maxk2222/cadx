@@ -39,6 +39,7 @@ def _cfg(tmp_path: Path, **over) -> SimpleNamespace:
         "vllm_enforce_eager": False,
         "vllm_kv_dtype": "",
         "vllm_quantization": "",
+        "vllm_max_len": 0,
     }
     vals.update(over)
     return SimpleNamespace(
@@ -169,6 +170,16 @@ def test_per_request_ctx_unshared(tmp_path):
     # vLLM's --max-model-len IS the per-request bound — never divided by
     # parallel the way llama.cpp's shared pool is
     assert cls.per_request_ctx(_cfg(tmp_path), 131072) == 131072
+    # vllm_max_len overrides the shared llm_ctx knob
+    cfg = _cfg(tmp_path, vllm_max_len=98304)
+    assert cls.per_request_ctx(cfg, 131072) == 98304
+
+
+def test_vllm_max_len_overrides_llm_ctx(tmp_path):
+    a = _adapter(tmp_path)
+    a.cfg = _cfg(tmp_path, vllm_max_len=98304)
+    s = " ".join(a.server_argv(1))
+    assert "--max-model-len 98304" in s
 
 
 def test_memory_ledger_split(tmp_path, monkeypatch):

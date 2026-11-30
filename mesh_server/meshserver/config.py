@@ -90,6 +90,7 @@ RUNTIME_MUTABLE: dict[str, tuple[type, str]] = {
     "vllm_enforce_eager": (bool, "next_model_load"),
     "vllm_kv_dtype": (str, "next_model_load"),
     "vllm_quantization": (str, "next_model_load"),
+    "vllm_max_len": (int, "next_model_load"),
 }
 
 
@@ -422,6 +423,14 @@ class ServerConfig:
     # apply here and are rejected with a warning, never silently mapped
     vllm_kv_dtype: str = field(
         default_factory=lambda: os.environ.get("MESH_LLM_VLLM_KV_DTYPE", "")
+    )
+    # --max-model-len override for the vllm backend only: 0 = llm_ctx. The
+    # backends budget ctx differently — llama.cpp slices a shared pool
+    # (ctx//parallel per request) while vLLM's max_model_len is a real
+    # per-request bound that must fit in what the gpu_util reservation
+    # leaves for KV after weights+activations+graphs
+    vllm_max_len: int = field(
+        default_factory=lambda: _env_int("MESH_LLM_VLLM_MAX_LEN", 0)
     )
     # --quantization override: "" = engine auto-detect from the checkpoint's
     # quantization_config; set "modelopt" for builds that need the explicit
