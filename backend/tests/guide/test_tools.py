@@ -1500,9 +1500,10 @@ def test_write_streak_breaker() -> None:
     error-class breaker never saw it; args/prose varied, so repeat_streak
     never fired; condensation kept erasing the model's memory.
 
-    The entity-keyed breaker warns inside the ok result at 4, blocks with
-    a streak-exempt guardrail at 6 (showing the stored content), and
-    re-escalates to an honest error at 12 so a truly stuck model aborts."""
+    Byte-identical writes are pure no-ops: they warn inside the ok result
+    on the first repeat, block with a streak-exempt guardrail (showing the
+    stored content) on the second, and re-escalate to an honest error at
+    2x so a truly stuck model aborts."""
     import asyncio
 
     from kiara.guide.state import GuideStep, GuideSubStep
@@ -1532,21 +1533,21 @@ def test_write_streak_breaker() -> None:
         executor=None,
     )
     base = {"step": "12", "index": "2", "text": "check the short pipe crimp"}
-    # writes 1-3: plain ok; writes 4-6: ok + convergence warning
-    for n in (1, 2, 3):
-        r = asyncio.run(sess._dispatch("update_sub_step", dict(base)))
-        assert r["ok"] and "warning" not in r, (n, r)
-    for n in (4, 5, 6):
+    # write 1: plain ok; writes 2-3: ok + identical-payload warning
+    r = asyncio.run(sess._dispatch("update_sub_step", dict(base)))
+    assert r["ok"] and "warning" not in r, r
+    for n in (2, 3):
         r = asyncio.run(sess._dispatch("update_sub_step", dict(base)))
         assert r["ok"] and "warning" in r, (n, r)
-    # write 7: blocked — streak-exempt, carries the stored content
-    r = asyncio.run(sess._dispatch("update_sub_step", dict(base, text="rewritten again")))
+        assert "byte-identical" in r["warning"], r
+    # write 4: blocked — streak-exempt, carries the stored content
+    r = asyncio.run(sess._dispatch("update_sub_step", dict(base)))
     assert r["ok"] is False and r["_streak_exempt"] and "stored content" in r["error"], r
     assert "Rohr l70" in r["error"], r
     # the entity was NOT written by the blocked call
     assert state.steps[0].sub_steps[2].text == "check the short pipe crimp"
-    # blocked retries stay exempt until 2x cap, then honestly error
-    for _ in range(5):
+    # blocked retries stay exempt until 2x payload cap, then honestly error
+    for _ in range(2):
         r = asyncio.run(sess._dispatch("update_sub_step", dict(base)))
         assert r["ok"] is False and r["_streak_exempt"], r
     r = asyncio.run(sess._dispatch("update_sub_step", dict(base)))
@@ -1556,6 +1557,57 @@ def test_write_streak_breaker() -> None:
         sess._dispatch("update_sub_step", {"step": "12", "index": "1", "text": "v"})
     )
     assert r["ok"], r
+
+
+def test_write_streak_breaker_entity_churn() -> None:
+    """Same entity, VARYING payload (the step-10 polish loop): the entity
+    counter catches churn the identical-payload track cannot — warn inside
+    the result at 2, streak-exempt guardrail at the 5th write, honest
+    error at 9."""
+    import asyncio
+
+    from kiara.guide.state import GuideStep, GuideSubStep
+
+    ctx = MagicMock()
+    ctx.runtime_settings = MagicMock(guide_image_budget=4)
+    state = GuideState(output_dir="/tmp/x")
+    state.steps = [
+        GuideStep(
+            number=10,
+            title="Bogen",
+            text="x",
+            sub_steps=[
+                GuideSubStep(action="insert", part="Rohrbogen", target="l500"),
+            ],
+        )
+    ]
+    sess = GuideToolSession(
+        ctx,
+        mission="steps",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,  # type: ignore[arg-type]
+        guide_assets=[],
+        executor=None,
+    )
+    # writes 1-4 run (warns from 2 on); write 5 blocked-exempt, 9th honest error
+    for n in (1, 2, 3, 4):
+        r = asyncio.run(
+            sess._dispatch(
+                "update_step",
+                {"number": "10", "text": f"variant {n}", "display_text": f"d{n}"},
+            )
+        )
+        assert r["ok"], (n, r)
+        if n >= 2:
+            assert "warning" in r, (n, r)
+    r = asyncio.run(sess._dispatch("update_step", {"number": "10", "text": "v5", "display_text": "d5"}))
+    assert r["ok"] is False and r["_streak_exempt"] and "stored content" in r["error"], r
+    for _ in range(3):
+        r = asyncio.run(sess._dispatch("update_step", {"number": "10", "text": "vx", "display_text": "dx"}))
+        assert r["ok"] is False and r["_streak_exempt"], r
+    r = asyncio.run(sess._dispatch("update_step", {"number": "10", "text": "vx", "display_text": "dx"}))
+    assert r["ok"] is False and not r.get("_streak_exempt"), r
 
 
 def test_write_streak_counts_successes_only() -> None:

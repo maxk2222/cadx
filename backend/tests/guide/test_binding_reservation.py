@@ -404,3 +404,97 @@ async def test_resolve_open_mates_fails_honestly_when_nothing_open() -> None:
     out = await resolve_open_mates(sess, {})
     assert out["ok"] is False
     assert "no open bridge legs" in out["error"]
+
+
+def test_audit_rows_carry_semantic_orientation() -> None:
+    """Live bug (eval 20261130-220142): every joint's normal_dot was -1.0 —
+    the PERFECT antiparallel mate — and the reviewer invented the opposite
+    convention ('should be +1.0') and filed phantom blockers. Rows must
+    state the orientation semantically and the audit must ship the
+    convention legend so the scalar never has to be guessed."""
+    from kiara.guide.assembly_tools import joint_geometry_audit
+
+    casing = _part(
+        "casing",
+        [PortInfo(name="sock", pos=[0, 0, 10], axis=[0, 0, 1], gender="male")],
+    )
+    adapter = _part(
+        "adapter",
+        [PortInfo(name="plug", pos=[0, 0, 0], axis=[0, 0, -1], gender="male")],
+    )
+    tf_host = solver.identity_transform()
+    tf_ad = solver.identity_transform()
+    tf_ad[2][3] = 10.0  # plug lands exactly on the socket mouth
+    casing_i = AssemblyInstance(
+        part_id="casing", instance_id="casing#1", transform=tf_host, placed_in_step=1
+    )
+    adapter_i = AssemblyInstance(
+        part_id="adapter", instance_id="adapter#1", transform=tf_ad, placed_in_step=2
+    )
+    asm = AssemblyState(
+        instances=[casing_i, adapter_i],
+        joints=[
+            {
+                "step": 2,
+                "moving_instance": "adapter#1",
+                "fixed_instance": "casing#1",
+                "moving_part": "adapter",
+                "fixed_part": "casing",
+                "moving_port": "plug",
+                "fixed_port": "sock",
+            }
+        ],
+    )
+    sess = _sess([casing, adapter], assembly=asm)
+    audit = joint_geometry_audit(sess)
+    assert "normal_dot_convention" in audit
+    row = next(r for r in audit["joints"] if r["joint"] == "adapter#1→casing#1")
+    assert row["normal_dot"] == pytest.approx(-1.0, abs=1e-3)
+    assert row["orientation"] == "antiparallel_ok"
+    assert row["ok"] is True
+
+
+def test_audit_orientation_names_a_flipped_mate() -> None:
+    """The same semantic label must flag the REAL defect: moving-port axis
+    parallel to the socket axis (+1.0) = seated on the wrong side."""
+    from kiara.guide.assembly_tools import joint_geometry_audit
+
+    casing = _part(
+        "casing",
+        [PortInfo(name="sock", pos=[0, 0, 10], axis=[0, 0, 1], gender="male")],
+    )
+    adapter = _part(
+        "adapter",
+        [PortInfo(name="plug", pos=[0, 0, 0], axis=[0, 0, 1], gender="male")],
+    )
+    tf_host = solver.identity_transform()
+    tf_ad = solver.identity_transform()
+    tf_ad[2][3] = 10.0
+    asm = AssemblyState(
+        instances=[
+            AssemblyInstance(
+                part_id="casing", instance_id="casing#1", transform=tf_host, placed_in_step=1
+            ),
+            AssemblyInstance(
+                part_id="adapter", instance_id="adapter#1", transform=tf_ad, placed_in_step=2
+            ),
+        ],
+        joints=[
+            {
+                "step": 2,
+                "moving_instance": "adapter#1",
+                "fixed_instance": "casing#1",
+                "moving_part": "adapter",
+                "fixed_part": "casing",
+                "moving_port": "plug",
+                "fixed_port": "sock",
+            }
+        ],
+    )
+    sess = _sess([casing, adapter], assembly=asm)
+    audit = joint_geometry_audit(sess)
+    row = audit["joints"][0]
+    assert row["normal_dot"] == pytest.approx(1.0, abs=1e-3)
+    assert row["orientation"] == "flipped"
+    assert row["ok"] is False
+    assert audit["bad_joints"], audit

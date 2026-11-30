@@ -167,7 +167,51 @@ def through_hole(
         height = depth + 1.0  # 1 mm overshoot above the workplane
         z_mid = (1.0 - depth) / 2
 
+    def _column_spans() -> tuple[float, bool]:
+        """(contiguous material mm below the workplane, material above it)
+        measured along the hole's own column — the whole-part bbox would
+        credit a strut standing BESIDE the hole to the column (the bound
+        hole snippets legitimately punch through a host plate that way)."""
+        locs = Locations._get_context()
+        frames = locs.locations if locs is not None else [Pos()]
+        below = 0.0
+        above = False
+        step = 0.25
+        down_cap = float(depth) + 0.5
+        for f in frames:
+
+            def at(z: float, _f=f) -> tuple[float, float, float]:
+                v = (_f * Pos(0, 0, z)).position
+                return (v.X, v.Y, v.Z)
+
+            z = -step
+            while -z <= down_cap and ctx.part.is_inside(at(z)):
+                below = max(below, -z)
+                z -= step
+            for za in (0.5, 1.0, 1.5):
+                if ctx.part.is_inside(at(za)):
+                    above = True
+        return below, above
+
     def make() -> None:
+        if depth is not None:
+            # depth is a BLIND-hole depth measured BELOW the workplane. If
+            # the cutter exits the part's far side while material still
+            # continues above the hole column, the declared blind hole
+            # cannot exist: the classic "through_hole(d, depth=L) on the
+            # bottom face yields a solid rod with a 1mm dimple" trap, and
+            # its mid-plane variant that punches through downward. Fail
+            # with the two correct spellings instead of shipping it.
+            below, above = _column_spans()
+            if depth > below + 0.1 and above:
+                raise ValueError(
+                    f"through_hole(depth={depth:g}) only finds {below:.1f} mm of "
+                    "material below the workplane while the hole column "
+                    "continues above it — the hole exits the far face "
+                    "instead of ending blind. For a through hole omit "
+                    "`depth` entirely; for a blind hole put the workplane "
+                    "on the face the hole starts from."
+                )
         with Locations(Pos(0, 0, z_mid)):
             Cylinder(radius=r, height=height, mode=Mode.SUBTRACT)
         if csk_dia and csk_dia > diameter:

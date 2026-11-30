@@ -74,11 +74,18 @@ _WRITE_ENTITY_TOOLS = {
     "update_step": lambda a: str(a.get("number", "")),
     "update_sub_step": lambda a: f"{a.get('step', '')}:{a.get('index', '')}",
 }
-# writes 4+ carry an in-result warning; once _WRITE_BLOCK_AT writes are
+# writes 2+ carry an in-result warning; once _WRITE_BLOCK_AT writes are
 # stored the next call is blocked (streak-exempt), and past 2x that the
 # honest error returns so a truly stuck mission aborts
-_WRITE_WARN_AT = 4
-_WRITE_BLOCK_AT = 6
+_WRITE_WARN_AT = 2
+_WRITE_BLOCK_AT = 4
+# byte-identical writes are pure no-ops (idempotent rewrites) — they
+# escalate on their own track: warn on the first repeat, guardrail-block
+# the second, honest error at 2x. A model polishing the same step text in
+# a loop hit the warn at write 4 of 6 while the mission died on budget —
+# identical payload is detectable far earlier than entity churn.
+_PAYLOAD_WARN_AT = 2
+_PAYLOAD_BLOCK_AT = 3
 # page-image streak hint: sequential get_page_image reads burn the doc
 # mission's small call budget — a model that paged 22 images one by one
 # died on budget without ever calling classify_pages. The counter only
@@ -304,6 +311,8 @@ class GuideToolSession(ToolSession):
         # (tool, entity-key) -> successful write count for the write-streak
         # breaker; successful page-image reads for the triage hint
         self._write_counts: dict[tuple[str, str], int] = {}
+        # ((name, entity), args-json) -> successful identical-payload writes
+        self._payload_counts: dict[tuple[Any, str], int] = {}
         self._page_image_calls = 0
         # PDF images already attached this session: the transport dedupes
         # by bytes so a refetch returns literally nothing — a model that
@@ -369,10 +378,8 @@ class GuideToolSession(ToolSession):
         # same entity count up — warns inside the result, then blocks
         # with a streak-exempt guardrail, then re-escalates to an honest
         # error so a model that ignores the guardrail aborts the mission
-        wkey_fn = _WRITE_ENTITY_TOOLS.get(name)
-        wkey = (name, wkey_fn(args)) if wkey_fn else None
-        wn = self._write_counts.get(wkey, 0) if wkey else 0
-        gate = self._write_streak_gate(name, args, wn) if wkey else None
+        wtrack = self._write_track(name, args)
+        gate = self._write_streak_gate(name, args, wtrack[1], wtrack[3]) if wtrack else None
         if gate is not None:
             return gate
         handler = getattr(self, f"_tool_{name}", None)
@@ -392,15 +399,13 @@ class GuideToolSession(ToolSession):
         if sig is not None and isinstance(res, dict) and not res.get("ok"):
             self._reject_counts[sig] = self._reject_counts.get(sig, 0) + 1
         self._dead_pair_count(name, args, res)
-        if wkey and isinstance(res, dict) and res.get("ok"):
+        if wtrack and isinstance(res, dict) and res.get("ok"):
+            wkey, wn, psig, pn = wtrack
             self._write_counts[wkey] = wn + 1
-            if wn + 1 >= _WRITE_WARN_AT:
-                res["warning"] = (
-                    f"this entity was already updated {wn + 1}x in this "
-                    "mission — verify it is now correct and move on; "
-                    "rewriting without new information burns the call "
-                    "budget"
-                )
+            self._payload_counts[psig] = pn + 1
+            warn = self._write_warn(wn + 1, pn + 1)
+            if warn:
+                res["warning"] = warn
         if name == "get_page_image" and isinstance(res, dict) and res.get("ok"):
             self._page_image_calls += 1
             if self._page_image_calls >= _PAGE_IMAGE_HINT_AT:
@@ -514,30 +519,69 @@ class GuideToolSession(ToolSession):
             }
         return res
 
+    def _write_track(
+        self, name: str, args: dict[str, Any]
+    ) -> tuple[tuple[str, str], int, tuple[Any, str], int] | None:
+        """(entity key, entity writes, payload sig, identical-payload writes)
+        for the write tools in _WRITE_ENTITY_TOOLS — None otherwise."""
+        wkey_fn = _WRITE_ENTITY_TOOLS.get(name)
+        if wkey_fn is None:
+            return None
+        wkey = (name, wkey_fn(args))
+        psig = (wkey, json.dumps(args, sort_keys=True, default=str))
+        return (
+            wkey,
+            self._write_counts.get(wkey, 0),
+            psig,
+            self._payload_counts.get(psig, 0),
+        )
+
+    def _write_warn(self, wn: int, pn: int) -> str | None:
+        """In-result convergence warning on a successful write — the
+        identical-payload track names the no-op; the entity track names
+        the churn. Escalation lives in _write_streak_gate."""
+        if pn >= _PAYLOAD_WARN_AT:
+            return (
+                f"this exact write already succeeded {pn}x — "
+                "byte-identical rewrites change nothing and only burn "
+                "the call budget; verify the stored content and move on"
+            )
+        if wn >= _WRITE_WARN_AT:
+            return (
+                f"this entity was already updated {wn}x in this "
+                "mission — verify it is now correct and move on; "
+                "rewriting without new information burns the call "
+                "budget"
+            )
+        return None
+
     def _write_streak_gate(
-        self, name: str, args: dict[str, Any], wn: int
+        self, name: str, args: dict[str, Any], wn: int, pn: int
     ) -> dict[str, Any] | None:
         """Block an entity write once _WRITE_BLOCK_AT writes are already
         stored: streak-exempt guardrail (with the stored content) up to
         2x the cap, then the honest error so a truly stuck mission can
-        abort — an exempt-forever response is its own loop."""
-        if wn < _WRITE_BLOCK_AT:
+        abort — an exempt-forever response is its own loop. A byte-identical
+        repeat (pn) hits the same wall earlier at _PAYLOAD_BLOCK_AT."""
+        if wn < _WRITE_BLOCK_AT and pn < _PAYLOAD_BLOCK_AT:
             return None
         wkey = (name, _WRITE_ENTITY_TOOLS[name](args))
         self._write_counts[wkey] = wn + 1
-        if wn >= _WRITE_BLOCK_AT * 2:
+        self._payload_counts[(wkey, json.dumps(args, sort_keys=True, default=str))] = pn + 1
+        if wn >= _WRITE_BLOCK_AT * 2 or pn >= _PAYLOAD_BLOCK_AT * 2:
             return {
                 "ok": False,
                 "error": f"'{name}' already wrote this entity {wn}x "
-                "in this mission — the mission cannot make progress "
-                "this way.",
+                f"({pn}x with these exact arguments) in this mission — "
+                "the mission cannot make progress this way.",
             }
         stored = json.dumps(self._entity_snapshot(name, args), ensure_ascii=False)
         return {
             "ok": False,
             "_streak_exempt": True,
             "error": f"'{name}' already wrote this entity {wn}x in "
-            f"this mission — stored content: {stored}. If it is still "
+            f"this mission ({pn}x with these exact arguments) — "
+            f"stored content: {stored}. If it is still "
             "wrong, state WHICH field and why in a plan note, then "
             "done_mission; blind rewrites cannot converge.",
         }

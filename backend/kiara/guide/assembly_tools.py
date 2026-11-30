@@ -788,6 +788,7 @@ def _cache_candidates(s: GuideToolSession, cands: list[dict[str, Any]]) -> list[
         cid = uuid.uuid4().hex[:12]
         s._preview_cache[cid] = c
         row = {k: v for k, v in c.items() if k != "transform"}
+        row["orientation"] = _orientation_label(c.get("normal_dot"))
         row["candidate_id"] = cid
         out.append(row)
     # bound the cache
@@ -1829,6 +1830,7 @@ async def place_instance(s: GuideToolSession, a: dict[str, Any]) -> dict[str, An
         "step": step_no,
         "joint_gap_mm": cand.get("joint_gap_mm"),
         "normal_dot": cand.get("normal_dot"),
+        "orientation": _orientation_label(cand.get("normal_dot")),
     }
 
 
@@ -2546,6 +2548,19 @@ def _bbox_gap(a: tuple[Any, Any], b: tuple[Any, Any]) -> float:
     return float(np.linalg.norm(d))
 
 
+def _orientation_label(ndot: Any) -> str | None:
+    """Semantic read of a mate normal_dot for model-facing output — the
+    raw scalar needs solver convention knowledge (-1.0 = the correct
+    antiparallel mate) that a reviewer otherwise has to guess (observed:
+    it invented 'should be +1.0' and filed a phantom blocker)."""
+    if ndot is None:
+        return None
+    nd = float(ndot)
+    if nd <= POSTHOC_NDOT_GATE:
+        return "antiparallel_ok"
+    return "flipped" if nd > 0.5 else "angled"
+
+
 def joint_geometry_audit(s: GuideToolSession) -> dict[str, Any]:
     """Deterministic physical audit — shared by the validator tool, the
     review-write guard and the emit path so every gate sees THE SAME
@@ -2641,6 +2656,7 @@ def joint_geometry_audit(s: GuideToolSession) -> dict[str, Any]:
             "joint": f"{mv.instance_id or mv.part_id}→{fx.instance_id or fx.part_id}",
             "gap_mm": round(gap, 4),
             "normal_dot": round(ndot, 4),
+            "orientation": _orientation_label(ndot),
             "allow_mm": round(allow, 2),
             "ok": ok,
         }
@@ -2669,6 +2685,11 @@ def joint_geometry_audit(s: GuideToolSession) -> dict[str, Any]:
         if not ok:
             bad.append(row)
     return {
+        "normal_dot_convention": (
+            "-1.0 = perfect antiparallel mate (correct); +1.0 = flipped "
+            "onto the wrong side; 'ok' and 'orientation' already encode it — "
+            "only ok:false rows need action"
+        ),
         "joints": rows,
         "bad_joints": bad,
         "buried_instances": buried,
@@ -2846,6 +2867,7 @@ def _materialize_declared_mates(
                     "part": pid,
                     "gap_mm": round(gap, 2),
                     "normal_dot": round(ndot, 3),
+                    "orientation": _orientation_label(ndot),
                 }
             )
             log.info(

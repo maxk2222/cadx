@@ -4,7 +4,7 @@ A deterministic PRE-ASSEMBLY pass may already have placed some or all required i
 
 For each assembly step's sub_steps, in order:
 1. Pick the part to place. If it's the FIRST part overall: `solve_free_preview` with hint "on table" → `place_instance`.
-2. Else: `find_matching_ports` (part × target) → `solve_attachment_preview` with the best port pair → inspect the candidates (collision_free, joint_gap_mm, normal_dot) → `place_instance` with the best `candidate_id`.
+2. Else: `find_matching_ports` (part × target) → `solve_attachment_preview` with the best port pair → inspect the candidates (collision_free, joint_gap_mm, normal_dot — `-1.0` is the correct antiparallel mate; a value near `+1.0` means flipped onto the wrong side) → `place_instance` with the best `candidate_id`.
 3. No usable ports? `solve_env_preview` (driven by the step text) or `solve_free_preview` with the spatial hint from the sub-step's `side` field.
 4. Wrong orientation? `rotate_instance`. Wrong place entirely? `unplace_instance` and redo — NEVER leave a bad placement. A placed part whose second declared mate (bridge leg) is still open? `resolve_open_mates` — place_instance cannot close it once the step's count is met.
 5. After each step: `render_assembly` and LOOK at it. Parts floating, interpenetrating, or upside-down → fix now (reset_step if needed).

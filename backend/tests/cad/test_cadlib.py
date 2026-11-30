@@ -180,6 +180,38 @@ def test_through_hole_default_still_cuts_full_depth():
     assert not p.part.is_inside((0.0, 0.0, 9.0))
 
 
+def test_through_hole_depth_below_workplane_raises():
+    """Live bug (eval 20261130-213930): `through_hole(16.2, depth=70)` on
+    `Locations(Pos(0,0,0))` — the BOTTOM face of a 70mm rod. depth cuts
+    BELOW the workplane, so the cutter bit 1mm into the part and shipped
+    a solid rod with a dimple; downstream port extraction found no top
+    mouth and the guide could never mate the rod. The guard must fail
+    honestly when depth exceeds the material under the workplane while
+    material still extends above it."""
+    with pytest.raises(ValueError, match="material below the workplane"), BuildPart():
+        Box(22, 22, 70, align=_ALIGN_MIN)  # z = 0..70
+        cadlib.through_hole(16.2, depth=70, on=Pos(0, 0, 0))
+
+
+def test_through_hole_depth_midplane_punchthrough_raises():
+    """Same trap from a mid-plane workplane: depth longer than the
+    material below punches out the far side — never a blind hole."""
+    with pytest.raises(ValueError, match="material below the workplane"), BuildPart():
+        Box(22, 22, 70, align=_ALIGN_MIN)
+        cadlib.through_hole(10.0, depth=50, on=Pos(0, 0, 30))
+
+
+def test_through_hole_depth_on_bottom_face_is_legit():
+    """``on=<bottom face>`` flips the workplane so 'below' points INTO the
+    part — a real through hole spelled with depth must keep working."""
+    with BuildPart() as p:
+        Box(22, 22, 70, align=_ALIGN_MIN)
+        bot = p.faces().sort_by(Axis.Z)[0]
+        cadlib.through_hole(10.0, depth=70, on=bot)
+    assert not p.part.is_inside((0.0, 0.0, 1.0))
+    assert not p.part.is_inside((0.0, 0.0, 69.0))
+
+
 def test_safe_fillet_empty_selection_returns_zero():
     """An empty/stale edge selection must not crash — safe_fillet retries
     down to min_radius then reports 0.0 so the part stays valid."""

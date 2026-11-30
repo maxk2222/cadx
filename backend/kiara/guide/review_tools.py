@@ -82,7 +82,11 @@ def _audit_evidence(s: GuideToolSession) -> tuple[bool, list[str]]:
 
         audit = joint_geometry_audit(s)
         for b in audit["bad_joints"]:
-            evidence.append(f"joint {b['joint']}: gap={b['gap_mm']}mm nd={b['normal_dot']}")
+            evidence.append(
+                f"joint {b['joint']}: gap={b['gap_mm']}mm "
+                f"orientation={b.get('orientation', '?')} "
+                f"(nd={b['normal_dot']}; -1.0 is the correct antiparallel mate)"
+            )
         for b in audit["buried_instances"]:
             evidence.append(
                 f"{b['instance']} is {round(b['buried_frac'] * 100)}% inside other parts"
