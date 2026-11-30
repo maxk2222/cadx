@@ -26,6 +26,7 @@ from typing import Any
 from meshserver.adapters.llm_base import LlmAdapter
 from meshserver.adapters.llm_gguf import make_gguf_adapter
 from meshserver.adapters.llm_mlx import make_mlx_adapter
+from meshserver.adapters.llm_vllm import make_vllm_adapter
 from meshserver.logging import get_logger
 from meshserver.schemas import ModelInfo, RegisterModelRequest
 
@@ -150,13 +151,40 @@ def _builtin_gguf() -> list[type[LlmAdapter]]:
     ]
 
 
+def _builtin_vllm() -> list[type[LlmAdapter]]:
+    """linux-cuda: safetensors checkpoints via `vllm serve` (NVFP4/FP8 —
+    entries stay in the catalog as a download menu; available() reflects
+    whether the dedicated .venv-vllm exists on this host)."""
+    return [
+        make_vllm_adapter(
+            "RadixArk/DaisyRose-27B-NVFP4",
+            id="daisyrose-27b-nvfp4",
+            name="DaisyRose 27B NVFP4 (vLLM, ~14 GB — Qwen3.8 RL finetune)",
+            vision=True,
+            tools=True,
+            ctx=262144,
+            # ~14 GB weights transit host RAM at load + engine overhead;
+            # VRAM admission is gpu_util × total (vram_need_mb override)
+            est_mb=16000,
+            quant="nvfp4",
+            mamba_align=True,  # Qwen3.8 hybrid: 48/64 linear-attention layers
+            mtp=True,  # in-checkpoint MTP draft head → free spec-decode
+            kv_bytes_per_token=262144,  # fp16-equiv; vram fallback halves for fp8
+        ),
+    ]
+
+
 def builtin_llm_classes() -> list[type[LlmAdapter]]:
     """Curated defaults — the platform's native backend only: MLX quants on
     Apple Silicon, llama.cpp GGUFs elsewhere (so CUDA/ROCm hosts
-    automatically see their matching variants)."""
+    automatically see their matching variants); linux hosts additionally
+    see the vLLM safetensors catalog."""
     if platform.system() == "Darwin" and platform.machine() == "arm64":
         return _builtin_mlx()
-    return _builtin_gguf()
+    out = _builtin_gguf()
+    if platform.system() == "Linux":
+        out += _builtin_vllm()
+    return out
 
 
 # -- custom entries --------------------------------------------------------- #
@@ -238,6 +266,15 @@ def _entry_to_class(entry: dict) -> type[LlmAdapter] | None:
             )
             return None
         return make_gguf_adapter(repo, list(files), mmproj=entry.get("mmproj"), **common)
+    if backend == "vllm":
+        return make_vllm_adapter(
+            repo,
+            quant=str(entry.get("quant") or ""),
+            gpu_util=float(entry.get("gpu_util") or 0),
+            mamba_align=bool(entry.get("mamba_align")),
+            mtp=bool(entry.get("mtp")),
+            **common,
+        )
     log.warning("llm.custom.unknown_backend", repo=repo, backend=backend)
     return None
 

@@ -84,6 +84,12 @@ RUNTIME_MUTABLE: dict[str, tuple[type, str]] = {
     "llm_flash_attn": (bool, "next_model_load"),
     "llm_apc": (bool, "next_model_load"),
     "llm_kv_scheme": (str, "next_model_load"),
+    # vLLM backend suite (managed `vllm serve` subprocess — feature-probed)
+    "vllm_bin": (str, "immediate"),
+    "vllm_gpu_util": (float, "next_model_load"),
+    "vllm_enforce_eager": (bool, "next_model_load"),
+    "vllm_kv_dtype": (str, "next_model_load"),
+    "vllm_quantization": (str, "next_model_load"),
 }
 
 
@@ -389,6 +395,37 @@ class ServerConfig:
     # --kv-quant-scheme (only emitted together with llm_kv_bits)
     llm_kv_scheme: str = field(
         default_factory=lambda: os.environ.get("MESH_LLM_KV_SCHEME", "")
+    )
+
+    # --- vLLM backend suite (vllm serve subprocess; linux-cuda hosts) --------
+    # vllm CLI path override — install_llm_vllm.sh creates the dedicated
+    # mesh_server/.venv-vllm (torch/triton/flashinfer stay out of the
+    # shared venv); empty = vllm on PATH, then import-probe fallback
+    vllm_bin: str = field(
+        default_factory=lambda: os.environ.get("MESH_LLM_VLLM_BIN", "")
+    )
+    # --gpu-memory-utilization: fraction of total VRAM vLLM pre-allocates
+    # for weights + KV pool + CUDA graphs. <1.0 deliberately — image/mesh
+    # models co-reside on the same card; 0.72 ≈ 23 GB on a 32 GB card
+    vllm_gpu_util: float = field(
+        default_factory=lambda: _env_float("MESH_LLM_VLLM_GPU_UTIL", 0.72)
+    )
+    # --enforce-eager: skip CUDA-graph capture — ~2-3 GB less VRAM and a
+    # much faster start, at lower decode throughput
+    vllm_enforce_eager: bool = field(
+        default_factory=lambda: _env_bool("MESH_LLM_VLLM_ENFORCE_EAGER")
+    )
+    # --kv-cache-dtype override: "" = auto (fp8 for NVFP4 checkpoints whose
+    # kv scales ship). fp8*/int8 only — llama quant names (q4_0…) do NOT
+    # apply here and are rejected with a warning, never silently mapped
+    vllm_kv_dtype: str = field(
+        default_factory=lambda: os.environ.get("MESH_LLM_VLLM_KV_DTYPE", "")
+    )
+    # --quantization override: "" = engine auto-detect from the checkpoint's
+    # quantization_config; set "modelopt" for builds that need the explicit
+    # hint
+    vllm_quantization: str = field(
+        default_factory=lambda: os.environ.get("MESH_LLM_VLLM_QUANTIZATION", "")
     )
 
     def __post_init__(self) -> None:

@@ -190,7 +190,8 @@ def _resolve_llm_cls(registry: Any, body: dict) -> type | JSONResponse:
                     400, f"llm model '{model}' does not support {', '.join(missing)}"
                 )
             return _err(
-                404, f"llm model '{model}' is not available (not downloaded or failed to load)"
+                404,
+                f"llm model '{model}' is not available (not downloaded or failed to load)",
             )
         return _err(404, f"unknown llm model '{model}'")
     lacks = []
@@ -207,7 +208,9 @@ def _resolve_llm_cls(registry: Any, body: dict) -> type | JSONResponse:
 class _LlmEntry:
     """One queued llm request — granted a slot when the dispatcher picks it."""
 
-    def __init__(self, model_id: str, priority: int, *, stream: bool, manager: Any) -> None:
+    def __init__(
+        self, model_id: str, priority: int, *, stream: bool, manager: Any
+    ) -> None:
         self.model_id = model_id
         self.priority = priority
         self.stream = stream
@@ -427,9 +430,11 @@ async def _acquire_slot(
         return _LlmSlot(cfg, registry, manager, entry, queue)
     effective = getattr(cfg, "effective", None)
     if deadline is None:
-        wait_v = effective(
-            "llm_stream_queue_wait_s" if stream else "llm_queue_wait_s"
-        ) if effective else None
+        wait_v = (
+            effective("llm_stream_queue_wait_s" if stream else "llm_queue_wait_s")
+            if effective
+            else None
+        )
         wait_s = float(wait_v if wait_v is not None else (600 if stream else 30))
         deadline = time.monotonic() + wait_s
     try:
@@ -440,9 +445,7 @@ async def _acquire_slot(
             if prog is not None:
                 prog["position"] = queue.position(cfg, registry, entry)
             try:
-                await asyncio.wait_for(
-                    entry.event.wait(), timeout=min(remaining, 0.5)
-                )
+                await asyncio.wait_for(entry.event.wait(), timeout=min(remaining, 0.5))
             except TimeoutError:
                 continue  # poll cadence — refresh position, re-check deadline
     except asyncio.CancelledError:
@@ -522,9 +525,7 @@ async def _load_llm(
             get = getattr(registry, "get")
             try:
                 return await asyncio.wait_for(
-                    asyncio.to_thread(
-                        get, cls, protected=protected, strict=True
-                    ),
+                    asyncio.to_thread(get, cls, protected=protected, strict=True),
                     timeout=timeout + 30,  # grace over the subprocess readiness bound
                 )
             except TypeError:
@@ -553,9 +554,7 @@ async def _load_llm(
                 payload["loading"] = True
                 payload["retry_after_s"] = 5
                 headers = {"Retry-After": "5"}
-            return JSONResponse(
-                {"error": payload}, status_code=503, headers=headers
-            )
+            return JSONResponse({"error": payload}, status_code=503, headers=headers)
     finally:
         if manager is not None:
             manager.llm_loading.pop(token, None)
@@ -594,7 +593,9 @@ async def _prepare_llm(
         return slot_or_err
     slot = slot_or_err
     try:
-        loaded = await _load_llm(registry, cfg, manager, cls, prog=prog, deadline=deadline)
+        loaded = await _load_llm(
+            registry, cfg, manager, cls, prog=prog, deadline=deadline
+        )
     except BaseException:
         # CancelledError is NOT an Exception — a disconnect mid-admission/
         # mid-load would otherwise propagate past here holding a granted
@@ -633,7 +634,9 @@ def _reasoning_chunk(model_id: str, text: str) -> bytes:
 
 
 def _error_chunk(message: str) -> bytes:
-    return f'data: {_dumps({"error": {"message": message}})}\n\ndata: [DONE]\n\n'.encode()
+    return (
+        f"data: {_dumps({'error': {'message': message}})}\n\ndata: [DONE]\n\n".encode()
+    )
 
 
 def _dumps(obj: Any) -> str:
@@ -669,14 +672,14 @@ def split_reasoning_text(text: str) -> tuple[str | None, str]:
             visible_parts.append(rest)
             break
         visible_parts.append(rest[:i])
-        rest = rest[i + len(_THINK_OPEN):]
+        rest = rest[i + len(_THINK_OPEN) :]
         j = rest.find(_THINK_CLOSE)
         if j < 0:
             reasoning_parts.append(rest)
             rest = ""
             break
         reasoning_parts.append(rest[:j])
-        rest = rest[j + len(_THINK_CLOSE):]
+        rest = rest[j + len(_THINK_CLOSE) :]
     reasoning = "".join(reasoning_parts).strip()
     return (reasoning or None), "".join(visible_parts).strip()
 
@@ -717,7 +720,7 @@ class _SseEvents:
         out: list[bytes] = []
         while (i := self._buf.find(b"\n\n")) >= 0:
             out.append(self._buf[:i])
-            self._buf = self._buf[i + 2:]
+            self._buf = self._buf[i + 2 :]
         return out
 
     def flush(self) -> bytes:
@@ -758,7 +761,7 @@ class _ReasoningStream:
             idx = buf.find(tag)
             if idx >= 0:
                 target.append(buf[:idx])
-                buf = buf[idx + len(tag):]
+                buf = buf[idx + len(tag) :]
                 self.in_think = not self.in_think
                 continue
             # no full tag — hold back a trailing partial prefix
@@ -951,9 +954,7 @@ async def _chat_stream(
                 except StopAsyncIteration:
                     break
                 except TimeoutError:
-                    yield _error_chunk(
-                        f"upstream idle for {idle_s:.0f}s — aborted"
-                    )
+                    yield _error_chunk(f"upstream idle for {idle_s:.0f}s — aborted")
                     return
                 if reasoner is None:
                     yield chunk
@@ -987,26 +988,28 @@ async def _chat_stream(
     )
 
 
-def _per_request_ctx(cfg: Any, served: int) -> int:
-    """The completion budget a single request may rely on: llama.cpp
-    --parallel N serves ctx as ONE shared KV pool — without --kv-unified it
-    slices ctx/parallel statically, with it the slots contend for the same
-    pool. Either way the fair share is ctx//parallel; an explicit
-    --kv-unified-per-slot slice caps a sequence harder — the tighter wins."""
+def _ensure_completion_cap(body: dict, cls: Any, cfg: Any) -> None:
+    """A request without a completion cap would decode until EOS or
+    window-full — one unbounded stream starves every sibling request
+    (observed: thinking-on requests running 30k+ tokens, all slots at
+    max_tokens:-1). Clamp the budget to the resolved adapter's per-request
+    guarantee; explicit positive caps (either key spelling) pass through."""
+    if any(
+        isinstance(body.get(k), int) and body[k] > 0
+        for k in ("max_tokens", "max_completion_tokens")
+    ):
+        return
     eff = getattr(cfg, "effective", None)
-
-    def _get(name: str, d: int = 0) -> int:
-        try:
-            v = eff(name) if callable(eff) else getattr(cfg, name, d)
-            return int(v or d)
-        except Exception:
-            return d
-
-    parallel = max(1, _get("llm_parallel", 1))
-    per_slot = _get("llm_kv_per_slot", 0)
-    if per_slot:
-        return min(per_slot, served)
-    return served // parallel if parallel > 1 else served
+    served = int(
+        (eff("llm_ctx") if callable(eff) else getattr(cfg, "llm_ctx", 0))
+        or getattr(cls, "context_len", 0)
+        or 0
+    )
+    per = getattr(cls, "per_request_ctx", None)
+    # foreign adapter-like classes without the hook get the unshared
+    # window — never worse than the old unguarded behavior
+    cap = per(cfg, served) if callable(per) else served
+    body["max_tokens"] = cap or 8192
 
 
 async def chat_completions(
@@ -1019,18 +1022,6 @@ async def chat_completions(
     """POST /v1/chat/completions — resolve, queue, load, proxy."""
     if not isinstance(body, dict):
         return _err(422, "request body must be a JSON object")
-    # a request without a completion cap would decode until EOS or pool-full —
-    # one unbounded stream starves every sibling slot (observed: thinking-on
-    # requests running 30k+ tokens). Clamp the budget to the per-request
-    # share; explicit positive caps (either key spelling) pass through.
-    has_cap = any(
-        isinstance(body.get(k), int) and body[k] > 0
-        for k in ("max_tokens", "max_completion_tokens")
-    )
-    if not has_cap:
-        eff = getattr(cfg, "effective", None)
-        served = int(eff("llm_ctx") if callable(eff) else getattr(cfg, "llm_ctx", 0) or 0)
-        body["max_tokens"] = _per_request_ctx(cfg, served) or 8192
     priority = request_priority(
         request,
         cfg,
@@ -1043,18 +1034,20 @@ async def chat_completions(
         cls_or_err = _resolve_llm_cls(registry, body)
         if isinstance(cls_or_err, JSONResponse):
             return cls_or_err
-        return await _chat_stream(
-            registry, cfg, manager, body, cls_or_err, priority
-        )
+        _ensure_completion_cap(body, cls_or_err, cfg)
+        return await _chat_stream(registry, cfg, manager, body, cls_or_err, priority)
     prepared = await _prepare_llm(registry, cfg, manager, body, priority=priority)
     if isinstance(prepared, JSONResponse):
         return prepared
     adapter, slot = prepared
+    _ensure_completion_cap(body, type(adapter), cfg)
     upstream_url = adapter.base_url() + "/chat/completions"
     payload = dict(body)
     payload["model"] = adapter.served_model_id()
     try:
-        return await _proxy_json(upstream_url, payload, str(body.get("model") or ""), cfg)
+        return await _proxy_json(
+            upstream_url, payload, str(body.get("model") or ""), cfg
+        )
     finally:
         slot.release()
 
@@ -1235,7 +1228,9 @@ async def llm_models(registry: Any) -> dict:
     eff = getattr(cfg, "effective", None)
 
     def _eff(name: str, d: Any = 0) -> Any:
-        return (eff(name) if callable(eff) else getattr(cfg, name, d) if cfg else d) or d
+        return (
+            eff(name) if callable(eff) else getattr(cfg, name, d) if cfg else d
+        ) or d
 
     cfg_ctx = int(_eff("llm_ctx") or 0)
 
@@ -1243,7 +1238,7 @@ async def llm_models(registry: Any) -> dict:
     for cls in _llm_classes(registry):
         info = infos.get(getattr(cls, "id", ""))
         served = int(cfg_ctx or getattr(cls, "context_len", 0) or 0)
-        req_ctx = _per_request_ctx(cfg, served) or None
+        req_ctx = cls.per_request_ctx(cfg, served) or None
         data.append(
             {
                 "id": getattr(cls, "id", "?"),
@@ -1264,9 +1259,17 @@ async def llm_models(registry: Any) -> dict:
         # context_len reports the per-request guarantee under the shared KV
         # pool so clients size prompts for what they can actually rely on
         # (vLLM-style max_model_len mirrors it for wider compat)
-        omni_ctx = _per_request_ctx(cfg, cfg_ctx or max(
-            (e.get("context_len") or 0 for e in data), default=0
-        )) or None
+        # honest worst-case: "omni" resolves to whichever class picks the
+        # request — the guarantee it can rely on is the smallest
+        # per-request share across the catalog (entries above are already
+        # per-request values — never divide them again)
+        omni_ctx = (
+            min(
+                (int(e["context_len"]) for e in data if e.get("context_len")),
+                default=0,
+            )
+            or None
+        )
         data.insert(
             0,
             {

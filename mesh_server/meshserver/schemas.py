@@ -151,7 +151,7 @@ class RegisterModelRequest(BaseModel):
 
     repo: str
     kind: Literal["llm", "mesh", "image"] = "llm"
-    backend: str = ""  # llm: "mlx-lm"|"llama.cpp" — empty = auto by device
+    backend: str = ""  # llm: "mlx-lm"|"llama.cpp"|"vllm" — empty = auto by device
     name: str = ""
     vision: bool = False
     audio: bool = False  # model has an audio encoder (Qwen-Omni/Ultravox etc.)

@@ -14,9 +14,7 @@ vision projector via the server's --mmproj flag.
 
 from __future__ import annotations
 
-import re
 import shutil
-import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -27,54 +25,13 @@ from meshserver.adapters.llm_base import (
     DownloadProgressFn,
     LlmAdapter,
     _accepts_kwarg,
+    _flag_takes_value,
+    _server_flags,
     progress_tqdm,
 )
 from meshserver.logging import get_logger
 
 log = get_logger(__name__)
-
-# `llama-server --help` flag sets, cached per resolved argv prefix — an
-# unknown flag crashes the spawn, so newer knobs (unified KV pool, cache
-# types, flash-attn, prompt cache) are only emitted when the binary
-# advertises them. None = probe failed (treat as "only classic flags").
-_FLAG_RE = re.compile(r"-{1,2}[a-zA-Z][a-zA-Z0-9_-]*")
-_HELP_CACHE: dict[str, set[str] | None] = {}
-_HELP_TEXT_CACHE: dict[str, str] = {}
-
-
-def _server_flags(prefix: list[str]) -> set[str] | None:
-    """Flag set from `<prefix> --help`; None when the probe itself failed."""
-    key = " ".join(prefix)
-    if key in _HELP_CACHE:
-        return _HELP_CACHE[key]
-    flags: set[str] | None = None
-    try:
-        r = subprocess.run(
-            prefix + ["--help"],
-            capture_output=True,
-            text=True,
-            # python -m llama_cpp.server imports torch — cold probes can
-            # exceed the usual instant --help; cached afterwards anyway
-            timeout=20,
-            check=False,
-        )
-        _HELP_TEXT_CACHE[key] = r.stdout + r.stderr
-        flags = set(_FLAG_RE.findall(_HELP_TEXT_CACHE[key]))
-    except (OSError, subprocess.SubprocessError, ValueError):
-        flags = None
-    _HELP_CACHE[key] = flags
-    if flags is None:
-        log.warning("llm.gguf.flag_probe_failed", argv=key)
-    return flags
-
-
-def _flag_takes_value(prefix: list[str], flag: str) -> bool:
-    """Whether `flag` is documented as value-taking (`--flag [x|y]` or
-    `--flag <x>`) rather than a bare boolean. llama.cpp changed e.g.
-    --flash-attn from a switch to an on|off|auto enum — emitting it bare
-    crashes the spawn on new builds."""
-    help_text = _HELP_TEXT_CACHE.get(" ".join(prefix), "")
-    return bool(re.search(re.escape(flag) + r"\s+[\[<]", help_text))
 
 
 class LlamaCppAdapter(LlmAdapter):
@@ -82,6 +39,28 @@ class LlamaCppAdapter(LlmAdapter):
 
     device = "cpu"  # llama.cpp runs everywhere; GPU builds share the same CLI
     backend = "llama.cpp"
+
+    @classmethod
+    def per_request_ctx(cls, cfg: Any, served: int) -> int:
+        # -c is a SHARED pool: without --kv-unified llama.cpp slices
+        # ctx/parallel statically, with it the slots contend for the same
+        # pool — either way the guarantee a single request can rely on
+        # under load is ctx//parallel. An explicit --kv-unified-per-slot
+        # slice caps each sequence harder — the tighter wins.
+        eff = getattr(cfg, "effective", None)
+
+        def _get(name: str, d: int = 0) -> int:
+            try:
+                v = eff(name) if callable(eff) else getattr(cfg, name, d)
+                return int(v or d)
+            except Exception:
+                return d
+
+        per_slot = _get("llm_kv_per_slot", 0)
+        if per_slot:
+            return min(per_slot, served)
+        parallel = max(1, _get("llm_parallel", 1))
+        return served // parallel if parallel > 1 else served
 
     # -- server resolution -------------------------------------------------- #
 

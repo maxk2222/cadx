@@ -16,12 +16,12 @@ def _gguf_inst(cfg, *, kv_bpt=0):
 def _argv(inst, tmp_path, flavor="bin", flags=None):
     """server_argv with a stubbed resolver + flag-probe result."""
     prefix = ["llama-server"] if flavor == "bin" else ["python", "-m", "llama_cpp.server"]
-    from meshserver.adapters import llm_gguf
+    from meshserver.adapters import llm_base
 
     key = " ".join(prefix)
-    saved = dict(llm_gguf._HELP_CACHE)
+    saved = dict(llm_base._HELP_CACHE)
     if flags is not None:
-        llm_gguf._HELP_CACHE[key] = flags
+        llm_base._HELP_CACHE[key] = flags
     try:
         with (
             patch.object(type(inst), "_resolve_server", return_value=(prefix, flavor)),
@@ -29,8 +29,8 @@ def _argv(inst, tmp_path, flavor="bin", flags=None):
         ):
             return inst.server_argv(9999)
     finally:
-        llm_gguf._HELP_CACHE.clear()
-        llm_gguf._HELP_CACHE.update(saved)
+        llm_base._HELP_CACHE.clear()
+        llm_base._HELP_CACHE.update(saved)
 
 
 _FULL_FLAGS = {

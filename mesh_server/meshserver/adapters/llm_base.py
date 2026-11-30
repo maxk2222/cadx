@@ -1,5 +1,4 @@
 """Adapter interface for local OpenAI-compatible LLM servers (third family).
-
 An LlmAdapter wraps a *managed server subprocess* — mlx_lm.server or
 llama.cpp's llama-server — that speaks the OpenAI /v1/chat/completions
 protocol on a loopback port. The registry treats it like the other families
@@ -16,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -121,6 +121,70 @@ def _accepts_kwarg(fn: Any, name: str) -> bool:
         return False
 
 
+class _CacheGrowthWatcher(threading.Thread):
+    """Fallback progress source: polls the HF cache dir while a snapshot
+    download runs (older huggingface_hub has no tqdm_class hook)."""
+
+    def __init__(self, repo: str, progress_cb: DownloadProgressFn) -> None:
+        super().__init__(daemon=True, name=f"llm-dl-watch-{repo}")
+        self._dir = hf_repo_cache_dir(repo)
+        self._cb = progress_cb
+        self._stop = threading.Event()
+        self._baseline = dir_size_bytes(self._dir)
+
+    def run(self) -> None:
+        while not self._stop.wait(2.0):
+            self._cb(dir_size_bytes(self._dir) - self._baseline, None)
+
+    def stop(self) -> None:
+        self._stop.set()
+
+
+# -- managed-server flag probing --------------------------------------------- #
+# `<prefix> --help` flag sets, cached per resolved argv prefix — an unknown
+# flag crashes the spawn, so newer knobs (unified KV pool, cache types,
+# tool-call parsers…) are only emitted when the binary advertises them.
+# None = probe failed (treat as "only classic flags").
+_FLAG_RE = re.compile(r"-{1,2}[a-zA-Z][a-zA-Z0-9_-]*")
+_HELP_CACHE: dict[str, set[str] | None] = {}
+_HELP_TEXT_CACHE: dict[str, str] = {}
+
+
+def _server_flags(prefix: list[str]) -> set[str] | None:
+    """Flag set from `<prefix> --help`; None when the probe itself failed."""
+    key = " ".join(prefix)
+    if key in _HELP_CACHE:
+        return _HELP_CACHE[key]
+    flags: set[str] | None = None
+    try:
+        r = subprocess.run(
+            prefix + ["--help"],
+            capture_output=True,
+            text=True,
+            # python -m vllm/llama_cpp.server imports heavy stacks — cold
+            # probes can exceed the usual instant --help; cached afterwards
+            timeout=60,
+            check=False,
+        )
+        _HELP_TEXT_CACHE[key] = r.stdout + r.stderr
+        flags = set(_FLAG_RE.findall(_HELP_TEXT_CACHE[key]))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        flags = None
+    _HELP_CACHE[key] = flags
+    if flags is None:
+        log.warning("llm.flag_probe_failed", argv=key)
+    return flags
+
+
+def _flag_takes_value(prefix: list[str], flag: str) -> bool:
+    """Whether `flag` is documented as value-taking (`--flag [x|y]` or
+    `--flag <x>`) rather than a bare boolean. llama.cpp changed e.g.
+    --flash-attn from a switch to an on|off|auto enum — emitting it bare
+    crashes the spawn on new builds."""
+    help_text = _HELP_TEXT_CACHE.get(" ".join(prefix), "")
+    return bool(re.search(re.escape(flag) + r"\s+[\[<]", help_text))
+
+
 class LlmAdapter(ABC):
     """One local LLM backend. Instances hold a managed server subprocess."""
 
@@ -218,6 +282,18 @@ class LlmAdapter(ABC):
         so the host-RAM admission estimate doubles as the VRAM need."""
         return cls.admission_mem_mb(cfg)
 
+    @classmethod
+    def per_request_ctx(cls, cfg: Any, served: int) -> int:
+        """The completion budget a single request may rely on — what
+        ``/v1/models`` reports as context_len and what the proxy clamps an
+        uncapped ``max_tokens`` to.
+
+        Default: the served window itself (vLLM's --max-model-len is a
+        real per-request bound — the engine preempts/reshares KV
+        dynamically instead of slicing). llama.cpp overrides: its -c is a
+        shared/statically-split pool, so the guarantee is ctx//parallel."""
+        return served
+
     # -- instance lifecycle ------------------------------------------------ #
 
     def __init__(self, cfg: Any) -> None:
@@ -293,7 +369,9 @@ class LlmAdapter(ABC):
             if self._probe_ready():
                 return
             time.sleep(0.5)
-        raise TimeoutError(f"llm '{self.id}' not ready within {timeout:.0f}s; see {log_path}")
+        raise TimeoutError(
+            f"llm '{self.id}' not ready within {timeout:.0f}s; see {log_path}"
+        )
 
     def _probe_ready(self) -> bool:
         """One poll round over ready_paths(). Any HTTP response (even 4xx)

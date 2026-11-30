@@ -57,14 +57,17 @@ def test_builtin_catalog_platform_gated(monkeypatch):
     assert "qwen3.8-flash-next-mlx" in ids
     assert not any("qwen2.5" in i for i in ids)
 
-    # non-darwin → llama.cpp GGUF builtins only (mmproj → vision)
+    # linux → llama.cpp GGUF builtins + the vLLM safetensors catalog
     monkeypatch.setattr(lm.platform, "system", lambda: "Linux")
     monkeypatch.setattr(lm.platform, "machine", lambda: "x86_64")
     classes = lm.builtin_llm_classes()
-    assert len(classes) == 4
-    assert all(c.backend == "llama.cpp" for c in classes)
+    assert len(classes) == 5
+    gguf = [c for c in classes if c.backend == "llama.cpp"]
+    vllm = [c for c in classes if c.backend == "vllm"]
+    assert len(gguf) == 4 and len(vllm) == 1
     assert all(c.supports_vision is True for c in classes)
-    assert all(c.gguf_files and c.gguf_mmproj for c in classes)
+    assert all(c.gguf_files and c.gguf_mmproj for c in gguf)
+    assert vllm[0].id == "daisyrose-27b-nvfp4"
 
 
 def test_register_mlx_custom_roundtrip(tmp_path):

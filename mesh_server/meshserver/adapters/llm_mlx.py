@@ -32,6 +32,7 @@ from meshserver.adapters.llm_base import (
     DownloadProgressFn,
     LlmAdapter,
     _accepts_kwarg,
+    _CacheGrowthWatcher,
     dir_size_bytes,
     hf_repo_cache_dir,
     progress_tqdm,
@@ -39,25 +40,6 @@ from meshserver.adapters.llm_base import (
 from meshserver.logging import get_logger
 
 log = get_logger(__name__)
-
-
-class _CacheGrowthWatcher(threading.Thread):
-    """Fallback progress source: polls the HF cache dir while a snapshot
-    download runs (older huggingface_hub has no tqdm_class hook)."""
-
-    def __init__(self, repo: str, progress_cb: DownloadProgressFn) -> None:
-        super().__init__(daemon=True, name=f"llm-dl-watch-{repo}")
-        self._dir = hf_repo_cache_dir(repo)
-        self._cb = progress_cb
-        self._stop = threading.Event()
-        self._baseline = dir_size_bytes(self._dir)
-
-    def run(self) -> None:
-        while not self._stop.wait(2.0):
-            self._cb(dir_size_bytes(self._dir) - self._baseline, None)
-
-    def stop(self) -> None:
-        self._stop.set()
 
 
 def _llm_venv_python() -> Path:

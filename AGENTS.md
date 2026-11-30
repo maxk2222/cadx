@@ -87,7 +87,20 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   (RTX 50xx/sm_120 needs CUDA ≥ 12.8). Multimodal gating: video parts map
   to `supports_vision`, audio parts to `supports_audio` (registered via
   `/v1/models/register` `audio: true` — Qwen3.8 itself does image+video
-  but NOT audio).
+  but NOT audio). vLLM backend (linux-cuda, safetensors incl. NVFP4):
+  `adapters/llm_vllm.py` — `vllm serve` subprocess from a dedicated
+  `mesh_server/.venv-vllm` (`scripts/install_llm_vllm.sh`,
+  `MESH_LLM_VLLM_BIN`); `MESH_LLM_CTX`→`--max-model-len` (the REAL
+  per-request bound — vLLM preempts instead of slicing, so
+  `Adapter.per_request_ctx` reports it unshared and the
+  `/v1/models`+max_tokens clamp follows), `MESH_LLM_PARALLEL`→
+  `--max-num-seqs`, `MESH_LLM_VLLM_GPU_UTIL` (VRAM pre-allocation —
+  admission is util×total, NOT weights+ctx), `MESH_LLM_VLLM_KV_DTYPE`
+  (fp8* only — llama quant names never map), `MESH_LLM_VLLM_ENFORCE_EAGER`,
+  `MESH_LLM_VLLM_QUANTIZATION`. Tool calls need the probed
+  `--tool-call-parser`; `--reasoning-parser` is deliberately NOT emitted
+  (the proxy splits think-tags itself; also dodges the sm_120+NVFP4 init
+  segfault vllm#66423).
 
 ## Conventions (must follow)
 - Python: type hints everywhere; `ruff` line-length 100; async FastAPI handlers;

@@ -90,9 +90,18 @@ def upstream():
 
 
 class _Adapter:
+    """Stub for the managed-server adapter instance — mirrors the llama.cpp
+    surface the proxy needs (per-request share + served id)."""
+
     def __init__(self, url: str) -> None:
+        from meshserver.adapters.llm_gguf import LlamaCppAdapter
+
         self._url = url
         self.loaded = True
+        # the proxy reads these off type(adapter) — the shared-pool
+        # division is adapter semantics, so the stub exposes the real one
+        type(self).per_request_ctx = LlamaCppAdapter.per_request_ctx
+        type(self).context_len = 262144
 
     def base_url(self) -> str:
         return self._url
@@ -105,13 +114,24 @@ class _Reg:
     """Minimal registry stub — select_llm/get/is_loading/_classes."""
 
     def __init__(self, adapter: _Adapter | None = None, boom: str = "") -> None:
+        from meshserver.adapters.llm_gguf import LlamaCppAdapter
+
         self._adapter = adapter
         self._boom = boom
         self._loading = False
         self._cls = type(
             "FakeLlmCls",
             (),
-            {"id": "my-llm", "kind": "llm", "supports_vision": True, "supports_tools": True},
+            {
+                "id": "my-llm",
+                "kind": "llm",
+                "supports_vision": True,
+                "supports_tools": True,
+                # the stub models a llama.cpp backend — the shared-pool
+                # division belongs to the adapter, so tests exercise the
+                # real per_request_ctx code path
+                "per_request_ctx": LlamaCppAdapter.per_request_ctx,
+            },
         )
         self._classes = [self._cls]
 
@@ -149,7 +169,9 @@ def _app(reg: Any) -> FastAPI:
 
 
 def _client(app: FastAPI) -> httpx.AsyncClient:
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://t"
+    )
 
 
 async def test_passthrough_rewrites_model(upstream):
@@ -217,7 +239,9 @@ async def test_upstream_stream_error_status_propagates(upstream):
 async def test_load_failed_503(upstream):
     reg = _Reg(_Adapter(upstream), boom="weights missing")
     async with _client(_app(reg)) as c:
-        r = await c.post("/v1/chat/completions", json={"model": "my-llm", "messages": []})
+        r = await c.post(
+            "/v1/chat/completions", json={"model": "my-llm", "messages": []}
+        )
     assert r.status_code == 503
     assert "weights missing" in r.json()["error"]["message"]
     assert "loading" not in r.json()["error"]
@@ -227,7 +251,9 @@ async def test_load_failed_503_with_loading_flag(upstream):
     reg = _Reg(_Adapter(upstream), boom="still warming up")
     reg._loading = True
     async with _client(_app(reg)) as c:
-        r = await c.post("/v1/chat/completions", json={"model": "my-llm", "messages": []})
+        r = await c.post(
+            "/v1/chat/completions", json={"model": "my-llm", "messages": []}
+        )
     assert r.status_code == 503
     assert r.json()["error"]["loading"] is True
 
@@ -249,7 +275,9 @@ async def test_load_failed_503_foreign_load_marks_loading(upstream):
     reg = _Reg(_Adapter(upstream), boom="weights missing")
     mgr = _Manager(loading={"my-llm#other-task": 1.0})
     resp = await chat_completions(
-        reg, ServerConfig(llm_load_timeout_s=5), {"model": "my-llm", "messages": []},
+        reg,
+        ServerConfig(llm_load_timeout_s=5),
+        {"model": "my-llm", "messages": []},
         manager=mgr,
     )
     assert resp.status_code == 503
@@ -303,7 +331,6 @@ def test_upstream_stub_direct(upstream):
     )
     assert r.status_code == 200
     assert r.json()["echo_model"] == "anything"
-
 
 
 async def test_llm_models_split_registry_attrs(upstream):
@@ -418,9 +445,7 @@ async def test_stream_think_tags_become_reasoning_content(upstream):
     assert r.status_code == 200
     events = [e for e in r.text.split("\n\n") if e.startswith("data: {")]
     deltas = [
-        json.loads(e[5:])["choices"][0]["delta"]
-        for e in events
-        if '"delta"' in e
+        json.loads(e[5:])["choices"][0]["delta"] for e in events if '"delta"' in e
     ]
     reasoning = "".join(d.get("reasoning_content", "") for d in deltas)
     content = "".join(d.get("content", "") for d in deltas)
