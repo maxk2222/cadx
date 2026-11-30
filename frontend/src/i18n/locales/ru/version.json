@@ -353,6 +353,7 @@
   "guide_flatten": "Выровнять ориентацию",
   "guide_annotations": "Аннотации",
   "guide_scene_texts": "Тексты в 3D-сцене",
+  "guide_caption_row": "Подпись шага — отображается в 3D-сцене",
   "guide_ann_dir": "Направление стрелки",
   "guide_dir_up": "Вверх",
   "guide_dir_down": "Вниз",

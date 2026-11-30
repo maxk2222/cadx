@@ -134,6 +134,7 @@ export default function GuideTab({
             readonly
             annotations={guide.annotations ?? []}
             worldFrame={guide.world_frame}
+            captionText={step?.display_text || step?.text}
           />
         </div>
         <Card className="flex h-fit flex-col gap-2 p-3">

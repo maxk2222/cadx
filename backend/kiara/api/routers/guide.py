@@ -21,7 +21,7 @@ from kiara import storage
 from kiara.api.deps import get_session
 from kiara.db.models import Asset, AssetKind, Version
 from kiara.guide import unity
-from kiara.guide.annotate_tools import _DIR_VECS
+from kiara.guide.annotate_tools import _DIR_VECS, _joint_arrow_evidence
 from kiara.guide.state import GuideState
 from kiara.guide.umlauts import restore_umlauts, state_umlaut_map
 from kiara.logging import get_logger
@@ -748,6 +748,54 @@ def _text_default_pos(
     return text_field_pos(anchor, mn_o, mx_o, up_axis=up), pid
 
 
+def _patch_arrow_axis(
+    state: GuideState, ann: dict, body: Any, prev_step: int, prev_pid: str
+) -> None:
+    """PATCH /annotations/{i} arrow semantics, mirroring add_arrow: an
+    explicit approach_axis (gizmo rotate) wins verbatim; any other change
+    that should move the axis (direction word, or retargeted step/part)
+    re-resolves the joint evidence first — named directions are only the
+    joint-less fallback, so patched arrows land identical to tool ones.
+    ``prev_step``/``prev_pid`` are the pre-patch values — a stored
+    ``position`` is joint evidence and only survives an unchanged
+    (step, part) target."""
+    if body.part_id is not None:
+        _i, p = _resolve_ann_part(state, body.part_id)
+        ann["part_id"] = p.id if p is not None else body.part_id
+    retargeted = int(ann.get("step", 0) or 0) != prev_step or str(
+        ann.get("part_id") or ""
+    ) != prev_pid
+    if body.approach_axis is not None and len(body.approach_axis) == 3:
+        v = _resolve_axis(body.approach_axis, None)
+        if v is not None:
+            ann["approach_axis"] = v
+        if retargeted:
+            # retargeted with an explicit axis — the stored port position
+            # was joint evidence for the OLD (step, part); stale now
+            ann.pop("position", None)
+        return
+    if not retargeted and body.direction is None:
+        return
+    _i, p = _resolve_ann_part(state, str(ann.get("part_id") or ""))
+    pid = p.id if p is not None else str(ann.get("part_id") or "")
+    ev = _joint_arrow_evidence(state, int(ann.get("step", 0)), pid) if pid else None
+    if ev is not None:
+        pos, ax = ev
+        ann["approach_axis"] = ax
+        if pos is not None:
+            ann["position"] = pos
+        else:
+            ann.pop("position", None)
+    else:
+        # no joint evidence under the (possibly new) target — a stale
+        # stored port position would anchor the tip on the old mate
+        ann.pop("position", None)
+        if body.direction is not None:
+            v = _resolve_axis(None, body.direction)
+            if v is not None:
+                ann["approach_axis"] = v
+
+
 @router.post("/versions/{version_id}/guide/annotations")
 async def add_annotation(
     version_id: uuid.UUID, body: AnnotationIn, db: AsyncSession = Depends(get_session)
@@ -759,12 +807,20 @@ async def add_annotation(
     _ann_checks(body.step, state)
     ann: dict[str, Any] = {"kind": body.kind, "step": body.step}
     if body.kind == "arrow":
-        axis = _resolve_axis(body.approach_axis, body.direction) or [0.0, 1.0, 0.0]
-        ann.update(
-            part_id=body.part_id,
-            approach_axis=axis,
-            label=body.label,
-        )
+        # same resolution the add_arrow tool applies: a joint on this
+        # (step, part) snaps the arrow to the real mating axis + port —
+        # `direction`/explicit axis are only the joint-less fallback, so
+        # editor-added arrows look identical to pipeline ones.
+        _i, _p = _resolve_ann_part(state, body.part_id)
+        pid = _p.id if _p is not None else body.part_id
+        ev = _joint_arrow_evidence(state, body.step, pid) if pid else None
+        if ev is not None:
+            pos, axis = ev
+        else:
+            pos, axis = None, _resolve_axis(body.approach_axis, body.direction) or [0.0, 1.0, 0.0]
+        ann.update(part_id=pid, approach_axis=axis, label=body.label)
+        if pos is not None:
+            ann["position"] = pos
     else:
         pos = (
             body.position
@@ -803,14 +859,15 @@ async def patch_annotation(
         raise HTTPException(404, "version not found")
     state, guide_dir = _guide_ctx(v)
     ann = _ann_at(state, idx)
+    prev_step = int(ann.get("step", 0) or 0)
+    prev_pid = str(ann.get("part_id") or "")
     if body.step is not None:
         _ann_checks(body.step, state)
         ann["step"] = body.step
-    if body.part_id is not None and ann.get("kind") in ("arrow", "text"):
-        ann["part_id"] = _canon_ann_pid(state, ann["kind"], body.part_id)
-    axis = _resolve_axis(body.approach_axis, body.direction)
-    if axis is not None and ann.get("kind") == "arrow":
-        ann["approach_axis"] = axis
+    if ann.get("kind") == "arrow":
+        _patch_arrow_axis(state, ann, body, prev_step, prev_pid)
+    elif body.part_id is not None and ann.get("kind") == "text":
+        ann["part_id"] = _canon_ann_pid(state, "text", body.part_id)
     if body.label is not None and ann.get("kind") == "arrow":
         ann["label"] = body.label
     if body.position is not None and len(body.position) == 3 and ann.get("kind") == "text":

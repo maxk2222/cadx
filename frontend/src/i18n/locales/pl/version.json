@@ -353,6 +353,7 @@
   "guide_flatten": "Wypłaszcz orientację",
   "guide_annotations": "Adnotacje",
   "guide_scene_texts": "Teksty w scenie 3D",
+  "guide_caption_row": "Podpis kroku — widoczny w scenie 3D",
   "guide_ann_dir": "Kierunek strzałki",
   "guide_dir_up": "Góra",
   "guide_dir_down": "Dół",

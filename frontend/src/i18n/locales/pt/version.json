@@ -348,6 +348,7 @@
   "guide_flatten": "Nivelar orientação",
   "guide_annotations": "Anotações",
   "guide_scene_texts": "Textos na cena 3D",
+  "guide_caption_row": "Legenda do passo — visível na cena 3D",
   "guide_ann_dir": "Direção da seta",
   "guide_dir_up": "Cima",
   "guide_dir_down": "Baixo",

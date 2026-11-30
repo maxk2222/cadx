@@ -135,6 +135,10 @@ export default function GuidePreviewCard({
               readonly
               annotations={guide.annotations ?? []}
               worldFrame={guide.world_frame}
+              captionText={
+                guide.steps?.find((s) => s.number === lastStep)?.display_text ||
+                guide.steps?.find((s) => s.number === lastStep)?.text
+              }
             />
           )}
         </div>

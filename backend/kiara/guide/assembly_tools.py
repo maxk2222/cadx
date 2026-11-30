@@ -332,7 +332,7 @@ _LOCATIVE = re.compile(
 )
 
 # port-configuration counts are part of a fitting's label — '2x außen'
-# names the socket×socket elbow, never its '1x außen 1x innen' sibling.
+# names the socket-to-socket elbow, never its '1x außen 1x innen' sibling.
 # _tokset splits '2x' into '2'+'x' so token overlap cannot see the
 # contradiction; the count qualifier must be read on the normalized name.
 _COUNT_QUAL = re.compile(r"\d+x\b")

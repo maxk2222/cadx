@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import * as THREE from "three";
 import type { GuideAnnotation, GuideInstance, GuidePartInfo } from "../../lib/types";
-import { leaderAnchor } from "./guidePlacement";
+import { leaderAnchor, stepCaptionPos } from "./guidePlacement";
 
 /**
  * Shared guide-annotation renderer — arrows with labels + free text
@@ -261,6 +261,51 @@ export function TextPlacard({
   );
 }
 
+/** The step caption — the step's display_text rendered IN-SCENE as a
+ *  synthetic placard (same text the step card and the AR banner show).
+ *  It is NOT a stored annotation: no selection, no gizmo — editing goes
+ *  through onEdit (double-click → inline edit → step PATCH), or the
+ *  step-card field. Position comes from stepCaptionPos (mirrors the
+ *  backend's caption row). */
+export function CaptionPlacard({
+  pos,
+  text,
+  badge,
+  onEdit,
+}: {
+  pos: THREE.Vector3;
+  text: string;
+  badge: string;
+  onEdit?: (v: string) => void;
+}) {
+  const color = "#8c9bb3"; // quiet steel — the caption is scene chrome, not a note
+  const interactive = !!onEdit;
+  return (
+    <group position={pos}>
+      <Html center zIndexRange={[40, 0]}>
+        <div className="flex items-start gap-1.5">
+          <span className="rounded bg-[#2b7cff] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white shadow-lg mt-0.5 select-none">
+            {badge}
+          </span>
+          <OverlayLabel
+            text={text}
+            color={color}
+            interactive={interactive}
+            onEdit={onEdit}
+            className="whitespace-pre-wrap rounded-lg border px-2 py-1 text-[12px] font-medium leading-snug shadow-lg"
+            style={{
+              background: "rgba(24,24,27,0.95)",
+              borderColor: color,
+              color: "#f4f4f5",
+              maxWidth: 260,
+            }}
+          />
+        </div>
+      </Html>
+    </group>
+  );
+}
+
 /** All annotations of one step, anchored + rendered. */
 export function Annotations({
   anns,
@@ -273,6 +318,8 @@ export function Annotations({
   onEdit,
   annRef,
   upAxis = 2,
+  captionText,
+  onCaptionEdit,
 }: {
   anns: GuideAnnotation[];
   step: number;
@@ -288,9 +335,26 @@ export function Annotations({
   annRef?: (key: string, g: THREE.Group | null) => void;
   /** 2 = solver Z-up (default), 1 = Y-up blender-mode guides */
   upAxis?: number;
+  /** the step's display_text rendered as an in-scene caption placard —
+   *  pass the same string the step card shows (caller falls back to
+   *  step.text when display_text is empty) */
+  captionText?: string | null;
+  /** caption inline-edit commit (editor only): PATCHes step display_text */
+  onCaptionEdit?: (v: string) => void;
 }) {
+  const capPos = captionText?.trim()
+    ? stepCaptionPos(step, instances, parts ?? [], upAxis)
+    : null;
   return (
     <>
+      {capPos && (
+        <CaptionPlacard
+          pos={capPos}
+          text={captionText!}
+          badge={`S${step}`}
+          onEdit={onCaptionEdit}
+        />
+      )}
       {anns.map((a, i) => {
         if ((a.step ?? 0) !== step) return null;
         const key = annKey ? annKey(a, i) : String(i);

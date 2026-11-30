@@ -336,6 +336,28 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   mirror `guidePlacement.ts` must stay in sync. Text `part_id` is stored
   as the INSTANCE id (leader line → that copy's bbox top); arrows keep
   their caller-given anchor.
+  - Step caption: `step.display_text` is THE one step text — it renders
+    as the step card, the AR `display_text` banner, AND a synthetic
+    in-scene caption placard (`solver.step_caption_pos`, emitted as a
+    `caption:true` text row; frontend `CaptionPlacard` in
+    `guideAnnotations.tsx`). It is NOT a stored annotation — `add_text`
+    placards stay extra notes and must never restate the caption
+    (`guide_annotate.md` enforces).
+  - Arrow parity: `state.annotations` is the single arrow source for
+    frontend + AR. `add_arrow` AND the REST POST/PATCH endpoints both
+    resolve part + snap to `_joint_arrow_evidence` (moving-port pos +
+    negated fixed-port normal) — `direction` words/raw vecs are only the
+    joint-less fallback; PATCH explicit `approach_axis` wins verbatim
+    (gizmo path). The editor sends `direction`, stores the vec only as
+    pre-POST preview and adopts the response verbatim. Unity emit dedupes
+    authored arrows over `_joint_arrows` for the same (step, moving
+    part/instance) and anchors at the stored `position`.
+  - Scene parity: `guideSceneShell.tsx` is the ONE canvas chrome
+    (bg/lights/AdaptiveGrid/frame wrappers/CameraFit/OrbitControls) used
+    by GuideScene AND GuideEditor — the editor is WYSIWYG; its extras
+    (selection tint, TransformControls via root portal, hit-proxies,
+    context menu) are interaction layers only, plus opt-in
+    isolate/play toggles defaulting off.
 - **Generalizability is a hard requirement for the guide/assembly pipeline**
   (user rule, repeated many times — do NOT forget): every mechanism in
   `kiara/guide/` must work for ANY assembly manual, not the one currently being

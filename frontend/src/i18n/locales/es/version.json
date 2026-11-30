@@ -348,6 +348,7 @@
   "guide_flatten": "Aplanar orientación",
   "guide_annotations": "Anotaciones",
   "guide_scene_texts": "Textos en la escena 3D",
+  "guide_caption_row": "Rótulo del paso — visible en la escena 3D",
   "guide_ann_dir": "Dirección de flecha",
   "guide_dir_up": "Arriba",
   "guide_dir_down": "Abajo",

@@ -40,7 +40,12 @@ regenerates `unity_guide.json`):
   index-addressed: `kind:"arrow"` (`part_id` accepts instance-or-part id
   and resolves to the part, `approach_axis` vec3 or named `direction`,
   optional `label`) and `kind:"text"` (world `position` + `text`), both
-  with `color`/`size`.
+  with `color`/`size`. Arrows resolve the SAME joint evidence the
+  `add_arrow` tool uses (`_joint_arrow_evidence`): a joint on
+  (step, part) snaps axis + port position; `direction`/explicit
+  `approach_axis` are only the joint-less fallback (explicit wins
+  verbatim on PATCH; a stored `position` is joint evidence and is
+  dropped on retarget without a joint).
 - `POST …/guide/media` — step-photo sources: multipart file upload or
   `{asset_id}` copy of a project image asset; both land in
   `guide/output/media` with path-safe deduped names and are served via
@@ -153,7 +158,12 @@ Extra artifacts in blender mode: `guide.blend`, `assembly_blender.glb`,
 ## Key contracts
 
 - **Dual text**: `GuideStep.text` = detailed internal description;
-  `display_text` = short AR label (validated, ≤240 chars).
+  `display_text` = short AR label (validated, ≤240 chars) — AND the one
+  step caption: it renders as the step card, the AR banner AND a
+  synthetic in-scene placard (`caption:true` text row per step,
+  positioned by `solver.step_caption_pos` = the step's own placements
+  anchored out of the visible silhouette). `kind:"text"` annotations
+  are EXTRA notes only — they must never restate the caption.
 - **State**: `GuideState` JSON, atomic save under
   `storage.version_dir(project, guide_version)/guide/` — keyed by the
   guide Version id, never the (transient) job id. Resume reuses it via
@@ -176,11 +186,16 @@ Extra artifacts in blender mode: `guide.blend`, `assembly_blender.glb`,
   `direction` always points AT the target (tip lands on the fixed port /
   part center; tail stands off by the anchored part's bbox extent along
   the axis — never a fixed offset that would bury inside large parts) +
-  `label`/`label_position`. Per-step `texts` (`kind:"text"` annotations)
-  carry `text` + `position` (freely settable via `add_text`, REST PATCH or
-  the editor translate gizmo; unset → deterministic fallback above the
-  step's placed bbox) + a constant `rotation` identity quaternion — every
-  text field shares one upright orientation, only position varies.
+  `label`/`label_position`. Authored arrows (`state.annotations`) win
+  over the auto joint-arrow for the same (step, moving part/instance) —
+  no double arrows; their tip anchors at the stored `position` (the
+  captured mate port) when present. Per-step `texts` (`kind:"text"`
+  annotations) carry `text` + `position` (freely settable via `add_text`,
+  REST PATCH or the editor translate gizmo; unset → deterministic
+  fallback above the step's placed bbox) + a constant `rotation`
+  identity quaternion — every text field shares one upright orientation,
+  only position varies. `texts[0]` is the synthetic step caption
+  (`caption:true`, from `display_text`) when a caption position resolves.
 
 ## Runtime settings
 

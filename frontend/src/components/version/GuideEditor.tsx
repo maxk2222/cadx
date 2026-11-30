@@ -33,15 +33,13 @@ import {
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
+import { TransformControls } from "@react-three/drei";
 import {
-  GizmoHelper,
-  GizmoViewport,
-  Grid,
-  Line,
-  OrbitControls,
-  TransformControls,
-} from "@react-three/drei";
-import { Canvas, useFrame, useLoader } from "@react-three/fiber";
+  createPortal as createThreePortal,
+  useFrame,
+  useLoader,
+  useThree,
+} from "@react-three/fiber";
 import { GLTFLoader, type OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { api, errMsg } from "../../lib/api";
 import type {
@@ -53,12 +51,11 @@ import type {
   GuideStepDetail,
 } from "../../lib/types";
 import SafeImg from "../SafeImg";
-import WebGLGate from "../common/WebGLGate";
-import { CameraFit } from "./GuideScene";
 import { Annotations, axisVec } from "./guideAnnotations";
 import { defaultTextPos, TEXT_FIELD_UP_MM } from "./guidePlacement";
 import { applyStepMaterials } from "./guidePalette";
-import { FRONT_YAW_ROT, ZUP_DISPLAY_ROT, solverToDisplayVec } from "./guideFrame";
+import { GuideSceneShell } from "./guideSceneShell";
+import { solverToDisplayVec } from "./guideFrame";
 import { Btn, IconBtn, Spinner } from "../ui";
 
 /**
@@ -89,11 +86,15 @@ type Mode = "translate" | "rotate" | "scale";
 /** Editable annotation: server dict + client bookkeeping. `k` is the
  *  identity key (never persisted), `idx` is the index in
  *  state.annotations — undefined means "not yet POSTed". */
-type EdAnn = GuideAnnotation & { k: string; idx?: number };
+type EdAnn = GuideAnnotation & { k: string; idx?: number; direction?: string };
 const annPayload = (a: EdAnn): GuideAnnotation => {
   const rest = { ...a } as Record<string, unknown>;
   delete rest.k;
   delete rest.idx;
+  // direction-authored arrows keep approach_axis only as the pre-POST
+  // preview — the named direction is what the backend re-snaps to the
+  // joint axis, so the preview vec must not reach the request body
+  if (rest.direction) delete rest.approach_axis;
   return rest as unknown as GuideAnnotation;
 };
 const annEq = (a: EdAnn, b: EdAnn) =>
@@ -219,6 +220,8 @@ function Scene({
   playing,
   glRef,
   worldFrame,
+  captionText,
+  onCaptionEdit,
 }: {
   versionId: string;
   parts: GuidePartInfo[];
@@ -242,6 +245,9 @@ function Scene({
   playing: { t0: number } | null;
   glRef: React.MutableRefObject<THREE.WebGLRenderer | null>;
   worldFrame?: "z_up" | "y_up";
+  /** active step's display_text — rendered in-scene as the caption placard */
+  captionText?: string;
+  onCaptionEdit?: (v: string) => void;
 }) {
   const meshParts = useMemo(() => parts.filter((p) => p.has_mesh), [parts]);
   const urls = useMemo(
@@ -249,64 +255,60 @@ function Scene({
     [versionId, meshParts],
   );
   const key = urls.join("|");
-  const [ctxLost, setCtxLost] = useState(0);
+  const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const visible = useMemo(
     () => instances.filter((i) => (i.placed_in_step ?? 0) <= stepNo),
     [instances, stepNo],
   );
   return (
-    <WebGLGate>
-    <Canvas
-      key={`${key}:${ctxLost}`}
+    <GuideSceneShell
+      worldFrame={worldFrame}
+      fitKey={`${stepNo}:${urls.length}`}
+      canvasKey={key}
       frameloop={playing ? "always" : "demand"}
-      dpr={[1, 2]}
-      camera={{ position: [220, 200, 260], fov: 40 }}
       onPointerMissed={onMiss}
-      onCreated={({ gl }) => {
-        glRef.current = gl;
-        gl.domElement.addEventListener("webglcontextlost", (e) => {
-          e.preventDefault();
-          setCtxLost((n) => n + 1);
-        });
+      gl={{
+        antialias: true,
+        powerPreference: "high-performance",
+        alpha: false,
+        stencil: false,
+        preserveDrawingBuffer: true,
       }}
-      gl={{ antialias: true, powerPreference: "high-performance", alpha: false, stencil: false, preserveDrawingBuffer: true }}
+      onCreated={(g) => {
+        glRef.current = g;
+      }}
+      controlsRef={controlsRef}
     >
-      <color attach="background" args={["#181818"]} />
-      <ambientLight intensity={0.55} />
-      <directionalLight position={[160, 240, 180]} intensity={1.1} />
-      <directionalLight position={[-140, 90, -150]} intensity={0.35} />
-      <Grid args={[1200, 1200]} cellSize={10} sectionSize={100} fadeDistance={1500} infiniteGrid />
-      <Line points={[[0, 0.5, 0], [400, 0.5, 0]]} color="#ff4d5a" lineWidth={1.5} />
-      <Line points={[[0, 0.5, 0], [0, 0.5, 400]]} color="#2b7cff" lineWidth={1.5} />
-      <Line points={[[0, 0, 0], [0, 400, 0]]} color="#00d084" lineWidth={1.5} />
-      <SceneInner
-        urls={urls}
-        meshParts={meshParts}
-        parts={parts}
-        instances={visible}
-        sel={sel}
-        primary={primary}
-        mode={mode}
-        gizmoDrag={gizmoDrag}
-        onSelect={onSelect}
-        onContext={onContext}
-        onTransformedMany={onTransformedMany}
-        focus={focus}
-        anns={anns}
-        stepNo={stepNo}
-        selAnn={selAnn}
-        onAnnSelect={onAnnSelect}
-        onAnnEdit={onAnnEdit}
-        onAnnTransformed={onAnnTransformed}
-        isolate={isolate}
-        playing={playing}
-        worldFrame={worldFrame}
-      />
-      <GizmoHelper alignment="bottom-right" margin={[70, 70]}>
-        <GizmoViewport axisColors={["#ff4d5a", "#00d084", "#2b7cff"]} labelColor="#ccc" />
-      </GizmoHelper>
-    </Canvas>
-    </WebGLGate>
+      {(contentRef) => (
+        <SceneInner
+          urls={urls}
+          meshParts={meshParts}
+          parts={parts}
+          instances={visible}
+          sel={sel}
+          primary={primary}
+          mode={mode}
+          gizmoDrag={gizmoDrag}
+          onSelect={onSelect}
+          onContext={onContext}
+          onTransformedMany={onTransformedMany}
+          focus={focus}
+          anns={anns}
+          stepNo={stepNo}
+          selAnn={selAnn}
+          onAnnSelect={onAnnSelect}
+          onAnnEdit={onAnnEdit}
+          onAnnTransformed={onAnnTransformed}
+          isolate={isolate}
+          playing={playing}
+          worldFrame={worldFrame}
+          contentRef={contentRef}
+          controlsRef={controlsRef}
+          captionText={captionText}
+          onCaptionEdit={onCaptionEdit}
+        />
+      )}
+    </GuideSceneShell>
   );
 }
 
@@ -356,6 +358,10 @@ function SceneInner({
   isolate,
   playing,
   worldFrame,
+  contentRef,
+  controlsRef,
+  captionText,
+  onCaptionEdit,
 }: {
   urls: string[];
   meshParts: GuidePartInfo[];
@@ -379,6 +385,12 @@ function SceneInner({
   isolate: boolean;
   playing: { t0: number } | null;
   worldFrame?: "z_up" | "y_up";
+  /** owned by GuideSceneShell — wrap the placed-parts group in it so the
+      grid + camera fit measure real geometry */
+  contentRef: Ref<THREE.Group>;
+  controlsRef: React.MutableRefObject<OrbitControlsImpl | null>;
+  captionText?: string;
+  onCaptionEdit?: (v: string) => void;
 }) {
   const gltfs = useLoader(GLTFLoader, urls);
   const scenes = useMemo(
@@ -396,9 +408,8 @@ function SceneInner({
   const [pivotObj, setPivotObj] = useState<THREE.Group | null>(null);
   const pivotStart = useRef(new THREE.Matrix4());
   const itemStart = useRef<Record<string, THREE.Matrix4>>({});
-  const controlsRef = useRef<OrbitControlsImpl | null>(null);
+  const scene3 = useThree((s) => s.scene);
 
-  const contentRef = useRef<THREE.Group>(null);
   const zUp = worldFrame !== "y_up";
   const visibleIds = useMemo(() => new Set(instances.map((i) => i.id)), [instances]);
   const liveSel = useMemo(
@@ -435,7 +446,7 @@ function SceneInner({
     controls.target.copy(p);
     cam.position.copy(p.clone().add(dir.multiplyScalar(160)));
     controls.update();
-  }, [focus, instances, zUp]);
+  }, [focus, instances, zUp, controlsRef]);
 
   const applyDelta = useCallback(() => {
     const piv = pivotRef.current;
@@ -507,12 +518,10 @@ function SceneInner({
 
   return (
     <>
-      {/* Z-up solver world -> Y-up display + front-yaw: nested wrappers
-          rotate parts, annotations AND the selection pivot together, so
-          every local matrix the gizmo touches stays in solver frame. */}
-      <group rotation={zUp ? FRONT_YAW_ROT : [0, 0, 0]}>
-      <group rotation={zUp ? ZUP_DISPLAY_ROT : [0, 0, 0]}>
-        <group ref={contentRef}>
+      {/* the display-frame wrappers now come from GuideSceneShell — this
+          content renders already INSIDE them, so every local matrix the
+          gizmo touches stays in solver frame. */}
+      <group ref={contentRef}>
           {instances.map((i) => {
             const isNew = (i.placed_in_step ?? 0) === stepNo;
             const node = (
@@ -562,6 +571,8 @@ function SceneInner({
             if (selAnn && key === selAnn.k) setAnnObj(g);
           }}
           upAxis={worldFrame === "y_up" ? 1 : 2}
+          captionText={captionText}
+          onCaptionEdit={onCaptionEdit}
         />
         {showGizmo && (
           <group
@@ -572,10 +583,11 @@ function SceneInner({
             }}
           />
         )}
-      </group>
-      </group>
-      <CameraFit content={contentRef} fitKey={`${stepNo}:${urls.length}`} />
-
+      {/* TransformControls portal to the canvas root — they must live
+          OUTSIDE the display-frame wrappers so the local matrices they
+          touch stay in solver frame (same as before the shell). */}
+      {createThreePortal(
+        <>
       {showGizmo && pivotObj && (
         <TransformControls
           object={pivotObj}
@@ -612,7 +624,9 @@ function SceneInner({
           }}
         />
       )}
-      <OrbitControls makeDefault ref={controlsRef} enableDamping dampingFactor={0.1} zoomToCursor />
+        </>,
+        scene3,
+      )}
     </>
   );
 }
@@ -762,7 +776,19 @@ export default function GuideEditor({
         if (a.idx === undefined) {
           const r = await api.addGuideAnnotation(versionId, annPayload(a));
           const j = next.annotations.find((x) => x.k === a.k);
-          if (j) j.idx = r.index;
+          if (j) {
+            j.idx = r.index;
+            // POST resolves direction→joint-snapped axis+port and canonical
+            // part ids: adopt the stored values so the editor renders
+            // exactly what the guide emits (no second source of truth)
+            const ra = r.annotation;
+            if (ra) {
+              j.part_id = ra.part_id;
+              j.approach_axis = ra.approach_axis;
+              j.position = ra.position;
+              delete j.direction;
+            }
+          }
           continue;
         }
         if (o && !annEq(a, o)) {
@@ -989,10 +1015,12 @@ export default function GuideEditor({
   };
 
   const DIR_VEC: Record<(typeof DIR_PRESETS)[number], number[]> = {
-    // mirrors annotate_tools._DIR_VECS — Z-up assembly frame
+    // mirrors annotate_tools._DIR_VECS — Z-up operator frame (front=+Y,
+    // left=+X). Preview only: the POST sends `direction`, the response's
+    // joint-snapped axis replaces this vec on flush.
     up: [0, 0, 1], down: [0, 0, -1],
-    left: [-1, 0, 0], right: [1, 0, 0],
-    front: [0, -1, 0], back: [0, 1, 0],
+    left: [1, 0, 0], right: [-1, 0, 0],
+    front: [0, 1, 0], back: [0, -1, 0],
   };
 
   const addArrow = (iid?: string) => {
@@ -1005,7 +1033,8 @@ export default function GuideEditor({
         kind: "arrow",
         step: step?.number ?? 1,
         part_id: target,
-        approach_axis: DIR_VEC[dirPreset],
+        direction: dirPreset, // named axis — POST snaps it to the joint
+        approach_axis: DIR_VEC[dirPreset], // pre-POST preview only
         label: annLabel.trim() || undefined,
       });
     });
@@ -1075,7 +1104,12 @@ export default function GuideEditor({
   /** gizmo commit: arrow → rotated approach_axis, text → moved position */
   const onAnnTransformed = (k: string, p: { axis?: number[]; position?: number[] }) =>
     updateAnn(k, (a) => {
-      if (p.axis) a.approach_axis = p.axis;
+      // an explicit gizmo rotation is a verbatim axis — drop the named
+      // direction or the POST would snap back to the joint and lose it
+      if (p.axis) {
+        a.approach_axis = p.axis;
+        delete a.direction;
+      }
       if (p.position) a.position = p.position;
     });
 
@@ -1506,6 +1540,13 @@ export default function GuideEditor({
             playing={playing}
             glRef={glRef}
             worldFrame={guide.world_frame}
+            captionText={step?.display_text || step?.text}
+            onCaptionEdit={(v) =>
+              mutate((d) => {
+                const st = d.steps.find((x) => x.number === step?.number);
+                if (st) st.display_text = v;
+              })
+            }
           />
           {/* canvas overlay — preview transport, isolate, snapshot */}
           <div className="absolute left-2 top-2 flex flex-col gap-1">
@@ -1970,14 +2011,28 @@ function StepCard({
         />
       </label>
 
-      {/* scene texts — the 3D annotations actually rendered in the scene,
-          listed where the user looks for them: inside the step card */}
-      {anns.length > 0 && (
+      {/* scene texts — the in-scene step caption (pinned top row, same
+          text as the field above) + the annotations actually rendered
+          in the scene, listed where the user looks for them */}
+      {(step.display_text || step.text || anns.length > 0) && (
         <div className="mt-2">
           <div className="mb-0.5 text-[9px] uppercase tracking-wider text-faint">
             {t("guide_scene_texts")}
           </div>
           <div className="flex flex-col gap-0.5">
+            {(step.display_text || step.text) && (
+              <div
+                className="group flex items-center gap-1 rounded px-1 py-0.5"
+                title={t("guide_caption_row")}
+              >
+                <span className="shrink-0 rounded bg-[#2b7cff] px-1 text-[9px] font-bold leading-4 text-white">
+                  S{step.number}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[11px] text-muted">
+                  {step.display_text || step.text}
+                </span>
+              </div>
+            )}
             {anns.map((a) => (
               <div
                 key={a.k}

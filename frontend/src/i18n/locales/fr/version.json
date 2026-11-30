@@ -348,6 +348,7 @@
   "guide_flatten": "Aplatir l'orientation",
   "guide_annotations": "Annotations",
   "guide_scene_texts": "Textes dans la scène 3D",
+  "guide_caption_row": "Légende de l’étape — affichée dans la scène 3D",
   "guide_ann_dir": "Direction de la flèche",
   "guide_dir_up": "Haut",
   "guide_dir_down": "Bas",

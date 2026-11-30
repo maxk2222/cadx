@@ -343,6 +343,7 @@
   "guide_flatten": "放平方向",
   "guide_annotations": "注释",
   "guide_scene_texts": "3D 场景中的文本",
+  "guide_caption_row": "步骤标题 — 显示在 3D 场景中",
   "guide_ann_dir": "箭头方向",
   "guide_dir_up": "上",
   "guide_dir_down": "下",

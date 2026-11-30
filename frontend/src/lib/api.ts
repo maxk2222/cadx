@@ -286,7 +286,7 @@ export const api = {
     vid: string,
     body: Partial<GuideAnnotation> & { direction?: string }
   ) =>
-    req<{ ok: boolean; index: number }>(
+    req<{ ok: boolean; index: number; annotation: GuideAnnotation }>(
       `/versions/${vid}/guide/annotations`,
       json(body)
     ),

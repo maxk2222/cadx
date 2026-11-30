@@ -330,3 +330,34 @@ def test_operator_side_convention() -> None:
     assert t[0, 3] > 0  # centre pushed +X (operator-left)
     t = np.asarray(solver.solve_free_placement(part, [box], "right"))
     assert t[0, 3] < 0
+
+
+def test_step_caption_pos() -> None:
+    """Step-caption placard: anchors the step's OWN placements (union
+    top-centre), then exits the WHOLE visible silhouette via the shared
+    text_field_pos rule — empty-placement steps fall back to the visible
+    union; nothing visible -> None."""
+    from kiara.guide.state import AssemblyInstance
+
+    base = _part("base", [], bbox=((-10, -10, 0), (10, 10, 20)))
+    top = _part("top", [], bbox=((-5, -5, 0), (5, 5, 10)))
+    parts = {"base": base, "top": top}
+    i_base = AssemblyInstance(
+        instance_id="base#1", part_id="base",
+        transform=np.eye(4).tolist(), placed_in_step=1,
+    )
+    i_top = AssemblyInstance(
+        instance_id="top#1", part_id="top",
+        transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 20], [0, 0, 0, 1]],
+        placed_in_step=2,
+    )
+    by_id = parts.get
+
+    # step 1: own = base -> anchor (0,0,20); scene +-10 -> +Y exit 10+40
+    assert solver.step_caption_pos([i_base, i_top], by_id, 1) == [0.0, 50.0, 80.0]
+    # step 2: own = top (z 20..30) -> anchor (0,0,30); scene union +-10
+    assert solver.step_caption_pos([i_base, i_top], by_id, 2) == [0.0, 50.0, 90.0]
+    # step 3 places nothing -> falls back to the whole visible union
+    assert solver.step_caption_pos([i_base, i_top], by_id, 3) == [0.0, 50.0, 90.0]
+    # nothing placed yet -> None
+    assert solver.step_caption_pos([], by_id, 1) is None

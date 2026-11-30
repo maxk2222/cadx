@@ -343,6 +343,7 @@
   "guide_flatten": "向きを水平にする",
   "guide_annotations": "注釈",
   "guide_scene_texts": "3Dシーンのテキスト",
+  "guide_caption_row": "ステップのキャプション — 3Dシーンに表示",
   "guide_ann_dir": "矢印の向き",
   "guide_dir_up": "上",
   "guide_dir_down": "下",

@@ -205,6 +205,9 @@ def test_text_annotations_emit_constant_rotation() -> None:
     st.annotations.append({"kind": "text", "step": 2, "text": "no position"})
     guide = unity.build_unity_guide(st)
     texts = guide["steps"][1]["texts"]
+    # texts[0] is the synthetic step caption (display_text, caption:true)
+    assert texts[0]["caption"] is True and texts[0]["text"] == "Plug."
+    texts = texts[1:]
     assert len(texts) == 2
     assert texts[0]["position"] == [-0.01, 0.03, -0.02]
     assert all(t["rotation"] == [0.0, 0.0, 0.0, 1.0] for t in texts)
@@ -236,3 +239,53 @@ def test_preassembly_joint_axis_is_the_fixed_port_axis() -> None:
     inst = MagicMock(part_id="host")
     assert _port_axis(sess, inst, "b") == [0.0, -1.0, 0.0]
     assert _port_axis(sess, inst, "missing") == [0.0, 0.0, 1.0]
+
+
+def test_caption_row_emits_per_step() -> None:
+    """The step caption (display_text) emits as a synthetic text row flagged
+    caption:true — the SAME string the card/banner show, placed by the
+    shared radial-outside rule, FIRST in the texts list."""
+    st = _arrow_state()
+    guide = unity.build_unity_guide(st)
+    s1 = guide["steps"][0]["texts"]
+    assert s1[0]["caption"] is True
+    assert s1[0]["text"] == "Host."
+    # step 1: only host visible -> anchor its top (0,0,20) -> +Y exit
+    # (20+40) -> (0, 60, 80)mm -> unity (-x, z, -y)m = (0, 0.08, -0.06)
+    assert s1[0]["position"] == [0.0, 0.08, -0.06]
+    s2 = guide["steps"][1]["texts"]
+    assert s2[0]["caption"] is True and s2[0]["text"] == "Plug."
+    # step 2: own = plug top (0,0,100); whole scene +-20 -> (0,60,160)
+    assert s2[0]["position"] == [0.0, 0.16, -0.06]
+
+
+def test_authored_arrow_suppresses_joint_arrow() -> None:
+    """An authored arrow covering (step, moving part) makes the auto
+    joint-arrow skip — AR must not draw two overlapping arrows where the
+    frontend shows one."""
+    st = _arrow_state()
+    st.annotations.append(
+        {"kind": "arrow", "step": 2, "part_id": "plug",
+         "approach_axis": [0, 0, -1], "label": "push"}
+    )
+    guide = unity.build_unity_guide(st)
+    arrows = guide["steps"][1]["arrows"]
+    assert len(arrows) == 1
+    assert arrows[0]["label"] == "push"
+
+
+def test_annotation_arrow_anchors_at_stored_port() -> None:
+    """Arrows authored via REST/editor carry the port position captured at
+    creation — the AR tip must anchor there, not fall back to the bbox
+    centre (which drifted off the frontend's tip)."""
+    st = _arrow_state()
+    st.annotations.append(
+        {"kind": "arrow", "step": 2, "part_id": "plug",
+         "approach_axis": [0, 0, -1], "position": [0.0, 0.0, 100.0]}
+    )
+    guide = unity.build_unity_guide(st)
+    arrow = guide["steps"][1]["arrows"][-1]
+    # tip [0,0,100] -> tail = tip - axis*standoff (plug extent 100 -> 65)
+    # -> [0,0,165] -> unity y 0.165 — anchored on the stored port, not the
+    # bbox-centre path (z=50 would give a different tail)
+    assert arrow["origin"][1] == 0.165

@@ -329,7 +329,13 @@ def _annotation_arrows(
         if tgt is None or part is None or tgt.transform is None:
             continue
         mn, mx = _solver.transform_bbox(part, tgt.transform)
-        anchor = (np.asarray(mn) + np.asarray(mx)) / 2.0
+        stored = an.get("position")
+        if stored and len(stored) == 3:
+            # port evidence stored at creation — the frontend anchors the
+            # tip there; the AR row must match (was bbox centre before)
+            anchor = np.asarray(stored, dtype=float)
+        else:
+            anchor = (np.asarray(mn) + np.asarray(mx)) / 2.0
         axis = _unit(np.asarray(an.get("approach_axis") or [0.0, 0.0, -1.0], dtype=float))
         standoff = max(25.0, 0.5 * _extent_along(mn, mx, axis) + 15.0)
         origin = anchor - axis * standoff
@@ -424,6 +430,8 @@ def build_unity_guide(state) -> dict[str, Any]:
     (approach directions from the joints of that step), cumulative
     visible set.
     """
+    from kiara.guide import solver as _solver
+
     parts = {p.id: p for p in state.parts}
     inst_by_id = {i.instance_id or i.part_id: i for i in state.assembly.instances}
     for i in state.assembly.instances:  # annotations address parts by id — map to first instance
@@ -451,12 +459,44 @@ def build_unity_guide(state) -> dict[str, Any]:
             )
             if (inst.instance_id or iid) not in visible:
                 visible.append(inst.instance_id or iid)
-        arrows = _joint_arrows(joint_by_step.get(step.number, []), inst_by_id, parts)
+        # authored annotation arrows cover their joint: skip the auto
+        # joint-arrow for the same (step, moving part/instance) — else AR
+        # draws two overlapping arrows where the frontend shows one
+        ann_arrow_pids = {
+            str(a.get("part_id", ""))
+            for a in state.annotations
+            if a.get("kind") == "arrow" and int(a.get("step", -1)) == step.number
+        }
+        joints_for_arrows = [
+            j
+            for j in joint_by_step.get(step.number, [])
+            if not ({str(j.get("moving_instance") or ""), str(j.get("moving_part") or "")}
+                    & ann_arrow_pids)
+        ]
+        arrows = _joint_arrows(joints_for_arrows, inst_by_id, parts)
         arrows += _annotation_arrows(state.annotations, step.number, inst_by_id, parts)
         texts = _annotation_texts(
             state.annotations, step.number, inst_by_id, parts, visible,
             getattr(state, "world_frame", "z_up"),
         )
+        # synthetic step caption: display_text rendered in-scene as a text
+        # row — the SAME string the card and the AR banner show (one text,
+        # three surfaces). Placards kind="text" stay extra notes.
+        up_ax = 1 if getattr(state, "world_frame", "z_up") == "y_up" else 2
+        cap = _solver.step_caption_pos(
+            state.assembly.instances, state.part_by_id, step.number, up_ax
+        )
+        cap_text = str(step.display_text or step.text or "")
+        if cap is not None and cap_text:
+            texts.insert(
+                0,
+                {
+                    "text": cap_text,
+                    "position": to_unity_position(cap),
+                    "rotation": [0.0, 0.0, 0.0, 1.0],
+                    "caption": True,
+                },
+            )
         row: dict[str, Any] = {
             "index": step.number,
             "display_text": step.display_text or step.text,

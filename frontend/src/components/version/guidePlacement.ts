@@ -150,6 +150,42 @@ export function defaultTextPos(
   return { pos: textFieldPos(anchor, scene.mn, scene.mx, upAxis) };
 }
 
+/** mirrors solver.step_caption_pos — the synthetic step-caption placard:
+ *  anchor = union top-centre of what THIS step places (or of everything
+ *  visible when the step places nothing), then out of the WHOLE visible
+ *  silhouette via textFieldPos so already-placed parts stay uncovered.
+ *  Returns null when nothing is visible at this step. */
+export function stepCaptionPos(
+  step: number,
+  instances: GuideInstance[],
+  parts: GuidePartInfo[],
+  upAxis = 2,
+): THREE.Vector3 | null {
+  const byId = new Map(parts.map((p) => [p.id, p]));
+  let own: { mn: THREE.Vector3; mx: THREE.Vector3 } | null = null;
+  let scn: { mn: THREE.Vector3; mx: THREE.Vector3 } | null = null;
+  for (const inst of instances) {
+    const part = byId.get(inst.part_id);
+    if (!part || !inst.transform?.length) continue;
+    const ps = inst.placed_in_step;
+    if (ps != null && ps > step) continue;
+    const b = worldBBox(part, inst.transform);
+    if (!b) continue;
+    scn = scn
+      ? { mn: scn.mn.min(b.mn), mx: scn.mx.max(b.mx) }
+      : { mn: b.mn.clone(), mx: b.mx.clone() };
+    if (ps === step)
+      own = own
+        ? { mn: own.mn.min(b.mn), mx: own.mx.max(b.mx) }
+        : { mn: b.mn.clone(), mx: b.mx.clone() };
+  }
+  if (!scn) return null;
+  const u = own ?? scn;
+  const anchor = u.mn.clone().add(u.mx).multiplyScalar(0.5);
+  setComp(anchor, upAxis, comp(u.mx, upAxis));
+  return textFieldPos(anchor, scn.mn, scn.mx, upAxis);
+}
+
 /** world position the placard's leader line ties to: the anchored
  *  instance's bbox-top centre (solver frame). Null when the annotation
  *  doesn't resolve to a placed instance. */

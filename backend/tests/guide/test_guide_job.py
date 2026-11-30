@@ -403,3 +403,121 @@ async def test_guide_media_upload_and_from_asset(_db):
     media_dir = guide_dir / "output" / "media"
     assert (media_dir / "snap.png").is_file()
     assert (media_dir / "photo.png").read_bytes() == b"\x89PNG\r\n\x1a\nfakeimg"
+
+
+def _seed_joint_state(project, vid):
+    """Two mated parts + a step-2 joint — the evidence POST/PATCH arrows
+    must snap to (mirrors test_unity._arrow_state)."""
+    import numpy as np
+
+    from kiara import storage
+    from kiara.guide.state import (
+        AssemblyInstance,
+        GuidePart,
+        GuideState,
+        GuideStep,
+        PortInfo,
+    )
+
+    guide_dir = storage.version_dir(project.id, vid) / "guide"
+    guide_dir.mkdir(parents=True, exist_ok=True)
+    st = GuideState()
+    st.steps = [GuideStep(number=1, text="a"), GuideStep(number=2, text="b")]
+    st.parts.append(
+        GuidePart(
+            id="host", name="Host", bbox_min=[-20, -20, 0], bbox_max=[20, 20, 20],
+            ports=[PortInfo(name="mouth", pos=[0, 0, 20], axis=[0, 0, 1], gender="female")],
+        )
+    )
+    st.parts.append(
+        GuidePart(
+            id="plug", name="Plug", bbox_min=[-5, -5, 0], bbox_max=[5, 5, 100],
+            ports=[PortInfo(name="tip", pos=[0, 0, 100], axis=[0, 0, -1], gender="male")],
+        )
+    )
+    st.assembly.instances.append(
+        AssemblyInstance(instance_id="host#1", part_id="host",
+                         transform=np.eye(4).tolist(), placed_in_step=1)
+    )
+    st.assembly.instances.append(
+        AssemblyInstance(instance_id="plug#1", part_id="plug",
+                         transform=np.eye(4).tolist(), placed_in_step=2)
+    )
+    st.assembly.joints.append(
+        {
+            "step": 2, "moving_part": "plug", "fixed_part": "host",
+            "moving_instance": "plug#1", "fixed_instance": "host#1",
+            "moving_port": "tip", "fixed_port": "mouth",
+            "approach_axis": [0.0, 0.0, 1.0],
+        }
+    )
+    st.save(guide_dir)
+    return guide_dir
+
+
+async def test_annotation_arrow_post_and_patch_snap_to_joint(_db):
+    """REST arrows mirror the add_arrow tool: a joint on (step, part)
+    snaps approach_axis to the negated fixed-port normal AND stores the
+    moving-port world pos — the named direction / raw vec3 only apply
+    joint-less. PATCH re-resolves the same evidence; explicit vec3 wins."""
+    from kiara.api.routers.guide import (
+        AnnotationIn,
+        AnnotationPatch,
+        add_annotation,
+        patch_annotation,
+    )
+
+    project = await _mk_project()
+    asset = await _mk_pdf_asset(project)
+    async with async_session() as db:
+        p = await db.get(Project, project.id)
+        v, _job = await spawn_guide(db, p, pdf_asset_id=asset.id)
+        _seed_joint_state(project, v.id)
+
+        r = await add_annotation(
+            v.id,
+            AnnotationIn(kind="arrow", step=2, part_id="plug", direction="up"),
+            db,
+        )
+        ann = r["annotation"]
+        # joint evidence wins over the "up" word: travel = negated fixed
+        # port +Z normal → -Z; tip stored at the moving port's world pos
+        assert ann["approach_axis"] == [0.0, 0.0, -1.0]
+        assert ann["position"] == [0.0, 0.0, 100.0]
+
+        # PATCH direction re-resolves the same evidence (idempotent snap)
+        p2 = await patch_annotation(v.id, 0, AnnotationPatch(direction="right"), db)
+        assert p2["annotation"]["approach_axis"] == [0.0, 0.0, -1.0]
+        assert p2["annotation"]["position"] == [0.0, 0.0, 100.0]
+
+        # PATCH explicit vec3 wins verbatim (the gizmo-rotate path) —
+        # unchanged target keeps the stored port anchor
+        p3 = await patch_annotation(v.id, 0, AnnotationPatch(approach_axis=[1.0, 0.0, 0.0]), db)
+        assert p3["annotation"]["approach_axis"] == [1.0, 0.0, 0.0]
+        assert p3["annotation"]["position"] == [0.0, 0.0, 100.0]
+
+        # retarget to a step without a joint → stale port evidence drops
+        p4 = await patch_annotation(v.id, 0, AnnotationPatch(step=1, direction="up"), db)
+        assert p4["annotation"]["step"] == 1
+        assert p4["annotation"]["approach_axis"] == [0.0, 0.0, 1.0]
+        assert "position" not in p4["annotation"]
+
+
+async def test_annotation_arrow_jointless_falls_back_to_direction(_db):
+    """No joint on (step, part) → the named direction resolves via
+    _DIR_VECS (operator convention: 'front' = +Y approach)."""
+    from kiara.api.routers.guide import AnnotationIn, add_annotation
+
+    project = await _mk_project()
+    asset = await _mk_pdf_asset(project)
+    async with async_session() as db:
+        p = await db.get(Project, project.id)
+        v, _job = await spawn_guide(db, p, pdf_asset_id=asset.id)
+        _seed_joint_state(project, v.id)
+        r = await add_annotation(
+            v.id,
+            AnnotationIn(kind="arrow", step=1, part_id="host", direction="front"),
+            db,
+        )
+        assert r["annotation"]["approach_axis"] == [0.0, 1.0, 0.0]
+        assert "position" not in r["annotation"]

@@ -128,7 +128,7 @@ async def add_arrow(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]:
     vec = _DIR_VECS.get(d)
     if vec is None:
         return {"ok": False, "error": f"direction must be one of {sorted(_DIR_VECS)}"}
-    pos, axis = _joint_arrow_evidence(s, step_no, pid) or (None, vec)
+    pos, axis = _joint_arrow_evidence(s.state, step_no, pid) or (None, vec)
     ann: dict[str, Any] = {
         "kind": "arrow",
         "step": step_no,
@@ -143,17 +143,19 @@ async def add_arrow(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]:
 
 
 def _joint_arrow_evidence(
-    s: GuideToolSession, step_no: int, pid: str
-) -> tuple[list[float], list[float]] | None:
+    state: Any, step_no: int, pid: str
+) -> tuple[list[float] | None, list[float]] | None:
     """(moving-port world pos, travel direction world) from this step's
     joint for `pid`. approach_axis is the FIXED port's outward normal in the
     fixed part's local frame, so the arrow's travel direction is its
-    negation — flush with the real mating axis, not the coarse named hint."""
+    negation — flush with the real mating axis, not the coarse named hint.
+    Pure ``state`` input so the REST annotation endpoints share the same
+    snapping the LLM tool path applies."""
     import numpy as np
 
-    insts = {i.instance_id: i for i in s.state.assembly.instances}
-    my_iids = {i.instance_id for i in s.state.assembly.instances if i.part_id == pid}
-    for j in s.state.assembly.joints:
+    insts = {i.instance_id: i for i in state.assembly.instances}
+    my_iids = {i.instance_id for i in state.assembly.instances if i.part_id == pid}
+    for j in state.assembly.joints:
         if int(j.get("step", -1)) != step_no:
             continue
         if j.get("moving_part") != pid and j.get("moving_instance") not in my_iids:
@@ -167,7 +169,7 @@ def _joint_arrow_evidence(
         travel = (-axis_w / max(float(np.linalg.norm(axis_w)), 1e-9)).tolist()
         if moving is None or moving.transform is None:
             return None, travel
-        part = s.state.part_by_id(pid)
+        part = state.part_by_id(pid)
         port = next(
             (
                 p

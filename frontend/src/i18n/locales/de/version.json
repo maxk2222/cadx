@@ -343,6 +343,7 @@
   "guide_flatten": "Flach ausrichten",
   "guide_annotations": "Annotationen",
   "guide_scene_texts": "Texte in der 3D-Szene",
+  "guide_caption_row": "Schritt-Beschriftung — in der 3D-Szene sichtbar",
   "guide_ann_dir": "Pfeilrichtung",
   "guide_dir_up": "Oben",
   "guide_dir_down": "Unten",

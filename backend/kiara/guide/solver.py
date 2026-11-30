@@ -1433,3 +1433,38 @@ def text_field_pos(
     out = a.tolist()
     out[h[0]], out[h[1]], out[up_axis] = float(xy[0]), float(xy[1]), float(a[up_axis]) + TEXT_FIELD_UP_MM
     return out
+
+
+def step_caption_pos(
+    instances: Any, part_by_id: Any, step: int, up_axis: int = 2
+) -> list[float] | None:
+    """World position of the synthetic step-caption placard — the step's
+    display text rendered in-scene (same text the card/banner shows).
+
+    Anchor = union top-centre of the instances THIS step places
+    (``placed_in_step == step``); steps placing nothing (premount /
+    inspection steps) anchor on the visible union instead. The placard
+    then exits the WHOLE visible scene's silhouette via the shared
+    ``text_field_pos`` rule — it must clear already-placed parts too.
+    Returns ``None`` when nothing is visible at this step."""
+    own_min = own_max = scn_min = scn_max = None
+    for inst in instances:
+        part = part_by_id(inst.part_id)
+        if part is None or inst.transform is None:
+            continue
+        ps = inst.placed_in_step
+        if ps is not None and ps > step:
+            continue  # not on stage yet
+        mn, mx = transform_bbox(part, inst.transform)
+        scn_min = mn if scn_min is None else [min(a, b) for a, b in zip(scn_min, mn, strict=True)]
+        scn_max = mx if scn_max is None else [max(a, b) for a, b in zip(scn_max, mx, strict=True)]
+        if ps == step:
+            own_min = mn if own_min is None else [min(a, b) for a, b in zip(own_min, mn, strict=True)]
+            own_max = mx if own_max is None else [max(a, b) for a, b in zip(own_max, mx, strict=True)]
+    if scn_min is None:
+        return None
+    u_min = own_min if own_min is not None else scn_min
+    u_max = own_max if own_max is not None else scn_max
+    anchor = [(u_min[i] + u_max[i]) / 2.0 for i in range(3)]
+    anchor[up_axis] = float(u_max[up_axis])
+    return text_field_pos(anchor, scn_min, scn_max, up_axis=up_axis)
