@@ -179,3 +179,28 @@ async def test_delete_project_cascades_chats(client):
     assert r.status_code == 201
     assert (await client.delete(f"/api/projects/{pid}")).status_code == 200
     assert (await client.get(f"/api/chats/{cid}")).status_code == 404
+
+
+async def test_delete_project_cascades_guide(client):
+    """Deleting a project removes its published guide (FK guide_project_id_fkey
+    fires on postgres otherwise — the observed 500 on the live system)."""
+    from sqlalchemy import func, select
+    from sqlmodel import col
+
+    from kiara.db.models import Guide
+    from kiara.db.session import async_session
+
+    pid = await _mk_project(client, "del-guide-proj")
+    pid_uuid = uuid.UUID(pid)
+    async with async_session() as db:
+        db.add(Guide(guide_id=f"g-{uuid.uuid4().hex[:8]}", project_id=pid_uuid))
+        await db.commit()
+
+    assert (await client.delete(f"/api/projects/{pid}")).status_code == 200
+    async with async_session() as db:
+        n = (
+            await db.execute(
+                select(func.count()).select_from(Guide).where(col(Guide.project_id) == pid_uuid)
+            )
+        ).scalar_one()
+    assert n == 0

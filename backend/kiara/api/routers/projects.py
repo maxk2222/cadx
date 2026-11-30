@@ -19,6 +19,7 @@ from kiara.db.models import (
     Asset,
     Chat,
     ChatMessage,
+    Guide,
     Job,
     Part,
     Project,
@@ -175,6 +176,8 @@ async def delete_project(project_id: uuid.UUID, db: AsyncSession = Depends(get_s
     cids = select(Chat.id).where(col(Chat.project_id) == project_id)
     await db.execute(sa_delete(ChatMessage).where(col(ChatMessage.chat_id).in_(cids)))
     await db.execute(sa_delete(Chat).where(col(Chat.project_id) == project_id))
+    # the published AR guide is coupled 1:1 to the project — same lifecycle
+    await db.execute(sa_delete(Guide).where(col(Guide.project_id) == project_id))
     await db.delete(p)
     await db.commit()
     storage.delete_project_dir(project_id)
