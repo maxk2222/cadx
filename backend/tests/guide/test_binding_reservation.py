@@ -498,3 +498,87 @@ def test_audit_orientation_names_a_flipped_mate() -> None:
     assert row["orientation"] == "flipped"
     assert row["ok"] is False
     assert audit["bad_joints"], audit
+
+
+def _tube_plan(text9: str) -> tuple[list, list]:
+    """The observed plan shape: two 500mm tubes placed {d,l}/{d,r} via
+    casing outlets, then a socket-socket elbow referencing the left tube.
+    """
+    casing = _part("casing")
+    casing.name = "Gehäuse"
+    tube = _part("tube_dn22_500")
+    tube.name = "Rohr DN22, l = 500 mm"
+    elbow = _part("elbow_socket_socket")
+    elbow.name = "Rohrbogen DN 22"
+    steps = [
+        _step(
+            7,
+            [
+                {
+                    "action": "insert",
+                    "part": "Rohr DN22, l = 500 mm",
+                    "target": "unterer Auslass des Gehäuses links",
+                    "side": "left",
+                }
+            ],
+        ),
+        _step(
+            8,
+            [
+                {
+                    "action": "insert",
+                    "part": "Rohr DN22, l = 500 mm",
+                    "target": "unterer Auslass des Gehäuses rechts",
+                    "side": "right",
+                }
+            ],
+        ),
+        _step(
+            9,
+            [
+                {
+                    "action": "insert",
+                    "part": "Rohrbogen DN 22",
+                    "target": "Rohr DN22, l = 500 mm links unten (Schritt 7)",
+                    "text": text9,
+                }
+            ],
+        ),
+    ]
+    return steps, [casing, tube, elbow]
+
+
+def test_side_coverage_semicolon_clause_passes() -> None:
+    """Eval 20261130-232302 verbatim: the ';'-joined destination clause
+    'verläuft zum Adapter links oben' must not poison the tube ref —
+    the pinned {d,l} instance IS the mate."""
+    steps, parts = _tube_plan(
+        "Rohrbogen mit der unteren Muffe in das freie obere Ende des "
+        "linken langen Rohrs aus Schritt 7 einführen; der Rohrbogen "
+        "verläuft horizontal nach links zum Adapter links oben am "
+        "Gehäuse; bis zum Anschlag schieben."
+    )
+    sess = _sess(parts, steps)
+    assert not [
+        f
+        for f in plan_lint(sess)
+        if f["severity"] == "blocker" and "locates a 'tube_dn22_500'" in f["text"]
+    ], plan_lint(sess)
+
+
+def test_side_coverage_blocker_names_conflicting_words() -> None:
+    """'fix the side words' alone sent a repair mission rewriting the
+    (clean) target twice while the polluting word sat in the sub-step
+    text — the blocker must name the contradicting side words and hint
+    at other-part position clauses."""
+    steps, parts = _tube_plan("Bogen oben am Gehäuse einführen")
+    sess = _sess(parts, steps)
+    blockers = [
+        f
+        for f in plan_lint(sess)
+        if f["severity"] == "blocker" and "locates a 'tube_dn22_500'" in f["text"]
+    ]
+    assert blockers, plan_lint(sess)
+    text = blockers[0]["text"]
+    assert "contradicting side words are {u}" in text, text
+    assert "oben" in text, text

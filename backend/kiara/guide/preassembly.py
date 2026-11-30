@@ -540,7 +540,14 @@ def _task_side_signature(t: dict[str, Any]) -> set[str]:
     target = _clean_side_text(t.get("target") or "")
     if str(t.get("target2") or "").strip():
         return _side_words(target)
-    first_clause = (t.get("text") or "").split(",")[0]
+    # 'the clause naming the target' ends at ANY clause boundary: comma,
+    # semicolon, or a real sentence end — the observed ';'-joined tail
+    # "…einführen; der Rohrbogen verläuft nach links zum Adapter links
+    # oben am Gehäuse" describes the BRIDGE's destination, not the
+    # target, and leaked 'u' into the ref signature. A '.' only bounds
+    # the clause before a capital (ordinals '1. von', decimals,
+    # abbreviations keep going).
+    first_clause = re.split(r"[,;]|\.(?=\s+[A-ZÄÖÜ])", t.get("text") or "")[0]
     for cut in (" dann ", " anschließ", " und "):
         first_clause = first_clause.split(cut)[0]
     first_clause = _clean_side_text(first_clause)

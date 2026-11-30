@@ -201,6 +201,15 @@ def _side_consistent(ref: frozenset[str], sig: frozenset[str]) -> bool:
     return True
 
 
+def _ref_conflict_words(ref: frozenset[str], sig: frozenset[str]) -> frozenset[str]:
+    """The ref's own side words contradicted by a placed signature —
+    'fix the side words' needs to know WHICH word ('u' from a clause
+    describing another part) poisons the match."""
+    return frozenset(
+        w for ax in _SIDE_AXES for w in (ref & ax) if (sig & ax) and w not in (sig & ax)
+    )
+
+
 def _lint_required_context(sess: GuideToolSession, st: Any) -> list[dict[str, Any]]:
     """A context-marked required_part pressures the parts mission into
     generating host geometry (covers, stubs) the kit never ships — it
@@ -896,7 +905,11 @@ def _lint_side_coverage(sess: GuideToolSession, steps: list[Any]) -> list[dict[s
     built top-side, honest success verdict on the wrong topology).
     Marker-carrying targets spawn premounted copies in preassembly and
     are exempt here."""
-    from kiara.guide.preassembly import _PREMOUNT_MARK, _task_side_signature
+    from kiara.guide.preassembly import (
+        _PREMOUNT_MARK,
+        _SIDE_WORDS,
+        _task_side_signature,
+    )
 
     tasks = [
         {
@@ -935,6 +948,13 @@ def _lint_side_coverage(sess: GuideToolSession, steps: list[Any]) -> list[dict[s
             continue
         if _PREMOUNT_MARK.search(f"{t['target']} {t['text']}"):
             continue  # preassembly spawns the premounted copy
+        # name the ref's own side words that CONTRADICT the closest
+        # planned instance — 'fix the side words' alone sent a repair
+        # mission rewriting the (clean) target while the polluting word
+        # lived in the sub-step text's later clauses
+        closest = min(sigs, key=lambda s: len(_ref_conflict_words(ref, s)))
+        bad = sorted(_ref_conflict_words(ref, closest))
+        hints = sorted({w for letter in bad for w, s in _SIDE_WORDS.items() if s == letter})
         findings.append(
             {
                 "mission": "steps",
@@ -943,7 +963,12 @@ def _lint_side_coverage(sess: GuideToolSession, steps: list[Any]) -> list[dict[s
                 f"locates a '{tpid}' at side {{{','.join(sorted(ref))}}} "
                 "but the plan only places it at "
                 f"{{{'; '.join(','.join(sorted(s)) for s in sigs)}}} — "
-                f"either place a '{tpid}' sub-step at side "
+                f"the contradicting side words are {{{','.join(bad)}}} "
+                f"({', '.join(hints)}) — check whether a clause in the "
+                "sub-step text describes ANOTHER part's position "
+                "('…verläuft zum Adapter links oben am Gehäuse') and cut "
+                "that clause, or place a "
+                f"'{tpid}' sub-step at side "
                 f"{{{','.join(sorted(ref))}}} FIRST (the plan has no "
                 "instance there), mark the target 'vormontierter <part>' "
                 "(a device-side piece the kit never installs), or fix "

@@ -1539,6 +1539,50 @@ def test_side_signature_mount_point_owned_by_located_part() -> None:
     assert sig == {"l"}, sig
 
 
+def test_side_signature_semicolon_bounds_target_clause() -> None:
+    """Live bug (eval 20261130-232302): '…einführen; der Rohrbogen
+    verläuft zum Adapter links oben am Gehäuse' — the ';'-joined tail
+    describes the BRIDGE's destination, not the target. Without ';' as
+    a clause delimiter 'links oben' leaked 'u' into the ref signature
+    {d,l,u}, contradicting the placed {d,l} instance → plan-lint blocker
+    the steps mission could not repair."""
+    sig = pa._task_side_signature(
+        {
+            "target": "Rohr DN22, l = 500 mm links unten (Schritt 7)",
+            "text": "Rohrbogen mit der unteren Muffe in das freie obere "
+            "Ende des linken langen Rohrs aus Schritt 7 einführen; der "
+            "Rohrbogen verläuft horizontal nach links zum Adapter links "
+            "oben am Gehäuse; bis zum Anschlag schieben.",
+        }
+    )
+    assert sig == {"d", "l"}, sig
+
+
+def test_side_signature_sentence_end_bounds_target_clause() -> None:
+    """Same leak through a period: a second sentence describing another
+    part must not bleed its side words into the target signature."""
+    sig = pa._task_side_signature(
+        {
+            "target": "Rohr DN22, l = 500 mm links unten",
+            "text": "In das obere Ende des linken Rohrs einführen. "
+            "Der Bogen verläuft nach oben.",
+        }
+    )
+    assert sig == {"d", "l"}, sig
+
+
+def test_side_signature_ordinal_period_does_not_cut() -> None:
+    """'1. von 2 Stück' is not a sentence end — cutting there would drop
+    the locating side words the target name lacks."""
+    sig = pa._task_side_signature(
+        {
+            "target": "Rohr",
+            "text": "Rohr (1. von 2 Stück) in den linken Auslass einführen",
+        }
+    )
+    assert sig == {"l"}, sig
+
+
 def test_orient_score_tolerates_empty_next_axes() -> None:
     """Callers may hand back ([], 'V') or nothing at all — lookahead is a
     hint, never a shape requirement."""
