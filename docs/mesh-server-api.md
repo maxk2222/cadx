@@ -64,9 +64,10 @@ callers.
     {"id": "…", "object": "model", "created": 0, "owned_by": "meshserver",
      "supports_vision": true, "supports_tools": true, "context_len": 262144,
      "supports_edit": false, "max_count": 4, "loaded": false, "downloaded": true}
-    // context_len/max_model_len = per-request guarantee: under
-    // MESH_LLM_PARALLEL>1 the llama.cpp ctx is one shared KV pool, so this
-    // reports ctx//parallel (or MESH_LLM_KV_PER_SLOT when tighter)
+    // context_len/max_model_len = per-request guarantee, per backend:
+    // llama.cpp — ctx//parallel (shared KV pool, or MESH_LLM_KV_PER_SLOT
+    // when tighter); vllm — --max-model-len verbatim (the engine
+    // preempts/reshares KV instead of slicing); mlx — ctx as served
   ]
 }
 ```
@@ -295,8 +296,15 @@ Runtime-mutable knobs (`PUT /v1/config`, env `MESH_LLM_*`):
 - `llm_keepalive_s` (default 5) — SSE keepalive cadence while queued.
 - `llm_queue_fair_s` (default 60) — one fairness window of head start per
   affinity/priority step.
-- `llm_parallel` (default 1) — llama.cpp `--parallel N` slots, baked into
-  argv at the **next model load** (KV cache scales with slots × ctx).
+- `llm_parallel` (default 1) — llama.cpp `--parallel N` slots / vLLM
+  `--max-num-seqs N` (only emitted when >1), baked into argv at the
+  **next model load** (KV cache scales with slots × ctx).
+- vLLM backend (`backend:"vllm"`, linux-cuda; safetensors incl. NVFP4):
+  `vllm_bin` — vllm CLI path (install_llm_vllm.sh creates the dedicated
+  `.venv-vllm`), `vllm_gpu_util` (0.72) — `--gpu-memory-utilization`, the
+  VRAM reservation vLLM pre-allocates; `vllm_enforce_eager`,
+  `vllm_kv_dtype` (fp8* only — llama quant names are rejected, not
+  mapped), `vllm_quantization` (empty = checkpoint auto-detect).
 - `llm_pin` — keep resident llm models out of idle eviction.
 - `llm_upstream_timeout_s` / `llm_stream_idle_s` — upstream watchdogs:
   bounds a wedged managed server on JSON posts (504) and silent gaps in

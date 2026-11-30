@@ -104,7 +104,9 @@ def test_register_mlx_custom_roundtrip(tmp_path):
 @pytest.mark.parametrize("bad", ["noslash", "org/", "/name", "a//b", "org/na me", ""])
 def test_register_rejects_bad_repo(tmp_path, bad):
     with pytest.raises(ValueError):
-        register_custom_model(_cfg(tmp_path), RegisterModelRequest(repo=bad, backend="mlx-lm"))
+        register_custom_model(
+            _cfg(tmp_path), RegisterModelRequest(repo=bad, backend="mlx-lm")
+        )
 
 
 def test_register_rejects_non_llm_kind(tmp_path):

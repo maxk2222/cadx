@@ -28,7 +28,9 @@ class GenParams(BaseModel):
     model: str = "auto"
     seed: int = 0
     subject: str = ""
-    image_roles: list[str] = Field(default_factory=list)  # front|back|left|right|iso|other
+    image_roles: list[str] = Field(
+        default_factory=list
+    )  # front|back|left|right|iso|other
     steps: int | None = None
     guidance: float | None = None
     resolution: int | None = None  # octree/voxel resolution hint
@@ -93,7 +95,9 @@ class ModelInfo(BaseModel):
     license_note: str = ""
     loaded: bool = False
     available: bool = True
-    last_error: str | None = None  # badlisted after a load/OOM failure ('auto' skips it)
+    last_error: str | None = (
+        None  # badlisted after a load/OOM failure ('auto' skips it)
+    )
     default_size: int | None = None  # image adapters: default output side
     max_count: int | None = None  # image adapters: max images per job
     supports_edit: bool = False  # image adapters: accepts an init image
@@ -104,7 +108,9 @@ class ModelInfo(BaseModel):
     downloaded: bool = True  # weights present in the local cache
     downloading: bool = False  # a download job is in flight for this model
     size_gb: float | None = None  # on-disk weights size (GB) once known
-    est_mem_mb: int | None = None  # estimated resident footprint (measured beats declared)
+    est_mem_mb: int | None = (
+        None  # estimated resident footprint (measured beats declared)
+    )
     supports_vision: bool = False  # llm adapters: accepts image_url parts
     supports_audio: bool = False  # llm adapters: accepts input_audio parts
     supports_tools: bool = False  # llm adapters: accepts OpenAI tool calls
@@ -158,6 +164,11 @@ class RegisterModelRequest(BaseModel):
     tools: bool = True
     est_mem_mb: int | None = None
     ctx: int | None = None  # context window to serve this model at (None = default)
+    # vllm-only tuning (ignored by other backends)
+    quant: str = ""  # checkpoint quant label — "nvfp4" defaults kv dtype fp8
+    gpu_util: float = 0  # 0 → MESH_LLM_VLLM_GPU_UTIL
+    mamba_align: bool = False  # hybrid linear-attention → --mamba-cache-mode align
+    mtp: bool = False  # in-checkpoint MTP draft head → speculative-config
 
 
 class Health(BaseModel):

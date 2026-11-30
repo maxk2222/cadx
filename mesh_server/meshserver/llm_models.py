@@ -181,9 +181,12 @@ def builtin_llm_classes() -> list[type[LlmAdapter]]:
     see the vLLM safetensors catalog."""
     if platform.system() == "Darwin" and platform.machine() == "arm64":
         return _builtin_mlx()
-    out = _builtin_gguf()
+    out: list[type[LlmAdapter]] = []
     if platform.system() == "Linux":
+        # vllm first — catalog order is the auto-pick preference, and the
+        # safetensors finetunes are the intended defaults on CUDA hosts
         out += _builtin_vllm()
+    out += _builtin_gguf()
     return out
 
 
@@ -265,7 +268,9 @@ def _entry_to_class(entry: dict) -> type[LlmAdapter] | None:
                 hint="llama.cpp entries need a 'files' list of GGUF names",
             )
             return None
-        return make_gguf_adapter(repo, list(files), mmproj=entry.get("mmproj"), **common)
+        return make_gguf_adapter(
+            repo, list(files), mmproj=entry.get("mmproj"), **common
+        )
     if backend == "vllm":
         return make_vllm_adapter(
             repo,
@@ -323,6 +328,11 @@ def register_custom_model(cfg: Any, req: RegisterModelRequest) -> ModelInfo:
     }
     if req.ctx:
         entry["ctx"] = int(req.ctx)
+    if backend == "vllm":
+        entry["quant"] = req.quant
+        entry["gpu_util"] = req.gpu_util
+        entry["mamba_align"] = req.mamba_align
+        entry["mtp"] = req.mtp
     if backend == "llama.cpp":
         # no file list on the request — try to infer one from the repo so
         # the entry is usable immediately; stays skippable when offline
@@ -340,7 +350,9 @@ def register_custom_model(cfg: Any, req: RegisterModelRequest) -> ModelInfo:
         # nothing persisted — e.g. llama.cpp backend with no resolvable files
         raise ValueError(f"model '{repo}' is incomplete for backend '{backend}'")
     entries = _load_entries(cfg)
-    entries = [e for e in entries if _entry_id(e) != _entry_id(entry)]  # idempotent re-register
+    entries = [
+        e for e in entries if _entry_id(e) != _entry_id(entry)
+    ]  # idempotent re-register
     entries.append(entry)
     _save_entries(cfg, entries)
     log.info("llm.custom.registered", id=cls.id, repo=repo, backend=backend)

@@ -185,6 +185,32 @@ def _flag_takes_value(prefix: list[str], flag: str) -> bool:
     return bool(re.search(re.escape(flag) + r"\s+[\[<]", help_text))
 
 
+_MODULE_IMPORT_CACHE: dict[tuple[str, str], bool] = {}
+
+
+def _module_importable(python: str, module: str) -> bool:
+    """`import <module>` probe in `python` — a subprocess because the
+    module may only exist in a dedicated venv, and because importing a
+    heavy stack (torch/triton) into THIS process would pin its memory
+    and a CUDA context just to answer 'is it installed'."""
+    key = (python, module)
+    cached = _MODULE_IMPORT_CACHE.get(key)
+    if cached is not None:
+        return cached
+    try:
+        rc = subprocess.run(
+            [python, "-c", f"import {module}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=30,
+        ).returncode
+        ok = rc == 0
+    except Exception:
+        ok = False
+    _MODULE_IMPORT_CACHE[key] = ok
+    return ok
+
+
 class LlmAdapter(ABC):
     """One local LLM backend. Instances hold a managed server subprocess."""
 

@@ -76,10 +76,7 @@ def _adapter(tmp_path: Path, **factory_kw) -> VllmAdapter:
 
 def test_argv_maps_shared_knobs(tmp_path):
     argv = _adapter(tmp_path).server_argv(49355)
-    assert argv[:2] == [tmp_path / "vllm", "serve"] or argv[:2] == [
-        str(tmp_path / "vllm"),
-        "serve",
-    ]
+    assert argv[:2] == [str(tmp_path / "vllm"), "serve"]
     s = " ".join(argv)
     assert "org/Model-NVFP4" in argv  # positional model after 'serve'
     assert "--max-model-len 131072" in s  # llm_ctx → per-request bound
@@ -96,6 +93,14 @@ def test_argv_maps_shared_knobs(tmp_path):
     assert "--reasoning-parser" not in s
     assert "--quantization" not in s
     assert "--enforce-eager" not in s
+
+
+def test_num_seqs_unset_uses_engine_default(tmp_path):
+    # llm_parallel=1 means "unset" — vLLM's own default (1024, KV-bounded)
+    # is the honest baseline; emitting 1 would serialize every request
+    a = _adapter(tmp_path)
+    a.cfg = _cfg(tmp_path, llm_parallel=1)
+    assert "--max-num-seqs" not in " ".join(a.server_argv(1))
 
 
 def test_kv_dtype_explicit_and_invalid(tmp_path):

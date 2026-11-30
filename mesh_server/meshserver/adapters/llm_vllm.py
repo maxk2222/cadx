@@ -35,6 +35,7 @@ from meshserver.adapters.llm_base import (
     LlmAdapter,
     _accepts_kwarg,
     _CacheGrowthWatcher,
+    _module_importable,
     _server_flags,
     dir_size_bytes,
     hf_repo_cache_dir,
@@ -71,33 +72,39 @@ class VllmAdapter(LlmAdapter):
     def _resolve_server(cls, cfg: Any) -> tuple[list[str], str] | None:
         """(argv prefix incl. subcommand, flavor) — 'serve' is the `vllm
         serve` CLI (model positional), 'module' is api_server (--model)."""
-        if getattr(cfg, "vllm_bin", ""):
-            return ([str(cfg.vllm_bin), "serve"], "serve")
+        if bin_ := str(getattr(cfg, "vllm_bin", "") or ""):
+            # which() accepts absolute paths too — verifies it exists+execs
+            resolved = shutil.which(bin_)
+            if resolved is None:
+                log.warning("llm.vllm.bin_missing", path=bin_)
+                return None
+            return ([resolved, "serve"], "serve")
         for name in ("vllm", "vllm.exe"):
             if p := shutil.which(name):
                 return ([p, "serve"], "serve")
-        try:
-            import vllm  # noqa: F401
-
+        # shared-env fallback — subprocess probe: importing vllm HERE would
+        # drag torch + a CUDA context into the meshserver process just to
+        # answer 'is it installed'
+        if _module_importable(sys.executable, "vllm"):
             return (
                 [sys.executable, "-m", "vllm.entrypoints.openai.api_server"],
                 "module",
             )
-        except Exception:
-            return None
+        return None
 
     @classmethod
     def available(cls, cfg: Any) -> bool:
-        resolved = cls._resolve_server(cfg)
-        if resolved is None:
+        # resolve-only: probing `vllm serve --help` imports the whole torch
+        # stack (30-60s cold) — running that inside the health/models
+        # snapshot path could stall a watchdog into a restart loop. The
+        # flag probe stays lazy at server_argv (spawn) time where a
+        # bounded wait is expected.
+        if cls._resolve_server(cfg) is None:
             cls.available_error = (
                 "vllm backend not installed — run "
                 "mesh_server/scripts/install_llm_vllm.sh (dedicated "
                 ".venv-vllm) or set MESH_LLM_VLLM_BIN"
             )
-            return False
-        if _server_flags(resolved[0]) is None:
-            cls.available_error = "vllm --help probe failed (broken install?)"
             return False
         return True
 
@@ -217,13 +224,16 @@ class VllmAdapter(LlmAdapter):
             self.hf_repo or self.id,
             "--max-model-len",
             str(ctx),
-            "--max-num-seqs",
-            str(seqs),
             "--gpu-memory-utilization",
             str(util),
         ]
         flags = _server_flags(prefix) or set()
         help_text = _HELP_TEXT_CACHE.get(" ".join(prefix), "")
+        # parallel bound only when the operator explicitly slices — vLLM's
+        # own default (1024, KV-bounded with preemption) is the honest
+        # baseline; emitting 1 would serialize every request
+        if seqs > 1 and "--max-num-seqs" in flags:
+            argv += ["--max-num-seqs", str(seqs)]
         # hybrid linear-attention archs (Qwen3.8: 48/64 linear layers) —
         # without 'align' vLLM's mamba cache silently falls back to a
         # weaker mode

@@ -77,7 +77,9 @@ class _EarlyExit(LlmAdapter):
 
 
 def _cfg(tmp_path: Path, timeout: int = 15) -> ServerConfig:
-    return ServerConfig(job_dir=tmp_path, model_dir=tmp_path / "models", llm_load_timeout_s=timeout)
+    return ServerConfig(
+        job_dir=tmp_path, model_dir=tmp_path / "models", llm_load_timeout_s=timeout
+    )
 
 
 def test_free_port_is_bindable():
@@ -300,8 +302,10 @@ def test_module_importable_probes_and_caches(monkeypatch):
         calls.append(cmd)
         return _Ok()
 
+    from meshserver.adapters import llm_base
+
     monkeypatch.setattr(llm_mlx.subprocess, "run", fake_run)
-    llm_mlx._MODULE_IMPORT_CACHE.clear()
+    llm_base._MODULE_IMPORT_CACHE.clear()
     assert llm_mlx._module_importable("/py", "mlx_lm") is True
     assert llm_mlx._module_importable("/py", "mlx_lm") is True
     assert len(calls) == 1  # second call served from the cache
@@ -311,9 +315,9 @@ def test_module_importable_probes_and_caches(monkeypatch):
         returncode = 1
 
     monkeypatch.setattr(llm_mlx.subprocess, "run", lambda cmd, **kw: _Bad())
-    llm_mlx._MODULE_IMPORT_CACHE.clear()
+    llm_base._MODULE_IMPORT_CACHE.clear()
     assert llm_mlx._module_importable("/py2", "mlx_vlm") is False
-    llm_mlx._MODULE_IMPORT_CACHE.clear()
+    llm_base._MODULE_IMPORT_CACHE.clear()
 
 
 def test_mlx_available_darwin_probe_ok(tmp_path, monkeypatch):

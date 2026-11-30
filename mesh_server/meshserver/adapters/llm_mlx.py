@@ -24,7 +24,6 @@ import platform
 import subprocess
 import sys
 import threading
-import time
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +32,7 @@ from meshserver.adapters.llm_base import (
     LlmAdapter,
     _accepts_kwarg,
     _CacheGrowthWatcher,
+    _module_importable,
     dir_size_bytes,
     hf_repo_cache_dir,
     progress_tqdm,
@@ -61,30 +61,6 @@ def _resolve_python(cfg: Any) -> str:
     if venv_py.is_file():
         return str(venv_py)
     return sys.executable
-
-
-_MODULE_IMPORT_CACHE: dict[tuple[str, str], bool] = {}
-
-
-def _module_importable(python: str, module: str) -> bool:
-    """`import <module>` probe in `python` — subprocess because the module may
-    only exist in the dedicated .venv-llm, not in our own environment."""
-    key = (python, module)
-    cached = _MODULE_IMPORT_CACHE.get(key)
-    if cached is not None:
-        return cached
-    try:
-        rc = subprocess.run(
-            [python, "-c", f"import {module}"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=30,
-        ).returncode
-        ok = rc == 0
-    except Exception:
-        ok = False
-    _MODULE_IMPORT_CACHE[key] = ok
-    return ok
 
 
 def _draft_spec(raw: str, fallback_repo: str) -> tuple[str | None, str | None]:
@@ -205,7 +181,9 @@ class MlxLmAdapter(LlmAdapter):
         prefill = int(cfg.effective("llm_prefill_step") or 0)
         if prefill:
             argv += ["--prefill-step-size", str(prefill)]
-        draft_repo, draft_kind = _draft_spec(str(cfg.effective("llm_draft") or ""), self.hf_repo)
+        draft_repo, draft_kind = _draft_spec(
+            str(cfg.effective("llm_draft") or ""), self.hf_repo
+        )
         if draft_repo:
             argv += ["--draft-model", draft_repo]
             if draft_kind and self.required_module == "mlx_vlm":
