@@ -24,9 +24,11 @@ vllm#66423).
 
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 import threading
+from pathlib import Path
 from typing import Any
 
 from meshserver.adapters.llm_base import (
@@ -192,13 +194,32 @@ class VllmAdapter(LlmAdapter):
     # -- server ------------------------------------------------------------- #
 
     def server_env(self) -> dict[str, str]:
-        return {
+        env = {
             "VLLM_LOGGING_LEVEL": "WARNING",
             # expandable segments cut reserved-but-unallocated fragmentation —
             # NVFP4 weights + mamba state + graphs pack tighter, and a failed
             # first engine attempt leaves less stale reservation behind
             "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
         }
+        # flashinfer JIT-compiles kernels not covered by the cubin cache
+        # (e.g. xqa decode) at engine warmup — that needs ninja + nvcc on the
+        # CHILD's PATH. The dedicated venv's bin dir carries pip-installed
+        # ninja; CUDA_HOME lets nvcc live outside PATH's usual suspects.
+        prepend: list[str] = []
+        resolved = self._resolve_server(self.cfg)
+        if resolved is not None:
+            prepend.append(str(Path(resolved[0][0]).parent))
+        cuda_home = os.environ.get("CUDA_HOME", "")
+        if not cuda_home and Path("/usr/local/cuda/bin/nvcc").exists():
+            cuda_home = "/usr/local/cuda"
+        if cuda_home:
+            env["CUDA_HOME"] = cuda_home
+            prepend.append(str(Path(cuda_home) / "bin"))
+        if prepend:
+            env["PATH"] = (
+                os.pathsep.join(prepend) + os.pathsep + os.environ.get("PATH", "")
+            )
+        return env
 
     def server_argv(self, port: int) -> list[str]:
         resolved = self._resolve_server(self.cfg)

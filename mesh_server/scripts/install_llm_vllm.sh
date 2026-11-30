@@ -52,6 +52,11 @@ say "installing $VLLM_VERSION (~5 GB wheel closure: torch/triton/flashinfer)"
 if [ "$DRY" != "1" ]; then
   "$VLLM_VENV/bin/pip" install "$VLLM_VERSION" || {
     err "vllm install failed — check python >=3.10 and network"; exit 1; }
+  # flashinfer JIT-builds kernels missing from the cubin cache (e.g. xqa
+  # decode) — needs ninja; the adapter puts this venv's bin dir on the
+  # child's PATH along with CUDA_HOME/bin
+  "$VLLM_VENV/bin/pip" install ninja || {
+    err "ninja install failed — flashinfer JIT will break"; exit 1; }
 fi
 
 BIN="$VLLM_VENV/bin/vllm"

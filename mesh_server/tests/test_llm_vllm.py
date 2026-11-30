@@ -187,6 +187,20 @@ def test_memory_ledger_split(tmp_path, monkeypatch):
     assert need == pytest.approx(16000 + 131072 * 262144 * 0.5 / 1e6)
 
 
+def test_server_env_path_and_cuda_home(tmp_path, monkeypatch):
+    # flashinfer JIT needs ninja (venv bin) + nvcc (CUDA_HOME/bin) reachable
+    a = _adapter(tmp_path)
+    monkeypatch.delenv("CUDA_HOME", raising=False)
+    env = a.server_env()
+    assert env["PYTORCH_CUDA_ALLOC_CONF"] == "expandable_segments:True"
+    assert env["PATH"].split(":")[0] == str(tmp_path)  # vllm-bin dir first
+    if Path("/usr/local/cuda/bin/nvcc").exists():
+        assert env["CUDA_HOME"] == "/usr/local/cuda"
+        assert env["PATH"].split(":")[1] == "/usr/local/cuda/bin"
+    monkeypatch.setenv("CUDA_HOME", "/opt/cuda-custom")
+    assert a.server_env()["CUDA_HOME"] == "/opt/cuda-custom"
+
+
 def test_available_reports_missing(tmp_path):
     cls = make_vllm_adapter("org/m", id="x")
     cfg = _cfg(tmp_path, vllm_bin="/nonexistent/vllm")
