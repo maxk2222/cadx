@@ -405,10 +405,12 @@ class ServerConfig:
         default_factory=lambda: os.environ.get("MESH_LLM_VLLM_BIN", "")
     )
     # --gpu-memory-utilization: fraction of total VRAM vLLM pre-allocates
-    # for weights + KV pool + CUDA graphs. <1.0 deliberately — image/mesh
-    # models co-reside on the same card; 0.72 ≈ 23 GB on a 32 GB card
+    # for weights + KV pool + CUDA graphs. vLLM's own default is 0.9 —
+    # needed here because the reservation IS the admission ledger (the
+    # registry holds one heavy model at a time anyway); 0.9 ≈ 28 GB on a
+    # 32 GB card leaves only driver/display headroom
     vllm_gpu_util: float = field(
-        default_factory=lambda: _env_float("MESH_LLM_VLLM_GPU_UTIL", 0.72)
+        default_factory=lambda: _env_float("MESH_LLM_VLLM_GPU_UTIL", 0.90)
     )
     # --enforce-eager: skip CUDA-graph capture — ~2-3 GB less VRAM and a
     # much faster start, at lower decode throughput

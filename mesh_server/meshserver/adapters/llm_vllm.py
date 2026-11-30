@@ -192,7 +192,13 @@ class VllmAdapter(LlmAdapter):
     # -- server ------------------------------------------------------------- #
 
     def server_env(self) -> dict[str, str]:
-        return {"VLLM_LOGGING_LEVEL": "WARNING"}
+        return {
+            "VLLM_LOGGING_LEVEL": "WARNING",
+            # expandable segments cut reserved-but-unallocated fragmentation —
+            # NVFP4 weights + mamba state + graphs pack tighter, and a failed
+            # first engine attempt leaves less stale reservation behind
+            "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+        }
 
     def server_argv(self, port: int) -> list[str]:
         resolved = self._resolve_server(self.cfg)
