@@ -309,7 +309,7 @@
   "guide_field_title": "Título",
   "guide_text_ph": "Texto de instrução detalhado",
   "guide_display_ph": "Rótulo AR curto",
-  "guide_field_display": "Texto exibido (visível no guia)",
+  "guide_field_display": "Exibição (cartão + banner RA)",
   "guide_safety_ph": "Aviso de segurança",
   "guide_field_safety": "Aviso de segurança",
   "guide_save": "Guardar",

@@ -314,7 +314,7 @@
   "guide_field_title": "Tytuł",
   "guide_text_ph": "Szczegółowy tekst instrukcji",
   "guide_display_ph": "Krótka etykieta AR",
-  "guide_field_display": "Wyświetlany tekst (widoczny w instrukcji)",
+  "guide_field_display": "Wyświetlanie (karta + baner AR)",
   "guide_safety_ph": "Wskazówka bezpieczeństwa",
   "guide_field_safety": "Wskazówka bezpieczeństwa",
   "guide_save": "Zapisz",

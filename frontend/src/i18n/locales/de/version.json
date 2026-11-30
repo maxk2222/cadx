@@ -304,7 +304,7 @@
   "guide_field_title": "Titel",
   "guide_text_ph": "Ausführlicher Anleitungstext",
   "guide_display_ph": "Kurzes AR-Label",
-  "guide_field_display": "Anzeige (im Guide sichtbar)",
+  "guide_field_display": "Anzeige (Karte + AR-Banner)",
   "guide_safety_ph": "Sicherheitshinweis",
   "guide_field_safety": "Sicherheitshinweis",
   "guide_save": "Speichern",

@@ -309,7 +309,7 @@
   "guide_field_title": "Titre",
   "guide_text_ph": "Texte d'instruction détaillé",
   "guide_display_ph": "Étiquette AR courte",
-  "guide_field_display": "Affichage (visible dans le guide)",
+  "guide_field_display": "Affichage (carte + bannière RA)",
   "guide_safety_ph": "Consigne de sécurité",
   "guide_field_safety": "Consigne de sécurité",
   "guide_save": "Enregistrer",

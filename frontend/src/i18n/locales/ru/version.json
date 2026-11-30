@@ -314,7 +314,7 @@
   "guide_field_title": "Заголовок",
   "guide_text_ph": "Подробный текст инструкции",
   "guide_display_ph": "Короткая AR-метка",
-  "guide_field_display": "Отображаемый текст (виден в инструкции)",
+  "guide_field_display": "Отображение (карточка + AR-баннер)",
   "guide_safety_ph": "Предупреждение",
   "guide_field_safety": "Предупреждение",
   "guide_save": "Сохранить",

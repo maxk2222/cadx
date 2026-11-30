@@ -1969,59 +1969,6 @@ function StepCard({
           onChange={(e) => onField("display_text", e.target.value)}
         />
       </label>
-      <label className="mt-1 block">
-        <span className="mb-0.5 block text-[9px] uppercase tracking-wider text-faint">
-          {t("guide_field_detail")}
-        </span>
-        <textarea
-          className="input w-full text-[11px]"
-          rows={3}
-          value={step.text}
-          placeholder={t("guide_text_ph")}
-          onFocus={onFocus}
-          onChange={(e) => onField("text", e.target.value)}
-        />
-      </label>
-      <label className="mt-1 block">
-        <span className="mb-0.5 block text-[9px] uppercase tracking-wider text-faint">
-          {t("guide_field_safety")}
-        </span>
-        <input
-          className="input w-full py-0.5 text-[11px]"
-          value={step.safety_hint}
-          placeholder={t("guide_safety_ph")}
-          onFocus={onFocus}
-          onChange={(e) => onField("safety_hint", e.target.value)}
-        />
-      </label>
-
-      {/* step photo — swap from guide media / project assets / upload /
-          viewport snapshot */}
-      <div className="mt-1.5 flex items-center gap-1.5">
-        <div className="h-11 w-14 shrink-0 overflow-hidden rounded border border-edge2 bg-panel2">
-          {step.media_image ? (
-            <SafeImg
-              src={mediaUrl(versionId, step.media_image)}
-              alt={step.media_image}
-              className="h-full w-full object-cover"
-              fallback={<div className="h-full w-full" />}
-            />
-          ) : null}
-        </div>
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-          <Btn size="sm" variant="ghost" onClick={onToggleMedia}>
-            {t("guide_media_swap")}
-          </Btn>
-          <IconBtn title={t("guide_snapshot")} onClick={onSnapshot}>
-            <Camera className="h-3.5 w-3.5" />
-          </IconBtn>
-          {step.media_image && (
-            <IconBtn title={t("guide_media_clear")} onClick={() => onMedia(null)}>
-              <X className="h-3.5 w-3.5" />
-            </IconBtn>
-          )}
-        </div>
-      </div>
 
       {/* scene texts — the 3D annotations actually rendered in the scene,
           listed where the user looks for them: inside the step card */}
@@ -2088,6 +2035,60 @@ function StepCard({
           </div>
         </div>
       )}
+
+      <label className="mt-1 block">
+        <span className="mb-0.5 block text-[9px] uppercase tracking-wider text-faint">
+          {t("guide_field_detail")}
+        </span>
+        <textarea
+          className="input w-full text-[11px]"
+          rows={3}
+          value={step.text}
+          placeholder={t("guide_text_ph")}
+          onFocus={onFocus}
+          onChange={(e) => onField("text", e.target.value)}
+        />
+      </label>
+      <label className="mt-1 block">
+        <span className="mb-0.5 block text-[9px] uppercase tracking-wider text-faint">
+          {t("guide_field_safety")}
+        </span>
+        <input
+          className="input w-full py-0.5 text-[11px]"
+          value={step.safety_hint}
+          placeholder={t("guide_safety_ph")}
+          onFocus={onFocus}
+          onChange={(e) => onField("safety_hint", e.target.value)}
+        />
+      </label>
+
+      {/* step photo — swap from guide media / project assets / upload /
+          viewport snapshot */}
+      <div className="mt-1.5 flex items-center gap-1.5">
+        <div className="h-11 w-14 shrink-0 overflow-hidden rounded border border-edge2 bg-panel2">
+          {step.media_image ? (
+            <SafeImg
+              src={mediaUrl(versionId, step.media_image)}
+              alt={step.media_image}
+              className="h-full w-full object-cover"
+              fallback={<div className="h-full w-full" />}
+            />
+          ) : null}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+          <Btn size="sm" variant="ghost" onClick={onToggleMedia}>
+            {t("guide_media_swap")}
+          </Btn>
+          <IconBtn title={t("guide_snapshot")} onClick={onSnapshot}>
+            <Camera className="h-3.5 w-3.5" />
+          </IconBtn>
+          {step.media_image && (
+            <IconBtn title={t("guide_media_clear")} onClick={() => onMedia(null)}>
+              <X className="h-3.5 w-3.5" />
+            </IconBtn>
+          )}
+        </div>
+      </div>
 
       {step.sub_steps?.length > 0 && (
         <div className="mt-2">

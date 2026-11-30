@@ -304,7 +304,7 @@
   "guide_field_title": "タイトル",
   "guide_text_ph": "詳細な手順テキスト",
   "guide_display_ph": "短いARラベル",
-  "guide_field_display": "表示テキスト（ガイドに表示）",
+  "guide_field_display": "表示（カード＋ARバナー）",
   "guide_safety_ph": "安全の注意",
   "guide_field_safety": "安全の注意",
   "guide_save": "保存",

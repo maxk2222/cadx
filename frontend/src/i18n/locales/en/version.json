@@ -304,7 +304,7 @@
   "guide_field_title": "Title",
   "guide_text_ph": "Detailed instruction text",
   "guide_display_ph": "Short AR label",
-  "guide_field_display": "Display (shown in the guide)",
+  "guide_field_display": "Display (card + AR banner)",
   "guide_safety_ph": "Safety hint",
   "guide_field_safety": "Safety hint",
   "guide_save": "Save",
