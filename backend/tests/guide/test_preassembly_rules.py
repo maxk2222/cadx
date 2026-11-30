@@ -300,6 +300,261 @@ def test_premount_host_falls_back_to_unplaced_registered_part() -> None:
     assert prems[0]["target"] == "casing"  # the device, not 'adapter'
 
 
+def test_premount_per_side_for_never_placed_target_part() -> None:
+    """Observed eval fail: the plan references adapters ONLY as
+    side-qualified targets ('Adapter links/rechts oben',
+    'vormontierter Adapter links/rechts unten') and never places one —
+    a single anchor instance then absorbs all four physical occurrences
+    and later mates collide with what was already jointed onto it.
+    The marked refs prove the part is device-mounted hardware, so each
+    distinct side signature gets its own premounted instance on the
+    size-outlier host."""
+    host = _part("gehause", bbox=((-100, -100, -100), (100, 100, 100)))
+    adapter = _part("adapter")
+    pipe = _part("pipe")
+    elbow = _part("elbow")
+    sess = _sess([host, adapter, pipe, elbow])
+    tasks = [
+        {"step": 1, "substep_idx": -1, "part": "adapter", "target": "", "anchor": True},
+        {
+            "step": 1, "substep_idx": 0, "part": "pipe",
+            "target": "adapter links oben", "text": "Rohr in den linken oberen Adapter",
+        },
+        {
+            "step": 2, "substep_idx": 0, "part": "pipe",
+            "target": "adapter rechts oben", "text": "Rohr in den rechten oberen Adapter",
+        },
+        {
+            "step": 3, "substep_idx": 0, "part": "elbow",
+            "target": "vormontierter adapter links unten",
+            "text": "Bogen in den vormontierten linken unteren Adapter",
+        },
+        {
+            "step": 4, "substep_idx": 0, "part": "elbow",
+            "target": "vormontierter adapter rechts unten",
+            "text": "Bogen in den vormontierten rechten unteren Adapter",
+        },
+    ]
+    out = pa._spawn_premounts(sess, tasks)
+    prems = [t for t in out if t.get("premount")]
+    assert len(prems) == 4
+    assert all(t["part"] == "adapter" and t["target"] == "gehause" for t in prems)
+    assert {tuple(t["_ref_sides"]) for t in prems} == {
+        ("l", "u"), ("r", "u"), ("d", "l"), ("d", "r")
+    }
+    # the lone anchor copy is dropped — the four side-matched premounts
+    # replace it; the unplaced host gets its own anchor instead
+    anchors = [t for t in out if t.get("anchor")]
+    assert [t["part"] for t in anchors] == ["gehause"]
+    assert next(t for t in out if t.get("anchor"))["step"] == 1
+    # each premount sorts before its referencing task
+    for ref_task in tasks[1:]:
+        prem = next(t for t in prems if t["step"] == ref_task["step"])
+        assert out.index(prem) < out.index(ref_task)
+
+
+def test_no_premount_single_side_never_placed() -> None:
+    """One side-qualified reference to a never-placed part is still ONE
+    instance — the bare anchor covers it."""
+    adapter = _part("adapter")
+    pipe = _part("pipe")
+    sess = _sess([adapter, pipe])
+    tasks = [
+        {"step": 1, "substep_idx": -1, "part": "adapter", "target": "", "anchor": True},
+        {
+            "step": 1, "substep_idx": 0, "part": "pipe",
+            "target": "vormontierter adapter links",
+            "text": "Rohr in den vormontierten linken Adapter",
+        },
+    ]
+    out = pa._spawn_premounts(sess, tasks)
+    assert not [t for t in out if t.get("premount")]
+    assert any(t.get("anchor") and t["part"] == "adapter" for t in out)
+
+
+def test_premount_subset_side_ref_binds_finer_instance() -> None:
+    """'linker Adapter' and 'linker unterer Adapter' are not two slots —
+    the coarse ref binds the finer-signature instance, only maximal
+    signatures spawn. {l} ⊆ {l,d} → the {l} ref gets no own copy."""
+    adapter = _part("adapter")
+    pipe = _part("pipe")
+    elbow = _part("elbow")
+    sess = _sess([adapter, pipe, elbow])
+    tasks = [
+        {"step": 1, "substep_idx": -1, "part": "adapter", "target": "", "anchor": True},
+        {
+            "step": 1, "substep_idx": 0, "part": "pipe",
+            "target": "vormontierter adapter links",
+            "text": "Rohr in den linken Adapter",
+        },
+        {
+            "step": 2, "substep_idx": 0, "part": "elbow",
+            "target": "vormontierter adapter links unten",
+            "text": "Bogen in den linken unteren Adapter",
+        },
+        {
+            "step": 3, "substep_idx": 0, "part": "elbow",
+            "target": "vormontierter adapter rechts unten",
+            "text": "Bogen in den rechten unteren Adapter",
+        },
+    ]
+    out = pa._spawn_premounts(sess, tasks)
+    prems = [t for t in out if t.get("premount")]
+    assert {tuple(t["_ref_sides"]) for t in prems} == {("d", "l"), ("d", "r")}
+    assert not any(t["step"] == 1 for t in prems)
+
+
+def test_never_placed_unmarked_side_refs_are_features() -> None:
+    """Refs to the never-placed host name mount positions on the ONE
+    base — without a premount marker, side words locate features, not
+    copies (observed: phantom base instances splitting the assembly)."""
+    base = _part("base", bbox=((-100, -100, -100), (100, 100, 100)))
+    plug = _part("plug")
+    sess = _sess([base, plug])
+    tasks = [
+        {"step": 1, "substep_idx": -1, "part": "base", "target": "", "anchor": True},
+        {
+            "step": 2, "substep_idx": 0, "part": "plug",
+            "target": "base linke seite", "text": "Plug in die linke Seite der Basis",
+        },
+        {
+            "step": 3, "substep_idx": 0, "part": "plug",
+            "target": "base rechte seite", "text": "Plug in die rechte Seite der Basis",
+        },
+    ]
+    out = pa._spawn_premounts(sess, tasks)
+    assert not [t for t in out if t.get("premount")]
+    assert [t["part"] for t in out if t.get("anchor")] == ["base"]
+
+
+def test_premount_self_host_keeps_anchor_as_ring_center() -> None:
+    """No other part can host the premounts — the anchor instance stays
+    as the ring centre the copies place beside."""
+    adapter = _part("adapter")
+    elbow = _part("elbow")
+    sess = _sess([adapter, elbow])
+    tasks = [
+        {"step": 1, "substep_idx": -1, "part": "adapter", "target": "", "anchor": True},
+        {
+            "step": 2, "substep_idx": 0, "part": "elbow",
+            "target": "vormontierter adapter links",
+            "text": "Bogen in den vormontierten linken Adapter",
+        },
+        {
+            "step": 3, "substep_idx": 0, "part": "elbow",
+            "target": "vormontierter adapter rechts",
+            "text": "Bogen in den vormontierten rechten Adapter",
+        },
+    ]
+    out = pa._spawn_premounts(sess, tasks)
+    prems = [t for t in out if t.get("premount")]
+    assert len(prems) == 2
+    assert all(t["target"] == "adapter" for t in prems)
+    assert any(t.get("anchor") and t["part"] == "adapter" for t in out)
+
+
+def test_premount_same_step_distinct_sigs_both_spawn() -> None:
+    """Two distinct side references in the SAME step are two physical
+    copies — the spawns must not dedupe each other."""
+    host = _part("gehause", bbox=((-100, -100, -100), (100, 100, 100)))
+    adapter = _part("adapter")
+    elbow = _part("elbow")
+    sess = _sess([host, adapter, elbow])
+    tasks = [
+        {"step": 1, "substep_idx": -1, "part": "adapter", "target": "", "anchor": True},
+        {
+            "step": 2, "substep_idx": 0, "part": "elbow",
+            "target": "vormontierter adapter links",
+            "text": "Bogen in den vormontierten linken Adapter",
+        },
+        {
+            "step": 2, "substep_idx": 1, "part": "elbow",
+            "target": "vormontierter adapter rechts",
+            "text": "Bogen in den vormontierten rechten Adapter",
+        },
+    ]
+    out = pa._spawn_premounts(sess, tasks)
+    prems = [t for t in out if t.get("premount")]
+    assert len(prems) == 2
+    assert {tuple(t["_ref_sides"]) for t in prems} == {("l",), ("r",)}
+
+
+def test_second_spawnable_part_hosts_on_outlier_not_dropped_anchor() -> None:
+    """Two never-placed spawnable parts: the second one's premounts must
+    NOT host on the first one's anchor — that anchor is being dropped,
+    and its spawned copies are fixtures, not bases. The size-outlier
+    host carries both."""
+    host = _part("gehause", bbox=((-100, -100, -100), (100, 100, 100)))
+    adapter = _part("adapter")
+    ventil = _part("ventil")
+    pipe = _part("pipe")
+    sess = _sess([host, adapter, ventil, pipe])
+    tasks = [
+        {"step": 1, "substep_idx": -1, "part": "adapter", "target": "", "anchor": True},
+        {"step": 1, "substep_idx": -1, "part": "ventil", "target": "", "anchor": True},
+        {
+            "step": 1, "substep_idx": 0, "part": "pipe",
+            "target": "vormontierter adapter links", "text": "Rohr in den linken Adapter",
+        },
+        {
+            "step": 2, "substep_idx": 0, "part": "pipe",
+            "target": "vormontierter adapter rechts", "text": "Rohr in den rechten Adapter",
+        },
+        {
+            "step": 3, "substep_idx": 0, "part": "pipe",
+            "target": "vormontiertes ventil oben", "text": "Rohr an das obere Ventil",
+        },
+        {
+            "step": 4, "substep_idx": 0, "part": "pipe",
+            "target": "vormontiertes ventil unten", "text": "Rohr an das untere Ventil",
+        },
+    ]
+    out = pa._spawn_premounts(sess, tasks)
+    prems = [t for t in out if t.get("premount")]
+    assert {t["part"] for t in prems} == {"adapter", "ventil"}
+    assert all(t["target"] == "gehause" for t in prems)
+    assert [t["part"] for t in out if t.get("anchor")] == ["gehause"]
+
+
+def test_premount_task_not_already_satisfied_by_step_quota(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """_place_tasks must not quota-skip a second premount at the same
+    step: _already_satisfied reads required_parts (kit quota), while a
+    premount copy is an extra device fixture — a same-step sibling
+    already placed must not absorb it."""
+    import asyncio
+
+    adapter = _part("adapter")
+    asm = AssemblyState(
+        instances=[
+            AssemblyInstance(
+                part_id="adapter", instance_id="adapter#1", placed_in_step=2
+            )
+        ]
+    )
+    sess = _sess([adapter], asm)
+    task = {
+        "step": 2,
+        "substep_idx": -1,
+        "part": "adapter",
+        "target": "adapter",
+        "target2": "",
+        "text": "vormontierter adapter rechts",
+        "premount": True,
+        "_ref_sides": ["r"],
+    }
+
+    async def _fake_ref(sess, task, pid, axes, feed_perp, *, tasks, ti):
+        return "adapter#2"
+
+    monkeypatch.setattr(pa, "_place_premount_ref", _fake_ref)
+    report: dict = {"placed": [], "skipped": [], "failed": []}
+    asyncio.run(pa._place_tasks(sess, [task], 0.0, None, report))
+    assert [p.get("instance_id") for p in report["placed"]] == ["adapter#2"]
+    assert not report["skipped"]
+
+
 # --------------------------------------------------------------------- #
 # chain height + coincident occupancy
 # --------------------------------------------------------------------- #

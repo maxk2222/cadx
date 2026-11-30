@@ -555,88 +555,266 @@ _PREMOUNT_MARK = re.compile(
 )
 
 
+def _premount_host_pid(
+    sess: GuideToolSession,
+    tpid: str,
+    spawn_step: int,
+    anchor_pids: list[str],
+    planned_pids: set[str | None],
+    placed_step: dict[str, int],
+    host_outlier: str | None,
+    tasks: list[dict[str, Any]],
+    dropping: set[str],
+) -> str:
+    """Host part for a spawned premount task: the size outlier is the
+    device body every fixture mounts on (e.g. the heatpump casing) —
+    first choice whenever identifiable. A surviving anchor of a
+    DIFFERENT part is the declared base next — a target part can never
+    premount onto its own single instance, nor onto another never-
+    placed accessory whose anchor is being dropped (its spawned copies
+    are fixtures, not bases). Then the part's own anchor: self-hosted
+    premounts ring that instance — degraded, but still one instance
+    per side.
+
+    Availability: anchors (re-)step freely to the spawn step and
+    unplanned parts get a fresh anchor there — both always available.
+    A part normally placed at step S only exists for spawns AFTER S."""
+    def _vol(p: Any) -> float:
+        lo, hi = p.bbox_min or [0, 0, 0], p.bbox_max or [0, 0, 0]
+        return float(np.prod([abs(hi[k] - lo[k]) for k in range(3)]))
+
+    anchor_set = set(anchor_pids)
+
+    def _available(pid: str) -> bool:
+        if pid in anchor_set or pid not in planned_pids:
+            return True
+        return placed_step.get(pid, 1 << 30) < spawn_step
+
+    candidates: list[str] = []
+    if host_outlier and host_outlier != tpid:
+        candidates.append(host_outlier)
+    candidates += [ap for ap in anchor_pids if ap != tpid and ap not in dropping]
+    if tpid in anchor_set:
+        candidates.append(tpid)
+    candidates += [
+        p.id for p in sorted(
+            (p for p in sess.state.parts if p.id not in planned_pids and p.id != tpid),
+            key=_vol, reverse=True,
+        )
+    ]
+    candidates += anchor_pids + ([tasks[0]["part"]] if tasks else [])
+    for pid in candidates:
+        if pid and _available(pid):
+            return pid
+    # every candidate is placed too late — degrade to the outlier so the
+    # premount still binds the semantically-right host's first instance
+    return candidates[0] if candidates else ""
+
+
+def _premount_ref_evidence(
+    sess: GuideToolSession, tasks: list[dict[str, Any]]
+) -> tuple[
+    dict[str, list[frozenset[str]]],
+    dict[str, set[frozenset[str]]],
+    set[str],
+]:
+    """(planned_sigs, ref_sigs, proven) — reference-side evidence.
+
+    The part's own placements can't prove a per-side split when there
+    ARE none — for a never-placed target part the signatures on its
+    references are the instance count. A premount marker on ANY
+    reference to it proves the role "initial-state hardware" — without
+    one, side words on a never-placed part locate mount positions or
+    features on the single anchored instance."""
+    planned_sigs: dict[str, list[frozenset[str]]] = {}
+    ref_sigs: dict[str, set[frozenset[str]]] = {}
+    proven: set[str] = set()
+    for t in tasks:
+        pid = _tpart(sess, t)
+        if pid:
+            planned_sigs.setdefault(pid, []).append(frozenset(_task_side_signature(t)))
+        if t.get("anchor") or t.get("premount"):
+            continue
+        tpid = _ttgt(sess, t)
+        if not tpid:
+            continue
+        if _PREMOUNT_MARK.search(f"{t.get('target') or ''} {t.get('text') or ''}"):
+            proven.add(tpid)
+        sig = frozenset(_task_side_signature(t))
+        if sig:
+            ref_sigs.setdefault(tpid, set()).add(sig)
+    return planned_sigs, ref_sigs, proven
+
+
+def _premount_placed_gate(
+    tpid: str,
+    ref: set[str],
+    blob: str,
+    planned_sigs: dict[str, list[frozenset[str]]],
+) -> bool:
+    """Placed part: a side-qualified target alone never proves a
+    premounted piece — "linkes Rohr (unteres Ende)" references the SAME
+    instance the plan placed, just by its mating end. Only an explicit
+    premount marker in the step/target text ("vormontierter Adapter …")
+    licenses spawning an extra copy; declared-but-unmarked premounts
+    surface via the plan_lint premount-reference blocker instead of
+    silently spawning phantom instances (observed: phantom l70/l500
+    copies the whole chain then built upon)."""
+    if not _PREMOUNT_MARK.search(blob):
+        return False
+    # only when the part's own placements split into per-side instances
+    # does a side-qualified target mean ANOTHER instance — for a
+    # single-instance part the side words locate a feature ON it
+    if len({s for s in planned_sigs.get(tpid, []) if s}) < 2:
+        return False
+    return not any(ref <= sig for sig in planned_sigs.get(tpid, []))
+
+
+def _premount_unplaced_gate(
+    tpid: str,
+    ref: set[str],
+    spawnable: dict[str, set[frozenset[str]]],
+    spawned: dict[str, set[frozenset[str]]],
+) -> bool:
+    """Never-placed target part: initial-state hardware only (fixture on
+    the device). Each distinct MAXIMAL signature is a physical
+    occurrence — a coarser ref binds the finer instance, so only
+    maximal signatures spawn."""
+    max_sigs = spawnable.get(tpid)
+    if not max_sigs or frozenset(ref) not in max_sigs:
+        return False
+    return frozenset(ref) not in spawned.get(tpid, set())
+
+
+def _premount_commit(
+    sess: GuideToolSession,
+    task: dict[str, Any],
+    tpid: str,
+    ref: set[str],
+    host_pid: str,
+    *,
+    anchor_tasks: dict[str, dict[str, Any]],
+    planned_pids: set[str | None],
+    planned_sigs: dict[str, list[frozenset[str]]],
+    spawned: dict[str, set[frozenset[str]]],
+    extra: list[dict[str, Any]],
+    new_anchors: dict[str, int],
+    drop_anchors: set[str],
+) -> None:
+    """Emit the premount task + bookkeeping: quota increment, spawn dedup,
+    anchor drop for foreign-hosted tpids, and the host's anchor —
+    emitted fresh for unplanned hosts or re-stepped earlier when its
+    own anchor sits after this mount (anchors have no dependencies)."""
+    quota = getattr(sess, "_premount_quota", None)
+    if quota is None:
+        quota = sess._premount_quota = {}
+    quota[tpid] = quota.get(tpid, 0) + 1
+    extra.append(
+        {
+            "step": task["step"],
+            "substep_idx": -1,
+            "part": tpid,
+            "target": host_pid,
+            "target2": "",
+            "text": f"{task.get('target') or ''} {task.get('text') or ''}",
+            "premount": True,
+            # which side-qualified reference spawned this copy — the
+            # chain back-solve needs it to pick the matching partner
+            "_ref_sides": sorted(ref),
+        }
+    )
+    spawned.setdefault(tpid, set()).add(frozenset(ref))
+    planned_sigs.setdefault(tpid, []).append(frozenset(ref))
+    if host_pid == tpid:
+        return
+    drop_anchors.add(tpid)
+    host_anchor = anchor_tasks.get(host_pid)
+    if host_pid not in planned_pids:
+        # the mount point must exist before the premount — the
+        # referenced-only host part gets its own anchor first
+        new_anchors[host_pid] = min(new_anchors.get(host_pid, task["step"]), task["step"])
+    elif host_anchor is not None and host_anchor["step"] > task["step"]:
+        host_anchor["step"] = task["step"]
+
+
 def _spawn_premounts(sess: GuideToolSession, tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Side-qualified targets ("unterer linker Adapter") mean an instance
     at THAT side — when the part's planned placements cover other sides
     only, the manual means a pre-mounted piece the steps never place:
     spawn a mount task for it onto the earliest host part, before the
-    referencing step."""
-    host_pid = next((t["part"] for t in tasks if t.get("anchor")), None)
-    if host_pid is None:
-        # no anchor task — the device/host is the registered part the plan
-        # never installs (it exists before step 1). tasks[0].part is just
-        # the first placement (a fitting, not a host): premounts spawned
-        # onto it target an instance that does not exist yet.
-        planned_pids = {_tpart(sess, t) for t in tasks}
-        spare = [p for p in sess.state.parts if p.id not in planned_pids]
-        if spare:
+    referencing step.
 
-            def _vol(p: Any) -> float:
-                lo, hi = p.bbox_min or [0, 0, 0], p.bbox_max or [0, 0, 0]
-                return float(np.prod([abs(hi[k] - lo[k]) for k in range(3)]))
+    A part that is never placed AT ALL (only ever a side-qualified
+    target) is pure initial-state hardware: each distinct maximal side
+    signature among its references is a physical occurrence mounted on
+    the device — spawn one copy per signature and let the anchor for the
+    size-outlier host carry the mount point."""
+    from kiara.guide.assembly_tools import _host_part_id
 
-            host_pid = max(spare, key=_vol).id
-        else:
-            host_pid = tasks[0]["part"] if tasks else ""
-
-    def _ref_sides(t: dict[str, Any]) -> set[str]:
-        return _task_side_signature(t)
-
-    # every task contributes its own side signature — an instance only
-    # covers a reference when ONE signature contains ALL the reference's
-    # side words (an upper-left adapter is not a lower-left one)
-    planned_sigs: dict[str, list[frozenset[str]]] = {}
+    anchor_pids = [t["part"] for t in tasks if t.get("anchor")]
+    planned_pids = {_tpart(sess, t) for t in tasks}
+    placed_step: dict[str, int] = {}
     for t in tasks:
+        if t.get("anchor") or t.get("premount"):
+            continue
         pid = _tpart(sess, t)
         if pid:
-            planned_sigs.setdefault(pid, []).append(frozenset(_ref_sides(t)))
+            placed_step[pid] = min(placed_step.get(pid, 1 << 30), t["step"])
+    placed_pids = set(placed_step)
+    host_outlier = _host_part_id(sess)
+    planned_sigs, ref_sigs, proven = _premount_ref_evidence(sess, tasks)
+    # never-placed parts proven premounted, mapped to their MAXIMAL
+    # reference signatures — one physical occurrence each; their anchors
+    # are all droppable, so they are not host candidates either
+    spawnable = {
+        tpid: {s for s in sigs if not any(s < o for o in sigs)}
+        for tpid, sigs in ref_sigs.items()
+        if tpid in proven and tpid not in placed_pids
+    }
+    spawnable = {tpid: ms for tpid, ms in spawnable.items() if len(ms) >= 2}
+
     extra: list[dict[str, Any]] = []
+    new_anchors: dict[str, int] = {}
+    drop_anchors: set[str] = set()
+    spawned: dict[str, set[frozenset[str]]] = {}
+    anchor_tasks = {t["part"]: t for t in tasks if t.get("anchor")}
     for task in tasks:
         if task.get("anchor") or task.get("premount"):
             continue
         tpid = _ttgt(sess, task)
-        if not tpid or tpid in (_tpart(sess, task), host_pid):
+        if not tpid or tpid == _tpart(sess, task) or tpid == host_outlier:
             continue
-        ref = _ref_sides(task)
+        ref = _task_side_signature(task)
         if not ref:
             continue
-        # a side-qualified target alone never proves a premounted piece —
-        # "linkes Rohr (unteres Ende)" references the SAME instance the
-        # plan placed, just by its mating end. Only an explicit premount
-        # marker in the step/target text ("vormontierter Adapter …")
-        # licenses spawning an extra copy; declared-but-unmarked premounts
-        # surface via the plan_lint premount-reference blocker instead of
-        # silently spawning phantom instances (observed: phantom l70/l500
-        # copies the whole chain then built upon).
         blob = f"{task.get('target') or ''} {task.get('text') or ''}"
-        if not _PREMOUNT_MARK.search(blob):
+        if tpid in placed_pids:
+            if not _premount_placed_gate(tpid, ref, blob, planned_sigs):
+                continue
+        elif not _premount_unplaced_gate(tpid, ref, spawnable, spawned):
             continue
-        # only when the part's own placements split into per-side
-        # instances does a side-qualified target mean ANOTHER instance —
-        # for a single-instance part the side words locate a feature ON it
-        if len({s for s in planned_sigs.get(tpid, []) if s}) < 2:
-            continue
-        if any(ref <= sig for sig in planned_sigs.get(tpid, [])):
-            continue
-        quota = getattr(sess, "_premount_quota", None)
-        if quota is None:
-            quota = sess._premount_quota = {}
-        quota[tpid] = quota.get(tpid, 0) + 1
-        extra.append(
-            {
-                "step": task["step"],
-                "substep_idx": -1,
-                "part": tpid,
-                "target": host_pid,
-                "target2": "",
-                "text": f"{task.get('target') or ''} {task.get('text') or ''}",
-                "premount": True,
-                # which side-qualified reference spawned this copy — the
-                # chain back-solve needs it to pick the matching partner
-                "_ref_sides": sorted(ref),
-            }
+        host_pid = _premount_host_pid(
+            sess, tpid, task["step"], anchor_pids, planned_pids, placed_step,
+            host_outlier, tasks, set(spawnable) - {host_outlier},
         )
-        planned_sigs.setdefault(tpid, []).append(frozenset(ref))
+        if not host_pid or (host_pid == tpid and tpid not in anchor_pids):
+            continue
+        _premount_commit(
+            sess, task, tpid, ref, host_pid,
+            anchor_tasks=anchor_tasks, planned_pids=planned_pids,
+            planned_sigs=planned_sigs, spawned=spawned, extra=extra,
+            new_anchors=new_anchors, drop_anchors=drop_anchors,
+        )
+    for pid, step_no in new_anchors.items():
+        extra.append(
+            {"step": step_no, "substep_idx": -1, "part": pid, "target": "", "anchor": True}
+        )
+    if drop_anchors:
+        # the spawned per-side instances replace the bare anchor copy —
+        # side-matched references bind them, the anchor would only orphan
+        tasks = [
+            t for t in tasks if not (t.get("anchor") and t["part"] in drop_anchors)
+        ]
     return sorted(
         tasks + extra,
         key=lambda t: (t["step"], not t.get("anchor"), not t.get("premount")),
@@ -1543,7 +1721,10 @@ async def _place_tasks(
         if not pid:
             report["failed"].append({**task, "reason": f"unresolved part '{task['part']}'"})
             continue
-        if _already_satisfied(sess, task["step"], pid):
+        # premount spawns are not quota-bound: the step-requirements quota
+        # counts required_parts, while two premount copies at the same step
+        # are two distinct side-located fixtures — never "already satisfied"
+        if not task.get("premount") and _already_satisfied(sess, task["step"], pid):
             report["skipped"].append({**task, "reason": "already satisfied"})
             continue
         lookahead = _lookahead(sess, tasks, ti, pid)
