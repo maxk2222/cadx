@@ -351,11 +351,25 @@ async def create_steps(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]
     }
 
 
+def _step_not_found(s: GuideToolSession, num: Any) -> dict[str, Any]:
+    """'step N not found' must name the escape — the steps mission can
+    append via create_step (a bare error made one run re-read every page
+    ~5x verifying a step that simply hadn't been created). Other missions
+    get the valid-id list instead."""
+    if getattr(s, "mission", "") == "steps":
+        return {
+            "ok": False,
+            "error": f"step {num} not found — use create_step to append a new step",
+        }
+    nums = [st.number for st in s.state.steps]
+    return {"ok": False, "error": f"step {num} not found — valid steps: {nums}"}
+
+
 async def update_step(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]:
     num = int(a.get("number", 0))
     step = s.state.step_by_number(num)
     if step is None:
-        return {"ok": False, "error": f"step {num} not found"}
+        return _step_not_found(s, num)
     fields = _step_fields(a)
     new_text = fields.get("text", step.text)
     new_disp = fields.get("display_text", step.display_text)
@@ -417,7 +431,7 @@ def _pin_check(s: GuideToolSession, target: str, target2: str) -> str | None:
 async def add_sub_step(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]:
     step = s.state.step_by_number(int(a.get("step", 0)))
     if step is None:
-        return {"ok": False, "error": f"step {a.get('step')} not found"}
+        return _step_not_found(s, a.get("step"))
     action = str(a.get("action", ""))
     if action not in _SUB_ACTIONS:
         return {"ok": False, "error": f"action must be one of {_SUB_ACTIONS}"}
@@ -443,7 +457,7 @@ async def add_sub_step(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]
 async def update_sub_step(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]:
     step = s.state.step_by_number(int(a.get("step", 0)))
     if step is None:
-        return {"ok": False, "error": f"step {a.get('step')} not found"}
+        return _step_not_found(s, a.get("step"))
     idx = int(a.get("index", -1))
     if not (0 <= idx < len(step.sub_steps)):
         return {
@@ -472,7 +486,7 @@ async def update_sub_step(s: GuideToolSession, a: dict[str, Any]) -> dict[str, A
 async def delete_sub_step(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]:
     step = s.state.step_by_number(int(a.get("step", 0)))
     if step is None:
-        return {"ok": False, "error": f"step {a.get('step')} not found"}
+        return _step_not_found(s, a.get("step"))
     idx = int(a.get("index", -1))
     if not (0 <= idx < len(step.sub_steps)):
         return {
@@ -491,7 +505,7 @@ async def delete_sub_step(s: GuideToolSession, a: dict[str, Any]) -> dict[str, A
 async def assign_media(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]:
     step = s.state.step_by_number(int(a.get("step", 0)))
     if step is None:
-        return {"ok": False, "error": f"step {a.get('step')} not found"}
+        return _step_not_found(s, a.get("step"))
     page_no = int(a.get("page", 0))
     idx = int(a.get("figure_index", 0))
     p = s._page(page_no)

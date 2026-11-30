@@ -77,7 +77,9 @@ def merged_glb(
     if not scene.geometry:
         return None
     out = Path(out_path)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    from kiara import storage
+
+    storage.ensure(out.parent)
     scene.export(str(out))
     return out
 

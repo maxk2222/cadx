@@ -84,6 +84,11 @@ _WRITE_BLOCK_AT = 6
 # died on budget without ever calling classify_pages. The counter only
 # hints (image reads are legitimate work), it never blocks.
 _PAGE_IMAGE_HINT_AT = 6
+# get_page_text re-read escalation: 2nd delivery warns, 3rd refuses
+_PAGE_TEXT_WARN_AT = 1
+_PAGE_TEXT_REFUSE_AT = 2
+# total failed calls before refusals name the spend
+_ERR_TOTAL_NUDGE = 10
 
 
 def _err_class(res: dict[str, Any]) -> str | None:
@@ -287,6 +292,15 @@ class GuideToolSession(ToolSession):
         self._dead_pair_counts: dict[tuple[str, str], int] = {}
         # (tool, error-class) -> repeat count for the loop breaker
         self._err_class_counts: dict[tuple[str, str], int] = {}
+        # TOTAL failed calls this session — per-class caps miss a model
+        # that cycles through DIFFERENT errors under every cap (run:
+        # update_step missing-id → figure refetch → bad page → repeat);
+        # past the soft cap every guardrail names the spend
+        self._err_total = 0
+        # get_page_text re-reads per page — the result is deterministic
+        # (unlike images it survives in the transcript, so refuse only
+        # after a warning shot, never silently)
+        self._page_text_reads: dict[int, int] = {}
         # (tool, entity-key) -> successful write count for the write-streak
         # breaker; successful page-image reads for the triage hint
         self._write_counts: dict[tuple[str, str], int] = {}
@@ -456,6 +470,7 @@ class GuideToolSession(ToolSession):
         key = (name, cls)
         self._err_class_counts[key] = self._err_class_counts.get(key, 0) + 1
         n_fail = self._err_class_counts[key]
+        self._err_total += 1
         if n_fail > _ERR_CLASS_CAP:
             log.info(
                 "guide.tool_circuit",
@@ -478,7 +493,16 @@ class GuideToolSession(ToolSession):
             # the first CAP calls returned honest errors; past the cap
             # the same class is a deterministic loop — answer with a
             # streak-exempt guardrail that redirects the model instead of
-            # feeding mission-abort
+            # feeding mission-abort. When the session's TOTAL failures are
+            # also high the model is lost across classes, not stuck on one
+            # — name the spend so it wraps up instead of probing on.
+            tail = ""
+            if self._err_total >= _ERR_TOTAL_NUDGE:
+                tail = (
+                    f" ({self._err_total} failed calls this mission — "
+                    "finish with done_mission on the state you have rather "
+                    "than burning the budget exploring)"
+                )
             return {
                 "ok": False,
                 "_streak_exempt": True,
@@ -486,7 +510,7 @@ class GuideToolSession(ToolSession):
                 f"the same error class — '{cls[:100]}'. The state "
                 "will not change on its own; inspect live state "
                 "(list_steps/list_parts/validate), use a DIFFERENT "
-                "tool, or record a plan note and move on.",
+                "tool, or record a plan note and move on." + tail,
             }
         return res
 
@@ -720,10 +744,48 @@ class GuideToolSession(ToolSession):
         p = self._page(int(a.get("page", 0)))
         if p is None:
             return self._page_err()
+        # re-reads return byte-identical text — warn once, then refuse.
+        # Unlike images the text stays in the transcript, so the first
+        # re-fetch is a reminder shot, not a hard wall (a post-condense
+        # mission may legitimately need it once more).
+        n_reads = self._page_text_reads.get(p.page, 0)
+        self._page_text_reads[p.page] = n_reads + 1
+        if n_reads >= _PAGE_TEXT_REFUSE_AT:
+            # name tools THIS mission actually has — an assembly-mission
+            # refusal pointing at create_step sends the model into an
+            # unknown-tool loop (same failure as the page-image hint fixed
+            # by the per-mission next_tool map)
+            mission_tools = set(gtools.MISSION_TOOLS.get(self.mission, []))
+            writes = [
+                t
+                for t in ("create_step", "create_steps", "update_step", "write_review_report")
+                if t in mission_tools
+            ]
+            out_ch = f"write tools ({'/'.join(writes)})" if writes else "the mission's write tools"
+            bulk = (
+                ", get_all_page_text covers bulk lookups"
+                if "get_all_page_text" in mission_tools
+                else ""
+            )
+            return {
+                "ok": False,
+                "_streak_exempt": True,
+                "error": (
+                    f"page {p.page} text was already delivered {n_reads}x this "
+                    "mission — re-reads return identical content and only burn "
+                    f"the call budget. Work from the text in context; {out_ch} "
+                    f"is the output channel{bulk}"
+                ),
+            }
         text = p.text or ""
         note = ""
         if len(text) > 2000:
             text, note = text[:2000], f" (truncated {len(text) - 2000} chars)"
+        if n_reads >= _PAGE_TEXT_WARN_AT:
+            note += (
+                f" (re-read #{n_reads} — identical text already in context; "
+                "further re-reads are refused)"
+            )
         return {
             "ok": True,
             "page": p.page,

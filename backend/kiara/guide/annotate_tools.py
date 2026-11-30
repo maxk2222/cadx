@@ -129,12 +129,23 @@ async def add_arrow(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]:
     if vec is None:
         return {"ok": False, "error": f"direction must be one of {sorted(_DIR_VECS)}"}
     pos, axis = _joint_arrow_evidence(s.state, step_no, pid) or (None, vec)
+    label = str(a.get("label", ""))[:80]
+    # idempotent on re-runs: a reopened annotate mission re-adds its
+    # authored set — identical rows must dedupe, not stack
+    for i, ex in enumerate(s.state.annotations):
+        if (
+            ex.get("kind") == "arrow"
+            and int(ex.get("step", -1)) == step_no
+            and ex.get("part_id") == pid
+            and ex.get("label", "") == label
+        ):
+            return {"ok": True, "index": i, "deduped": True}
     ann: dict[str, Any] = {
         "kind": "arrow",
         "step": step_no,
         "part_id": pid,
         "approach_axis": axis,
-        "label": str(a.get("label", ""))[:80],
+        "label": label,
     }
     if pos is not None:
         ann["position"] = pos
@@ -297,6 +308,16 @@ async def add_text(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]:
             return {"ok": False, "error": "position must be numeric [x,y,z] mm"}
     if pos is None:
         pos = anchor_pos if anchor_pos is not None else _assembly_top(s, step_no)
+    # idempotent on re-runs: a reopened annotate mission re-adds its
+    # authored set — identical rows must dedupe, not stack
+    for i, ex in enumerate(s.state.annotations):
+        if (
+            ex.get("kind") == "text"
+            and int(ex.get("step", -1)) == step_no
+            and ex.get("text") == text
+            and ex.get("part_id") == pid
+        ):
+            return {"ok": True, "index": i, "position": ex.get("position"), "deduped": True}
     ann: dict[str, Any] = {
         "kind": "text",
         "step": step_no,

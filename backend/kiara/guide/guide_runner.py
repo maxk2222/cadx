@@ -32,7 +32,7 @@ from kiara.agent.toolloop import SessionResult, run_session
 from kiara.agent.types import AgentCtx
 from kiara.guide import scene, unity
 from kiara.guide.session import GuideToolSession
-from kiara.guide.state import GuideState
+from kiara.guide.state import AssemblyState, GuideState
 from kiara.llm.client import LLMError
 from kiara.logging import get_logger
 
@@ -477,7 +477,7 @@ async def _emit_artifacts(
 ) -> dict[str, str]:
     """Deterministic emit mission — write unity_guide.json + media."""
     out_dir = state_dir / "output"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    storage.ensure(out_dir)
     guide = unity.build_unity_guide(state)
     guide_path = out_dir / "unity_guide.json"
     guide_path.write_text(json.dumps(guide, indent=1), encoding="utf-8")
@@ -490,7 +490,7 @@ async def _emit_artifacts(
         src = Path(step.media_image) if step.media_image else None
         if src is None or not src.exists():
             continue
-        media_dir.mkdir(exist_ok=True)
+        storage.ensure(media_dir)
         dst = media_dir / src.name
         dst.write_bytes(src.read_bytes())
         artifacts[f"guide:media:{src.name}"] = storage.relpath(dst)
@@ -547,7 +547,7 @@ async def _emit_assembly_artifacts(
     if glb is not None:
         artifacts["export:glb"] = storage.relpath(glb)
     if executor is not None:
-        render_dir = out_dir / "renders"
+        render_dir = storage.ensure(out_dir / "renders")
         for view in _FINAL_VIEWS:
             out = render_dir / f"assembly_{view}.png"
             try:
@@ -812,6 +812,36 @@ async def _mission_early(
     return None
 
 
+def _restore_floor(
+    state: GuideState,
+    state_dir: Path,
+    assembly_snapshot: AssemblyState,
+    sess: GuideToolSession,
+    mission: str,
+    last_reason: str,
+) -> bool:
+    """A mission that dies on a COMPLETE deterministic floor (the
+    preassembly already satisfied every step requirement) must not kill
+    the job — restore + continue so the review verdict judges the floor's
+    actual quality instead of an empty fail."""
+    from kiara.guide.assembly_tools import _completeness_issues
+
+    state.assembly = assembly_snapshot.model_copy(deep=True)
+    log.info("guide.assembly_restored", mission=mission)
+    floor_issues = _completeness_issues(sess)
+    if floor_issues:
+        return False
+    log.warning(
+        "guide.assembly_floor_degraded",
+        mission=mission,
+        reason=last_reason,
+        instances=len(state.assembly.instances),
+    )
+    state.mark_done(mission)
+    state.save(state_dir)
+    return True
+
+
 async def _run_mission(
     mission: str,
     notes: str,
@@ -845,6 +875,22 @@ async def _run_mission(
     # restarts. Every other mission keeps the original single retry.
     total_attempts = 3 if mission == "build" else 2
     for attempt in range(total_attempts):
+        # a retry must restart from the deterministic floor when attempt 0
+        # DEMOLISHED instances (unplace cascades) — the old code restored
+        # only on final failure, so the retry inherited a half-stripped
+        # scene and could never satisfy the targets it had just removed.
+        # Count check: added placements are progress and stay.
+        if (
+            mission == "assembly"
+            and assembly_snapshot is not None
+            and len(state.assembly.instances) < len(assembly_snapshot.instances)
+        ):
+            state.assembly = assembly_snapshot.model_copy(deep=True)
+            log.info(
+                "guide.assembly_retry_restored",
+                attempt=attempt,
+                instances=len(assembly_snapshot.instances),
+            )
         sess = mk_session(mission)
         if mission == "assembly" and not state.assembly.planner.get("ran"):
             # deterministic pre-assembly: place everything the step plan
@@ -921,9 +967,10 @@ async def _run_mission(
                 failures=fails,
             )
             continue
-        if assembly_snapshot is not None:
-            state.assembly = assembly_snapshot
-            log.info("guide.assembly_restored", mission=mission)
+        if assembly_snapshot is not None and _restore_floor(
+            state, state_dir, assembly_snapshot, sess, mission, last_reason
+        ):
+            return None
         state.mark_failed(mission)
         state.save(state_dir)
         if mission in _OPTIONAL:

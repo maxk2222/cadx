@@ -193,7 +193,9 @@ def _guide_mesh(s: GuideToolSession, src: Path) -> str:
     except ValueError:
         import shutil
 
-        parts_dir.mkdir(parents=True, exist_ok=True)
+        from kiara import storage
+
+        storage.ensure(parts_dir)
         dst = parts_dir / src.name
         shutil.copyfile(src, dst)
         return str(cadmeta.stamp_viewer_pbr(dst))

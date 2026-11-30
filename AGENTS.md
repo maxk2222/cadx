@@ -358,6 +358,21 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
     (selection tint, TransformControls via root portal, hit-proxies,
     context menu) are interaction layers only, plus opt-in
     isolate/play toggles defaulting off.
+  - Mission-loop guards: every guide-side dir goes through
+    `storage.ensure` (worker is root, the executor uid-1000 writes
+    renders/media — a root-owned 0o755 dir is Errno-13). `render_assembly`
+    distinguishes "nothing placed" (empty scene) from "render failed"
+    (executor/infra error) — a render outage is never a review blocker
+    (`guide_review.md`). `unplace_instance` lists `stranded_dependents`
+    (joints it orphans). `find_matching_ports`/`alternative_pairs`/
+    `suggested_pair` exclude ports already dead-pair-capped this session
+    (`_dead_fixed_ports`, threshold = `_DEAD_PAIR_CAP`, not 1). A failed
+    `assembly` mission restores the preassembly snapshot and DEGRADES to
+    done when `_completeness_issues` is empty (`_restore_floor`) —
+    review judges the real floor quality. `get_page_text` warns on the
+    2nd re-read, refuses on the 3rd; session-wide error spend past 10 is
+    named in guardrail tails (`_err_total`). Step-write tools get a
+    mission-aware "use create_step" hint vs the "valid steps" list.
 - **Generalizability is a hard requirement for the guide/assembly pipeline**
   (user rule, repeated many times — do NOT forget): every mechanism in
   `kiara/guide/` must work for ANY assembly manual, not the one currently being

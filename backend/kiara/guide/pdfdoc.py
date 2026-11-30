@@ -34,7 +34,9 @@ def render_pdf(
     Returns [(page_number, path, width, height)] — raises RuntimeError when
     no backend is usable.
     """
-    out_dir.mkdir(parents=True, exist_ok=True)
+    from kiara import storage
+
+    storage.ensure(out_dir)
     scale = dpi / 72.0
     last_err: Exception | None = None
 
@@ -182,7 +184,9 @@ def extract_figures(
         log.info("guide.figures_no_fitz")
         return []
 
-    out_dir.mkdir(parents=True, exist_ok=True)
+    from kiara import storage
+
+    storage.ensure(out_dir)
     scale = dpi / 72.0
     try:
         doc = fitz.open(str(pdf_path))

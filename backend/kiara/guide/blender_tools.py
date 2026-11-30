@@ -183,8 +183,10 @@ _OBJ_INFO_TMPL = (
 
 
 def _blender_dir(s: GuideToolSession) -> Path:
+    from kiara import storage
+
     d = s.state_dir / "blender"
-    d.mkdir(parents=True, exist_ok=True)
+    storage.ensure(d)
     return d
 
 
@@ -597,7 +599,9 @@ async def blender_render_step(s: GuideToolSession, a: dict[str, Any]) -> dict[st
     try:
         client = blender_client.get_client()
         media = s.state_dir / "media"
-        media.mkdir(parents=True, exist_ok=True)
+        from kiara import storage
+
+        storage.ensure(media)
         dst = media / f"step_{step_no:02d}_blender.png"
         host_dst = blender_client.to_host_path(dst)
         # deterministic auto-frame: an orthographic camera fitted to the

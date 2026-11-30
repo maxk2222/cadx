@@ -68,7 +68,9 @@ def normalize_mesh_units(src: Path, dst_dir: Path) -> Path:
         if float(ext.max()) >= 5.0:
             return src
         m.apply_scale(1000.0)
-        dst_dir.mkdir(parents=True, exist_ok=True)
+        from kiara import storage
+
+        storage.ensure(dst_dir)
         # stem alone collides — every codegen version exports "model.glb",
         # so two generated parts would overwrite each other's normalized
         # copy; a deterministic path hash keeps the names unique

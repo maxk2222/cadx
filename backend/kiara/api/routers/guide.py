@@ -59,7 +59,7 @@ def _regen_unity(state: GuideState, guide_dir: Path) -> None:
             if state.unity_guide_path
             else (guide_dir / "output" / "unity_guide.json")
         )
-        out.parent.mkdir(parents=True, exist_ok=True)
+        storage.ensure(out.parent)
         out.write_text(json.dumps(guide, indent=1), encoding="utf-8")
     except Exception as exc:
         # state.json stays authoritative — a unity rebuild hiccup must not
@@ -604,7 +604,7 @@ async def add_guide_note(
     if not note:
         raise HTTPException(422, "note required")
     guide_dir = storage.version_dir(v.project_id, v.id) / "guide"
-    guide_dir.mkdir(parents=True, exist_ok=True)
+    storage.ensure(guide_dir)
     p = guide_dir / "user_notes.jsonl"
     with p.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps({"note": note[:2000]}) + "\n")
@@ -919,9 +919,7 @@ _MEDIA_MAX = 10 * 1024 * 1024
 
 
 def _media_dir(guide_dir: Path) -> Path:
-    d = guide_dir / "output" / "media"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    return storage.ensure(guide_dir / "output" / "media")
 
 
 def _unique_media_name(media_dir: Path, raw: str) -> str:

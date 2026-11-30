@@ -258,8 +258,10 @@ class GuideState(BaseModel):
 
     def save(self, state_dir: Path | None = None) -> Path:
         """Atomically write state.json (tmp + replace)."""
+        from kiara import storage
+
         base = state_dir or Path(self.output_dir)
-        base.mkdir(parents=True, exist_ok=True)
+        storage.ensure(base)
         fd, tmp = tempfile.mkstemp(prefix=".state-", suffix=".tmp", dir=base)
         tmp_path = Path(tmp)
         try:

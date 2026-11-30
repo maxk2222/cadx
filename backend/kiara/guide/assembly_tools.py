@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from kiara import storage
 from kiara.guide import scene as gscene
 from kiara.guide import solver
 from kiara.guide.state import AssemblyInstance
@@ -849,18 +850,28 @@ async def find_matching_ports(s: GuideToolSession, a: dict[str, Any]) -> dict[st
             "note": "no compatible port pairs — use solve_free_preview or "
             "solve_env_preview for bbox placement",
         }
+    # ports that already ate _DEAD_PAIR_CAP all-rejected previews stay in
+    # the ranking (they may be the plan's true pair) but must be flagged —
+    # an unflagged top score just redirects the model into a measured sink
+    dead = _dead_fixed_ports(s, fixed_inst)
+    for c in cands:
+        fp = str(c.get("target_port") or c.get("fixed_port") or "")
+        if fp in dead:
+            c["dead_end"] = True
     out: dict[str, Any] = {
         "ok": True,
         "candidates": cands[:8],
         "moving_ports": [p.model_dump() for p in moving.ports][:10],
     }
+    if dead:
+        out["dead_fixed_ports"] = sorted(dead)
     # the intended pair up front — candidates are already compatibility-
     # ranked; the first one whose fixed port is still free is the pair the
     # plan means. Spelling it out kills the "agent combines ports ad hoc"
     # failure mode observed in repair loops.
     for c in cands:
         fp = str(c.get("target_port") or c.get("fixed_port") or "")
-        if fp and fp not in used:
+        if fp and fp not in used and fp not in dead:
             pair = {
                 "moving_port": c.get("moving_port"),
                 "target_port": fp,
@@ -951,6 +962,20 @@ async def solve_attachment_preview(s: GuideToolSession, a: dict[str, Any]) -> di
         )
     if not any(c["geometry_ok"] for c in cands):
         _add_alternative_pairs(out, s, moving, fixed, fixed_inst, a)
+        # a gap identical across every candidate of the pair is a
+        # structural offset, not probe luck — most often the FIXED
+        # instance itself sits wrong (e.g. re-placed without a port
+        # mate). Say so or the model keeps re-probing ports it cannot fix
+        gaps = {
+            round(float(c.get("joint_gap_mm") or 0.0), 2) for c in cands if c.get("transform")
+        }
+        if len(gaps) == 1:
+            out["fixed_instance_hint"] = (
+                f"every candidate sits {gaps.pop():.1f}mm off — constant "
+                "gap means the pair's frames never meet: check whether "
+                f"'{fixed_inst.instance_id}' itself is placed correctly "
+                "before re-probing ports"
+            )
     return out
 
 
@@ -1248,15 +1273,25 @@ def _add_alternative_pairs(
     """All candidates for the probed pair are pre-rejected — name the pairs
     that still have a chance so the next call succeeds instead of
     re-probing this sink. Consumed fixed ports are excluded: suggesting a
-    port that is already joined just redirects into another dead end."""
+    port that is already joined just redirects into another dead end.
+    Ports already dead-pair-capped this session are excluded for the same
+    reason — otherwise the top-ranked suggestion IS the measured sink."""
     used = _consumed_ports(s, fixed_inst)
     auto = solver.find_matching_ports(
         moving, fixed, used_fixed_ports=used, include_mismatch=True
     )
     probed = (str(a.get("moving_port", "")), str(a.get("target_port", "")))
-    alt = [p for p in auto if (p.get("moving_port"), p.get("fixed_port")) != probed]
+    dead = _dead_fixed_ports(s, fixed_inst)
+    alt = [
+        p
+        for p in auto
+        if (p.get("moving_port"), p.get("fixed_port")) != probed
+        and str(p.get("fixed_port")) not in dead
+    ]
     if used:
         out["fixed_ports_in_use"] = sorted(used)
+    if dead:
+        out["dead_fixed_ports"] = sorted(dead)
     if alt:
         out["alternative_pairs"] = alt[:6]
         out["hint"] = (
@@ -1264,6 +1299,30 @@ def _add_alternative_pairs(
             "solve_attachment_preview with a pair from alternative_pairs; "
             "do NOT re-commit this pair"
         )
+
+
+def _dead_fixed_ports(s: GuideToolSession, fixed_inst: Any) -> set[str]:
+    """Fixed ports on ``fixed_inst`` whose previews hit _DEAD_PAIR_CAP this
+    session — the sink the model must stop re-probing. The threshold is the
+    GATE's, not 'one failed probe': a single all-rejected preview only
+    proves that one moving_port failed — other moving ports on the same
+    part may still mate, so exclusion below the cap would hide viable
+    pairs. Dead keys hold the RAW target_part_id arg, which may name the
+    instance as id, part id or alias — resolve each key and keep ports
+    whose target IS this instance."""
+    from kiara.guide.session import _DEAD_PAIR_CAP
+
+    dead: set[str] = set()
+    for (tgt, port), n in (s._dead_pair_counts or {}).items():
+        if n < _DEAD_PAIR_CAP or not port:
+            continue
+        if tgt == str(fixed_inst.instance_id) or tgt == str(fixed_inst.part_id):
+            dead.add(port)
+            continue
+        inst, _ = _resolve_inst(s, tgt)
+        if inst is not None and inst.instance_id == fixed_inst.instance_id:
+            dead.add(port)
+    return dead
 
 
 async def solve_free_preview(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]:
@@ -1895,6 +1954,18 @@ async def unplace_instance(s: GuideToolSession, a: dict[str, Any]) -> dict[str, 
             "confirm_demolish=true if this removal is genuinely intended.",
             "flagged": sorted(flagged),
         }
+    # dependents BEFORE removal: instances jointed ONTO this one lose
+    # their anchor — naming them up front stops the 'demolish the host,
+    # orphan the subtree' cascade (observed: casing#1 removed to fix an
+    # unrelated buried adapter → 4 adapter joints stranded). Match what
+    # _remove_instance kills: instance-keyed joints on this instance AND
+    # legacy part-scoped joints on this part.
+    dependents = sorted(
+        str(j.get("moving_instance") or j.get("moving_part"))
+        for j in s.state.assembly.joints
+        if str(j.get("fixed_instance") or j.get("fixed_part") or "")
+        in {str(inst.instance_id), str(inst.part_id)}
+    )
     iid = _remove_instance(s, inst)
     # tell the caller IMMEDIATELY which step requirement just lost its
     # instance — otherwise the hole only surfaces at completeness
@@ -1913,9 +1984,19 @@ async def unplace_instance(s: GuideToolSession, a: dict[str, Any]) -> dict[str, 
         )
     ]
     out: dict[str, Any] = {"ok": True, "unplaced": iid}
+    if dependents:
+        out["stranded_dependents"] = dependents
+        out.setdefault("warning", "")
+        out["warning"] += (
+            (" — " if out["warning"] else "")
+            + f"removed instance anchored {len(dependents)} dependent(s): "
+            f"{dependents[:6]} — their joints are gone; re-place "
+            f"'{iid}' or re-anchor them"
+        )
     if holes:
-        out["warning"] = (
-            "removed instance leaves open requirement(s): "
+        out["warning"] = out.get("warning", "") + (
+            (" — " if out.get("warning") else "")
+            + "removed instance leaves open requirement(s): "
             + "; ".join(holes[:5])
             + " — re-place it in this step or the completeness check will block"
         )
@@ -2306,6 +2387,8 @@ async def render_assembly(s: GuideToolSession, a: dict[str, Any]) -> dict[str, A
     )
     images: list[str] = []
     rendered_total = 0
+    attempted = 0
+    first_err = ""
     for sn in step_nos:
         entries = []
         for i, inst in enumerate(s.state.assembly.instances):
@@ -2324,14 +2407,33 @@ async def render_assembly(s: GuideToolSession, a: dict[str, Any]) -> dict[str, A
             )
         if not entries:
             continue
-        out = s.state_dir / "renders" / f"assembly_s{sn}_{uuid.uuid4().hex[:8]}.png"
+        attempted += 1
+        # ensure() not bare mkdir: the executor (uid 1000) writes the PNG —
+        # a root-created 0o755 state_dir blocks it with Errno 13, which the
+        # old code then misreported as 'nothing placed' (phantom review
+        # blockers on a healthy scene). ensure retro-fixes old dirs too.
+        out = (
+            storage.ensure(s.state_dir / "renders")
+            / f"assembly_s{sn}_{uuid.uuid4().hex[:8]}.png"
+        )
         res = await s.executor.render_assembly(
             {"entries": entries, "view": str(a.get("view") or "iso"), "out_path": str(out)}
         )
         if res.get("ok"):
             images.append(str(res["image_path"]))
             rendered_total += len(entries)
+        elif not first_err:
+            first_err = str(res.get("error") or res)[:200]
     if not images:
+        # honest failure reasons — 'nothing placed' is only true when the
+        # scene had no renderable instances; an executor/backend failure
+        # must surface as an infra error or the reviewer will file phantom
+        # blockers against a healthy assembly
+        if attempted:
+            return {
+                "ok": False,
+                "error": f"render failed for {attempted} step(s) — executor: {first_err}",
+            }
         return {"ok": False, "error": "nothing placed (or no meshes) yet"}
     return s._images_result(images, rendered=rendered_total, steps=len(images))
 

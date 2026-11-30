@@ -1267,7 +1267,9 @@ def test_assembly_snapshot_survives_preassembly(monkeypatch, tmp_path) -> None:
     """Snapshot ordering: taken BEFORE run_preassembly, a failed LLM refine
     restored the EMPTY pre-preassembly state and destroyed 15 deterministic
     placements (observed in the 19:19 eval run). The snapshot must be taken
-    after preassembly so the deterministic floor is what gets restored."""
+    after preassembly so the deterministic floor is what gets restored —
+    and with no open step requirements the mission degrades to done
+    instead of failing on a complete floor (30-11-2026 eval finding)."""
     import asyncio
     from types import SimpleNamespace
 
@@ -1301,8 +1303,8 @@ def test_assembly_snapshot_survives_preassembly(monkeypatch, tmp_path) -> None:
             mk_session=lambda m: sess,
         )
     )
-    assert out is not None and out.status == "failed"
-    assert "assembly" in state.missions_failed
+    assert out is None  # floor complete → degraded to done, run continues
+    assert "assembly" in state.missions_done
     assert [i.instance_id for i in state.assembly.instances] == ["pipe#1"]
 
 
