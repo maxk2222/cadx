@@ -972,6 +972,90 @@ def test_place_instance_premount_lives_outside_kit_bound() -> None:
     assert r3["ok"] is False and "premounted" in r3["error"], r3
 
 
+def test_kit_replacement_ignores_premounted_instances() -> None:
+    """Observed eval failure: kit=2 with adapter#2 kit + adapter#3/#4
+    premounted placed — after adapter#1 was torn down, re-placing the
+    kit copy hit 'ships only 2x' because the kit bound counted the
+    premounted device fixtures. Premounts live outside the kit bound."""
+    import asyncio
+    from unittest.mock import MagicMock
+
+    from kiara.guide.assembly_tools import place_instance
+    from kiara.guide.session import GuideToolSession
+    from kiara.guide.state import AssemblyInstance, GuidePart, GuideState, GuideStep
+
+    ctx = MagicMock()
+    ctx.runtime_settings = MagicMock(guide_image_budget=4)
+    state = GuideState()
+    state.parts.append(GuidePart(id="adapter", name="Adapter DN22", quantity=2))
+    for n, prem in ((2, False), (3, True), (4, True)):
+        state.assembly.instances.append(
+            AssemblyInstance(
+                part_id="adapter", instance_id=f"adapter#{n}",
+                transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+                placed_in_step=n, substep_idx=0, premounted=prem,
+            )
+        )
+    state.steps.append(
+        GuideStep(
+            number=1, text="t", display_text="d",
+            required_parts=["Adapter DN22"],
+            sub_steps=[{"action": "attach", "part": "Adapter DN22", "target": ""}],
+        )
+    )
+    sess = GuideToolSession(
+        ctx, mission="assembly", state=state, state_dir="/tmp/x",
+        project_id=None, guide_assets=[], executor=None,
+    )
+    tf = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, -500, 1]]
+    sess._preview_cache["k1"] = {"transform": tf, "collision_free": True}
+    r = asyncio.run(place_instance(sess, {
+        "part_id": "adapter", "candidate_id": "k1", "step": 1,
+    }))
+    assert r["ok"], r
+
+
+def test_geometry_audit_survives_stale_joint_refs() -> None:
+    """Observed eval failure: after a step teardown a joint still
+    referenced the removed instance and validate_assembly_geometry
+    crashed 'tool failed: adapter#1' — the buried audit indexed the dead
+    endpoint. Stale joints are stale evidence, never scene edges."""
+    from unittest.mock import MagicMock
+
+    from kiara.guide.assembly_tools import joint_geometry_audit
+    from kiara.guide.session import GuideToolSession
+    from kiara.guide.state import AssemblyInstance, GuidePart, GuideState
+
+    ctx = MagicMock()
+    ctx.runtime_settings = MagicMock(guide_image_budget=4)
+    state = GuideState()
+    state.parts += [
+        GuidePart(id="casing", name="Gehäuse", bbox_min=[-100, 0, -100], bbox_max=[100, 100, 100]),
+        GuidePart(id="adapter", name="Adapter", bbox_min=[-10, 0, -10], bbox_max=[10, 10, 10]),
+    ]
+    for iid, pid in (("casing#1", "casing"), ("adapter#2", "adapter")):
+        state.assembly.instances.append(
+            AssemblyInstance(
+                part_id=pid, instance_id=iid,
+                transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+            )
+        )
+    state.assembly.joints += [
+        {"moving_instance": "adapter#2", "fixed_instance": "casing#1",
+         "moving_port": "rim_0", "fixed_port": "rim_0"},
+        # stale edge: a partner's partner onto the torn-down adapter#1 —
+        # it lands in chain2 and boxes['adapter#1'] raised KeyError
+        {"moving_instance": "adapter#2", "fixed_instance": "adapter#1",
+         "moving_port": "rim_1", "fixed_port": "rim_1"},
+    ]
+    sess = GuideToolSession(
+        ctx, mission="assembly", state=state, state_dir="/tmp/x",
+        project_id=None, guide_assets=[], executor=None,
+    )
+    audit = joint_geometry_audit(sess)
+    assert isinstance(audit, dict)  # no KeyError on the stale id
+
+
 def test_place_instance_rejects_candidate_on_wrong_target() -> None:
     """Plan says 'insert pipe into adapter' but the preview candidate mates
     to the casing (pipe fits its rim port too → buried-in-host geometry).

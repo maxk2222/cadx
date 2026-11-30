@@ -1683,10 +1683,12 @@ def _quota_error(
         }
     # Stückliste quantity is a hard bound — the kit ships exactly N copies
     # (premounts live OUTSIDE it: "N + M vormontiert" ships N in the kit
-    # and M already on the device — their own quota caps them below);
-    # a plan overflowing it is a steps bug, not a geometry problem,
-    # and the error must say so
-    if not premount and kit is not None and len(existing) >= kit:
+    # and M already on the device — the premounted copies are device-side
+    # hardware and must NOT consume the kit bound, or a torn-down kit
+    # instance can never be re-placed); a plan overflowing it is a steps
+    # bug, not a geometry problem, and the error must say so
+    kit_existing = [i for i in existing if not getattr(i, "premounted", False)]
+    if not premount and kit is not None and len(kit_existing) >= kit:
         return {
             "ok": False,
             "error": f"parts list ships only {kit}x '{pid}' — all "
@@ -1704,7 +1706,8 @@ def _quota_error(
         if kit is not None
         else (need + premount_allow if premount else max(need, 2) + 2)
     )
-    if len(existing) >= cap:
+    counted = len(existing) if premount else len(kit_existing)
+    if counted >= cap:
         return {
             "ok": False,
             "error": f"'{pid}' already has {len(existing)} instances (required {need}) — "
@@ -2475,11 +2478,17 @@ def _joint_pairs(
 
     Blender mode declares no joints — the scene IS the assembly, so
     physical contact defines the graph: without it every inserted part
-    reads as buried and every instance as disconnected."""
+    reads as buried and every instance as disconnected.
+
+    Joints outliving a torn-down instance are stale evidence, not scene
+    edges — without the bboxes guard the buried audit indexes the dead
+    endpoint and the whole geometry validator crashes on the stale id."""
     pairs: list[tuple[str, str]] = []
     for j in s.state.assembly.joints:
         a = _ikey(j.get("moving_instance") or j.get("moving_part"))
         b = _ikey(j.get("fixed_instance") or j.get("fixed_part"))
+        if bboxes is not None and (a not in bboxes or b not in bboxes):
+            continue
         pairs.append((a, b))
     if s.state.guide_mode == "blender" and bboxes:
         have = {frozenset(p) for p in pairs}
