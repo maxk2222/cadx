@@ -150,26 +150,39 @@ _HELP_CACHE: dict[str, set[str] | None] = {}
 _HELP_TEXT_CACHE: dict[str, str] = {}
 
 
-def _server_flags(prefix: list[str]) -> set[str] | None:
-    """Flag set from `<prefix> --help`; None when the probe itself failed."""
+def _server_flags(
+    prefix: list[str], probe_args: list[list[str]] | None = None
+) -> set[str] | None:
+    """Flag set from `<prefix> --help`; None when the probe itself failed.
+
+    `probe_args`: alternative help invocations tried in order — the first
+    one yielding a rich flag set (>8 matches) wins. Needed because vLLM
+    ≥0.34's plain `serve --help` prints only a config-group summary
+    (flags live behind `--help=all`); older builds dump everything under
+    `--help`. A thin summary would silently zero every gated flag."""
     key = " ".join(prefix)
     if key in _HELP_CACHE:
         return _HELP_CACHE[key]
     flags: set[str] | None = None
-    try:
-        r = subprocess.run(
-            prefix + ["--help"],
-            capture_output=True,
-            text=True,
-            # python -m vllm/llama_cpp.server imports heavy stacks — cold
-            # probes can exceed the usual instant --help; cached afterwards
-            timeout=60,
-            check=False,
-        )
-        _HELP_TEXT_CACHE[key] = r.stdout + r.stderr
-        flags = set(_FLAG_RE.findall(_HELP_TEXT_CACHE[key]))
-    except (OSError, subprocess.SubprocessError, ValueError):
-        flags = None
+    for args in probe_args or [["--help"]]:
+        try:
+            r = subprocess.run(
+                prefix + args,
+                capture_output=True,
+                text=True,
+                # python -m vllm/llama_cpp.server imports heavy stacks — cold
+                # probes can exceed the usual instant --help; cached afterwards
+                timeout=60,
+                check=False,
+            )
+            text = r.stdout + r.stderr
+            found = set(_FLAG_RE.findall(text))
+        except (OSError, subprocess.SubprocessError, ValueError):
+            continue
+        if flags is None or len(found) > len(flags):
+            flags, _HELP_TEXT_CACHE[key] = found, text
+        if len(found) > 8:
+            break
     _HELP_CACHE[key] = flags
     if flags is None:
         log.warning("llm.flag_probe_failed", argv=key)

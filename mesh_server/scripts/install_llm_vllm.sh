@@ -60,10 +60,23 @@ if [ ! -x "$BIN" ]; then
 fi
 ok "vllm: $BIN ($("$BIN" --version 2>/dev/null | head -1 || echo version-unknown))"
 
-# probe: the adapter emits only flags present in `vllm serve --help` —
-# verify the tool-call parser we need actually exists in this build
+# flashinfer-cubin ships prebuilt cubins — NVFP4/cutlass kernels need them
+# on sm_120 where no nvcc toolchain exists (warning: "FlashInfer kernels
+# are disabled … run `vllm download-kernels`")
 if [ "$DRY" != "1" ]; then
-  HELP="$("$BIN" serve --help 2>/dev/null || true)"
+  "$BIN" download-kernels >/dev/null 2>&1 \
+    && ok "flashinfer cubins downloaded" \
+    || info "warn: download-kernels failed — NVFP4 kernels may not load"
+fi
+
+# probe: the adapter emits only flags present in `vllm serve --help` —
+# verify the tool-call parser we need actually exists in this build.
+# vllm ≥0.34 prints only a config-group summary under plain --help;
+# flags live behind --help=all (older builds dump all under --help).
+if [ "$DRY" != "1" ]; then
+  HELP="$("$BIN" serve --help=all 2>/dev/null || true)"
+  printf '%s' "$HELP" | grep -q -- "--max-model-len" \
+    || HELP="$("$BIN" serve --help 2>/dev/null || true)"
   for want in --enable-auto-tool-choice --tool-call-parser --max-num-seqs --mamba-cache-mode --speculative-config; do
     printf '%s' "$HELP" | grep -q -- "$want" \
       && info "  flag ok: $want" \

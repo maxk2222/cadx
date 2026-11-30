@@ -125,6 +125,45 @@ def test_eager_and_quantization_overrides(tmp_path):
     assert "--quantization modelopt" in s
 
 
+def test_help_all_probe_new_cli(tmp_path):
+    # vllm ≥0.34: plain `serve --help` prints only a config-group summary —
+    # gated flags must still be found via --help=all
+    bin_ = tmp_path / "vllm"
+    bin_.write_text(
+        "#!/bin/sh\n"
+        'if [ "$3" = "--help=all" ]; then\n'
+        f"  echo '{_FAKE_HELP}'\n"
+        "else\n"
+        "  echo 'usage: vllm serve [model_tag] [options] --help=<ConfigGroup>'\n"
+        "fi\n"
+    )
+    bin_.chmod(bin_.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    a = _adapter(tmp_path)
+    a.cfg = _cfg(tmp_path, vllm_bin=str(bin_))
+    s = " ".join(a.server_argv(1))
+    assert "--tool-call-parser qwen3_xml" in s
+    assert "--mamba-cache-mode align" in s
+
+
+def test_help_all_probe_old_cli_fallback(tmp_path):
+    # older vllm: --help=all errors into a thin usage line, --help dumps all
+    bin_ = tmp_path / "vllm"
+    bin_.write_text(
+        "#!/bin/sh\n"
+        'if [ "$3" = "--help=all" ]; then\n'
+        "  echo 'error: unrecognized arguments: --help=all' >&2\n"
+        "  exit 2\n"
+        "else\n"
+        f"  echo '{_FAKE_HELP}'\n"
+        "fi\n"
+    )
+    bin_.chmod(bin_.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    a = _adapter(tmp_path)
+    a.cfg = _cfg(tmp_path, vllm_bin=str(bin_))
+    s = " ".join(a.server_argv(1))
+    assert "--tool-call-parser qwen3_xml" in s
+
+
 def test_per_request_ctx_unshared(tmp_path):
     cls = make_vllm_adapter("org/m", id="x", ctx=262144)
     # vLLM's --max-model-len IS the per-request bound — never divided by

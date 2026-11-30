@@ -227,7 +227,11 @@ class VllmAdapter(LlmAdapter):
             "--gpu-memory-utilization",
             str(util),
         ]
-        flags = _server_flags(prefix) or set()
+        # vLLM ≥0.34: `serve --help` prints only a config-group summary —
+        # the real flags live behind --help=all. Older builds (and the
+        # api_server module flavor) dump everything under --help.
+        probe = [["--help=all"], ["--help"]] if flavor == "serve" else [["--help"]]
+        flags = _server_flags(prefix, probe) or set()
         help_text = _HELP_TEXT_CACHE.get(" ".join(prefix), "")
         # parallel bound only when the operator explicitly slices — vLLM's
         # own default (1024, KV-bounded with preemption) is the honest
