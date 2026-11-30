@@ -237,6 +237,7 @@ export default function GuideScene({
       key={urls.join("|")}
       urls={urls}
       meshParts={meshParts}
+      parts={parts}
       instances={instances}
       step={step}
       sel={sel}
@@ -253,6 +254,7 @@ export default function GuideScene({
 function SceneInner({
   urls,
   meshParts,
+  parts,
   instances,
   step,
   sel,
@@ -265,6 +267,8 @@ function SceneInner({
 }: {
   urls: string[];
   meshParts: GuidePartInfo[];
+  /** full parts list — leader-line anchors need bboxes incl. non-mesh */
+  parts: GuidePartInfo[];
   instances: GuideInstance[];
   step: number;
   sel: string | null;
@@ -375,6 +379,8 @@ function SceneInner({
                 anns={annotations ?? []}
                 step={step}
                 instances={visible}
+                parts={parts}
+                upAxis={worldFrame === "y_up" ? 1 : 2}
               />
             </group>
           </group>

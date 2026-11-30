@@ -1524,6 +1524,10 @@ export interface GuidePartInfo {
   source: string;
   status: string;
   has_mesh: boolean;
+  /** local-space AABB (solver frame) — text-placard placement + leader
+   *  lines compute world boxes via the instance transform. */
+  bbox_min?: number[];
+  bbox_max?: number[];
 }
 
 export interface GuideInstance {
@@ -1552,7 +1556,8 @@ export interface GuideVariantStep {
 export interface GuideAnnotation {
   kind: string; // "arrow" | "text"
   step: number;
-  /** arrow: instance id (or part id) the arrow anchors to */
+  /** arrow: instance the arrow anchors to; text: leader-line target —
+   *  instance id preferred (part id resolves to its first instance) */
   part_id?: string;
   /** arrow: unit direction the arrow points along */
   approach_axis?: number[];

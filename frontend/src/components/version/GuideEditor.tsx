@@ -15,6 +15,7 @@ import {
   Plus,
   Redo2,
   Rotate3d,
+  RotateCcw,
   Square,
   Trash2,
   Type,
@@ -55,6 +56,7 @@ import SafeImg from "../SafeImg";
 import WebGLGate from "../common/WebGLGate";
 import { CameraFit } from "./GuideScene";
 import { Annotations, axisVec } from "./guideAnnotations";
+import { defaultTextPos, TEXT_FIELD_UP_MM } from "./guidePlacement";
 import { applyStepMaterials } from "./guidePalette";
 import { FRONT_YAW_ROT, ZUP_DISPLAY_ROT, solverToDisplayVec } from "./guideFrame";
 import { Btn, IconBtn, Spinner } from "../ui";
@@ -211,6 +213,7 @@ function Scene({
   anns,
   selAnn,
   onAnnSelect,
+  onAnnEdit,
   onAnnTransformed,
   isolate,
   playing,
@@ -233,6 +236,7 @@ function Scene({
   anns: EdAnn[];
   selAnn: EdAnn | null;
   onAnnSelect: (k: string | null) => void;
+  onAnnEdit: (k: string, patch: { label?: string; text?: string }) => void;
   onAnnTransformed: (k: string, p: { axis?: number[]; position?: number[] }) => void;
   isolate: boolean;
   playing: { t0: number } | null;
@@ -278,6 +282,7 @@ function Scene({
       <SceneInner
         urls={urls}
         meshParts={meshParts}
+        parts={parts}
         instances={visible}
         sel={sel}
         primary={primary}
@@ -291,6 +296,7 @@ function Scene({
         stepNo={stepNo}
         selAnn={selAnn}
         onAnnSelect={onAnnSelect}
+        onAnnEdit={onAnnEdit}
         onAnnTransformed={onAnnTransformed}
         isolate={isolate}
         playing={playing}
@@ -332,6 +338,7 @@ function AnimatedIn({
 function SceneInner({
   urls,
   meshParts,
+  parts,
   instances,
   sel,
   mode,
@@ -344,6 +351,7 @@ function SceneInner({
   stepNo,
   selAnn,
   onAnnSelect,
+  onAnnEdit,
   onAnnTransformed,
   isolate,
   playing,
@@ -351,6 +359,8 @@ function SceneInner({
 }: {
   urls: string[];
   meshParts: GuidePartInfo[];
+  /** full parts list incl. non-mesh — leader-line anchors need bboxes */
+  parts: GuidePartInfo[];
   instances: GuideInstance[];
   sel: Set<string>;
   primary: string | null;
@@ -364,6 +374,7 @@ function SceneInner({
   stepNo: number;
   selAnn: EdAnn | null;
   onAnnSelect: (k: string | null) => void;
+  onAnnEdit: (k: string, patch: { label?: string; text?: string }) => void;
   onAnnTransformed: (k: string, p: { axis?: number[]; position?: number[] }) => void;
   isolate: boolean;
   playing: { t0: number } | null;
@@ -539,13 +550,18 @@ function SceneInner({
           anns={anns}
           step={stepNo}
           instances={instances}
+          parts={parts}
           selKey={selAnn?.k ?? null}
           annKey={(a) => (a as EdAnn).k}
           onSelect={(a) => onAnnSelect((a as EdAnn).k)}
+          onEdit={(a, _i, patch) =>
+            onAnnEdit((a as EdAnn).k, patch)
+          }
           annRef={(key, g) => {
             annRefs.current[key] = g;
             if (selAnn && key === selAnn.k) setAnnObj(g);
           }}
+          upAxis={worldFrame === "y_up" ? 1 : 2}
         />
         {showGizmo && (
           <group
@@ -1001,17 +1017,59 @@ export default function GuideEditor({
     const anchor = iid
       ? doc?.instances.find((i) => i.id === iid)
       : selInst;
-    const p = anchor ? decompose(anchor.transform).pos : new THREE.Vector3();
+    const upAxis = guide?.world_frame === "y_up" ? 1 : 2;
+    // mirror of solver.text_field_pos — a placard hovering over the
+    // silhouette occludes parts: radial-outside + above the bbox top
+    const placed = doc?.instances.filter(
+      (i) => (i.placed_in_step ?? 0) <= (step?.number ?? 0),
+    ) ?? [];
+    const p = defaultTextPos(anchor ?? null, placed, guide?.parts ?? [], upAxis);
     mutate((d) => {
       d.annotations.push({
         k,
         kind: "text",
         step: step?.number ?? 1,
-        position: [p.x, p.y, p.z + 60],
+        part_id: anchor?.id,
+        position: p ? [p.pos.x, p.pos.y, p.pos.z] : [0, 0, TEXT_FIELD_UP_MM],
         text: "",
       });
     });
     selectAnn(k);
+  };
+
+  /** shared radial-outside placement for one text annotation —
+   *  mirrors solver.text_field_pos against the instances visible at
+   *  the annotation's step. */
+  const textPosFor = (a: EdAnn, d: Doc): [number, number, number] | null => {
+    const upAxis = guide?.world_frame === "y_up" ? 1 : 2;
+    const anchor = a.part_id
+      ? d.instances.find((i) => i.id === a.part_id || i.part_id === a.part_id) ?? null
+      : null;
+    const placed = d.instances.filter((i) => (i.placed_in_step ?? 0) <= a.step);
+    const p = defaultTextPos(anchor, placed, guide?.parts ?? [], upAxis);
+    return p ? [p.pos.x, p.pos.y, p.pos.z] : null;
+  };
+
+  /** re-anchor a text placard — for annotations placed before the
+   *  placement fix or dragged somewhere unreadable */
+  const reanchorAnn = (k: string) =>
+    updateAnn(k, (a) => {
+      if (a.kind !== "text" || !doc) return;
+      const p = textPosFor(a, doc);
+      if (p) a.position = p;
+    });
+
+  /** bulk variant — every text field of the current step back onto the
+   *  placement rule in ONE mutation (single undo step) */
+  const reanchorStepTexts = () => {
+    const stepNo = step?.number ?? 0;
+    mutate((d) => {
+      for (const a of d.annotations) {
+        if (a.kind !== "text" || a.step !== stepNo) continue;
+        const p = textPosFor(a, d);
+        if (p) a.position = p;
+      }
+    });
   };
 
   /** gizmo commit: arrow → rotated approach_axis, text → moved position */
@@ -1255,8 +1313,18 @@ export default function GuideEditor({
         {/* left sidebar — Schritte + Asset-Bibliothek */}
         <aside className="flex w-56 shrink-0 flex-col gap-3 overflow-y-auto border-r border-edge p-3">
           <section>
-            <h2 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
+            <h2 className="mb-2 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-faint">
               {t("guide_annotations")}
+              {doc.annotations.some((a) => a.kind === "text" && a.step === step?.number) && (
+                <button
+                  className="flex items-center gap-1 normal-case text-faint hover:text-fg"
+                  title={t("guide_ann_reanchor_all")}
+                  onClick={reanchorStepTexts}
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  {t("guide_ann_reanchor_all")}
+                </button>
+              )}
             </h2>
             <div className="flex flex-col gap-1.5">
               <div className="flex gap-1">
@@ -1427,6 +1495,12 @@ export default function GuideEditor({
             anns={doc.annotations}
             selAnn={selAnn}
             onAnnSelect={selectAnn}
+            onAnnEdit={(k, patch) =>
+              updateAnn(k, (a) => {
+                if (patch.label !== undefined) a.label = patch.label;
+                if (patch.text !== undefined) a.text = patch.text;
+              })
+            }
             onAnnTransformed={onAnnTransformed}
             isolate={isolateStep}
             playing={playing}
@@ -1544,7 +1618,7 @@ export default function GuideEditor({
                     key={s.number}
                     step={s}
                     active={s.number === step?.number}
-                    annCount={doc.annotations.filter((a) => a.step === s.number)}
+                    anns={doc.annotations.filter((a) => a.step === s.number)}
                     onFocus={() => goto(idx)}
                     onField={(k, v) =>
                       mutate((d) => {
@@ -1552,6 +1626,16 @@ export default function GuideEditor({
                         if (st) (st as unknown as Record<string, unknown>)[k] = v;
                       })
                     }
+                    selAnnKey={annSel}
+                    onAnnSelect={selectAnn}
+                    onAnnEdit={(k, patch) =>
+                      updateAnn(k, (a) => {
+                        if (patch.label !== undefined) a.label = patch.label;
+                        if (patch.text !== undefined) a.text = patch.text;
+                      })
+                    }
+                    onAnnDelete={deleteAnn}
+                    onAnnReanchor={reanchorAnn}
                     versionId={versionId}
                     guideMedia={guide.media}
                     mediaOpen={mediaFor === s.number}
@@ -1738,6 +1822,18 @@ export default function GuideEditor({
                           : a.text || t("guide_ann_text")}
                       </span>
                     </span>
+                    {a.kind === "text" && (
+                      <button
+                        className="hidden text-faint hover:text-fg group-hover:block"
+                        title={t("guide_ann_reanchor")}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          reanchorAnn(a.k);
+                        }}
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                      </button>
+                    )}
                     <button
                       className="hidden text-faint hover:text-red-400 group-hover:block"
                       title={t("guide_delete")}
@@ -1766,15 +1862,21 @@ export default function GuideEditor({
 
 // ======================== pieces ========================
 
-/** One step inside the right rail's scrollable steps editor: title/text/
- *  display/safety fields, media image swap (guide media · project assets
- *  · upload · viewport snapshot), annotation counts, delete. */
+/** One step inside the right rail's scrollable steps editor: labeled
+ *  text fields (display = what the AR user sees, detail = internal
+ *  context for downstream tools), media image swap, the step's scene
+ *  texts (3D annotations) as inline-editable rows, delete. */
 function StepCard({
   step,
   active,
-  annCount,
+  anns,
   onFocus,
   onField,
+  onAnnSelect,
+  onAnnEdit,
+  onAnnDelete,
+  onAnnReanchor,
+  selAnnKey,
   versionId,
   guideMedia,
   mediaOpen,
@@ -1789,9 +1891,14 @@ function StepCard({
 }: {
   step: GuideStepDetail;
   active: boolean;
-  annCount: EdAnn[];
+  anns: EdAnn[];
   onFocus: () => void;
   onField: (k: keyof GuideStepDetail, v: string) => void;
+  onAnnSelect: (k: string | null) => void;
+  onAnnEdit: (k: string, patch: { label?: string; text?: string }) => void;
+  onAnnDelete: (k: string) => void;
+  onAnnReanchor: (k: string) => void;
+  selAnnKey: string | null;
   versionId: string;
   guideMedia: string[];
   mediaOpen: boolean;
@@ -1810,8 +1917,6 @@ function StepCard({
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: "nearest" });
   }, [active]);
-  const arrows = annCount.filter((a) => a.kind === "arrow").length;
-  const texts = annCount.filter((a) => a.kind === "text").length;
   return (
     <div
       ref={ref}
@@ -1831,15 +1936,20 @@ function StepCard({
         >
           S{step.number}
         </button>
-        <input
-          className="input min-w-0 flex-1 py-0.5 text-[11px]"
-          value={step.title}
-          placeholder={t("guide_title_ph")}
-          onFocus={onFocus}
-          onChange={(e) => onField("title", e.target.value)}
-        />
+        <label className="min-w-0 flex-1">
+          <span className="mb-0.5 block text-[9px] uppercase tracking-wider text-faint">
+            {t("guide_field_title")}
+          </span>
+          <input
+            className="input w-full py-0.5 text-[11px]"
+            value={step.title}
+            placeholder={t("guide_title_ph")}
+            onFocus={onFocus}
+            onChange={(e) => onField("title", e.target.value)}
+          />
+        </label>
         <button
-          className="shrink-0 text-faint hover:text-red-400 disabled:opacity-30"
+          className="mt-3 shrink-0 text-faint hover:text-red-400 disabled:opacity-30"
           title={t("guide_step_delete")}
           disabled={!canDelete}
           onClick={onDelete}
@@ -1847,28 +1957,43 @@ function StepCard({
           <Trash2 className="h-3 w-3" />
         </button>
       </div>
-      <textarea
-        className="input mt-1.5 w-full text-[11px]"
-        rows={3}
-        value={step.text}
-        placeholder={t("guide_text_ph")}
-        onFocus={onFocus}
-        onChange={(e) => onField("text", e.target.value)}
-      />
-      <input
-        className="input mt-1 w-full py-0.5 text-[11px]"
-        value={step.display_text}
-        placeholder={t("guide_display_ph")}
-        onFocus={onFocus}
-        onChange={(e) => onField("display_text", e.target.value)}
-      />
-      <input
-        className="input mt-1 w-full py-0.5 text-[11px]"
-        value={step.safety_hint}
-        placeholder={t("guide_safety_ph")}
-        onFocus={onFocus}
-        onChange={(e) => onField("safety_hint", e.target.value)}
-      />
+      <label className="mt-1.5 block">
+        <span className="mb-0.5 block text-[9px] uppercase tracking-wider text-faint">
+          {t("guide_field_display")}
+        </span>
+        <input
+          className="input w-full py-0.5 text-[11px]"
+          value={step.display_text}
+          placeholder={t("guide_display_ph")}
+          onFocus={onFocus}
+          onChange={(e) => onField("display_text", e.target.value)}
+        />
+      </label>
+      <label className="mt-1 block">
+        <span className="mb-0.5 block text-[9px] uppercase tracking-wider text-faint">
+          {t("guide_field_detail")}
+        </span>
+        <textarea
+          className="input w-full text-[11px]"
+          rows={3}
+          value={step.text}
+          placeholder={t("guide_text_ph")}
+          onFocus={onFocus}
+          onChange={(e) => onField("text", e.target.value)}
+        />
+      </label>
+      <label className="mt-1 block">
+        <span className="mb-0.5 block text-[9px] uppercase tracking-wider text-faint">
+          {t("guide_field_safety")}
+        </span>
+        <input
+          className="input w-full py-0.5 text-[11px]"
+          value={step.safety_hint}
+          placeholder={t("guide_safety_ph")}
+          onFocus={onFocus}
+          onChange={(e) => onField("safety_hint", e.target.value)}
+        />
+      </label>
 
       {/* step photo — swap from guide media / project assets / upload /
           viewport snapshot */}
@@ -1895,15 +2020,90 @@ function StepCard({
               <X className="h-3.5 w-3.5" />
             </IconBtn>
           )}
-          {(arrows > 0 || texts > 0) && (
-            <span className="ml-auto shrink-0 text-[10px] text-faint">
-              {arrows > 0 && `➤ ${arrows}`}
-              {arrows > 0 && texts > 0 && " · "}
-              {texts > 0 && `▤ ${texts}`}
-            </span>
-          )}
         </div>
       </div>
+
+      {/* scene texts — the 3D annotations actually rendered in the scene,
+          listed where the user looks for them: inside the step card */}
+      {anns.length > 0 && (
+        <div className="mt-2">
+          <div className="mb-0.5 text-[9px] uppercase tracking-wider text-faint">
+            {t("guide_scene_texts")}
+          </div>
+          <div className="flex flex-col gap-0.5">
+            {anns.map((a) => (
+              <div
+                key={a.k}
+                className={
+                  "group flex items-center gap-1 rounded px-1 py-0.5 " +
+                  (selAnnKey === a.k ? "bg-brand-500/15" : "hover:bg-panel2")
+                }
+              >
+                <button
+                  className="shrink-0"
+                  title={t("guide_step_focus")}
+                  onClick={() => {
+                    onFocus();
+                    onAnnSelect(selAnnKey === a.k ? null : a.k);
+                  }}
+                >
+                  {a.kind === "arrow" ? (
+                    <ArrowUpFromDot className="h-3 w-3 text-amber-400" />
+                  ) : (
+                    <Type className="h-3 w-3 text-teal-300" />
+                  )}
+                </button>
+                <input
+                  className="input min-w-0 flex-1 border-transparent bg-transparent py-0 text-[11px]"
+                  value={a.kind === "arrow" ? a.label ?? "" : a.text ?? ""}
+                  placeholder={
+                    a.kind === "arrow" ? t("guide_ann_label_ph") : t("guide_ann_text_ph")
+                  }
+                  onFocus={onFocus}
+                  onChange={(e) =>
+                    onAnnEdit(
+                      a.k,
+                      a.kind === "arrow" ? { label: e.target.value } : { text: e.target.value },
+                    )
+                  }
+                />
+                {a.kind === "text" && (
+                  <button
+                    className="shrink-0 text-faint opacity-0 hover:text-fg group-hover:opacity-100"
+                    title={t("guide_ann_reanchor")}
+                    onClick={() => onAnnReanchor(a.k)}
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
+                )}
+                <button
+                  className="shrink-0 text-faint opacity-0 hover:text-red-400 group-hover:opacity-100"
+                  title={t("guide_delete")}
+                  onClick={() => onAnnDelete(a.k)}
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {step.sub_steps?.length > 0 && (
+        <div className="mt-2">
+          <div className="mb-0.5 text-[9px] uppercase tracking-wider text-faint">
+            {t("guide_sub_steps")}
+          </div>
+          <ul className="space-y-0.5 text-[10px] leading-snug text-muted">
+            {step.sub_steps.map((ss, i) => (
+              <li key={i} className="flex gap-1.5">
+                <span className="shrink-0 text-faint">{i + 1}.</span>
+                <span>{ss.text || ss.action}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {mediaOpen && (
         <MediaPicker

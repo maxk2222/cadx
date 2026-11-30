@@ -325,7 +325,17 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   `render_assembly`) runs on the `cad-light` executor lane; collisions use
   manifold3d. Unity export converts mm/Z-up RH → m/Y-up LH explicitly
   (`guide/unity.py`, golden-tested). Guide jobs need `KIARA_AGENT_MAX_JOBS ≥ 2`
-  when generating missing parts.
+  when generating missing parts. Scene texts live in `state.annotations`
+  (kind `arrow`: `part_id`+`approach_axis`+`label`; kind `text`:
+  `position`+`text`) — edited via the guide REST endpoints and the
+  GuideEditor (step cards + clickable 3D labels). Free-text placard
+  placement is ONE shared rule — `solver.text_field_pos` pushes radially
+  OUT of the silhouette of the parts visible at that step
+  (`placed_in_step ≤ step`) and lifts above the anchor's bbox top;
+  `annotate_tools`, the REST default, the unity fallback and the TS
+  mirror `guidePlacement.ts` must stay in sync. Text `part_id` is stored
+  as the INSTANCE id (leader line → that copy's bbox top); arrows keep
+  their caller-given anchor.
 - **Generalizability is a hard requirement for the guide/assembly pipeline**
   (user rule, repeated many times — do NOT forget): every mechanism in
   `kiara/guide/` must work for ANY assembly manual, not the one currently being

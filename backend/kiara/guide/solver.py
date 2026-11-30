@@ -1371,3 +1371,65 @@ def transform_bbox(
     """World-space AABB of a part under a transform (8-corner hull)."""
     mn, mx = world_bbox(part.bbox_min, part.bbox_max, np.asarray(transform, dtype=float))
     return mn.tolist(), mx.tolist()
+
+
+# ---------------------------------------------------------------------------
+# free-text placard placement — shared by annotate_tools / REST / unity emit
+# ---------------------------------------------------------------------------
+
+# radial clearance past the assembly's XY silhouette + lift above the
+# anchor's bbox top. A placard hovering over the footprint hides the very
+# parts it annotates — text fields live BESIDE the assembly, not on it.
+# The clearance scales with the silhouette's half-diagonal so a large
+# assembly doesn't get a placard visually fused to its bounding box.
+TEXT_FIELD_OUT_MM = 40.0
+TEXT_FIELD_OUT_FRAC = 0.35
+TEXT_FIELD_UP_MM = 60.0
+
+
+def _silhouette_exit(anchor: np.ndarray, direction: np.ndarray, mn: np.ndarray, mx: np.ndarray) -> float:
+    """Distance along `direction` (unit, horizontal plane) until `anchor`
+    exits the AABB — 2D ray-vs-slab: the ray leaves the box at the FIRST
+    slab face it hits (min over axes of the exit-face distance). 0 when
+    no axis yields a finite positive exit."""
+    t = math.inf
+    for a in (0, 1):
+        d = float(direction[a])
+        if abs(d) < 1e-9:
+            continue
+        face = float(mx[a]) if d > 0 else float(mn[a])
+        t = min(t, (face - float(anchor[a])) / d)
+    return max(t, 0.0) if math.isfinite(t) else 0.0
+
+
+def text_field_pos(
+    anchor: Any, bbox_min: Any, bbox_max: Any, up_axis: int = 2
+) -> list[float]:
+    """Default free-text placard position: pushed radially OUT of the
+    assembly's horizontal silhouette, then lifted above the anchor's
+    bbox top.
+
+    `anchor` = top-centre of the annotated part (or the assembly's own
+    top centre when the note belongs to nothing specific);
+    `bbox_min/max` = union AABB of the visible scene. The radial
+    direction runs from the assembly's horizontal centre through the
+    anchor — degenerate centre anchors fall back to the front axis
+    (the operator's working face: +Y in the Z-up solver frame, +Z in a
+    glTF Y-up world — always the second horizontal axis).
+    `up_axis` = 2 for the Z-up solver frame, 1 for Y-up (blender-mode
+    guides whose transforms are already glTF)."""
+    a = np.asarray(anchor, dtype=float)
+    mn = np.asarray(bbox_min, dtype=float)
+    mx = np.asarray(bbox_max, dtype=float)
+    h = [i for i in range(3) if i != up_axis]
+    ch = (mn[h] + mx[h]) / 2.0
+    d = a[h] - ch
+    n = float(np.linalg.norm(d))
+    radial = d / n if n > 1e-9 else np.array([0.0, 1.0])  # front = h[1]
+    t_exit = _silhouette_exit(a[h], radial, mn[h], mx[h])
+    half_diag = float(np.linalg.norm((mx[h] - mn[h]) / 2.0))
+    standoff = max(TEXT_FIELD_OUT_MM, TEXT_FIELD_OUT_FRAC * half_diag)
+    xy = a[h] + radial * (t_exit + standoff)
+    out = a.tolist()
+    out[h[0]], out[h[1]], out[up_axis] = float(xy[0]), float(xy[1]), float(a[up_axis]) + TEXT_FIELD_UP_MM
+    return out

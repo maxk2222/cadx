@@ -208,9 +208,12 @@ def test_text_annotations_emit_constant_rotation() -> None:
     assert len(texts) == 2
     assert texts[0]["position"] == [-0.01, 0.03, -0.02]
     assert all(t["rotation"] == [0.0, 0.0, 0.0, 1.0] for t in texts)
-    # unset position → deterministic fallback above this step's placed bbox
-    # (plug at origin spans z 0..100 → 100+45=145mm → unity y 0.145)
-    assert texts[1]["position"] == [0.0, 0.145, 0.0]
+    # unset position → deterministic fallback radial OUTSIDE the visible
+    # silhouette + above its top: visible at step 2 = host (±20) + plug
+    # (±5) → union ±20, top z=100 → anchor top-centre (0,0,100)
+    # degenerates to the +Y front, exits the silhouette at y=20 →
+    # (0, 20+40, 100+60) mm → unity (x, z, -y) m = (0.0, 0.16, -0.06)
+    assert texts[1]["position"] == [0.0, 0.16, -0.06]
 
 
 def test_preassembly_joint_axis_is_the_fixed_port_axis() -> None:

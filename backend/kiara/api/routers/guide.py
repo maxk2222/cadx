@@ -133,6 +133,10 @@ async def get_guide(version_id: uuid.UUID, db: AsyncSession = Depends(get_sessio
                 "source": p.source,
                 "status": p.status,
                 "has_mesh": bool(p.mesh_path),
+                # local AABB — the editor's text-placard placement +
+                # leader lines need real extents, not guesses
+                "bbox_min": p.bbox_min,
+                "bbox_max": p.bbox_max,
             }
             for p in state.parts
         ],
@@ -669,6 +673,81 @@ def _ann_at(state: GuideState, idx: int) -> dict:
     return state.annotations[idx]
 
 
+def _resolve_ann_part(state: GuideState, raw_part: str) -> tuple[Any, Any]:
+    """Annotation `part_id` may carry an instance id or a part id —
+    resolve to (instance, part); either may be None."""
+    if not raw_part:
+        return None, None
+    inst = next(
+        (i for i in state.assembly.instances
+         if (i.instance_id or i.part_id) == raw_part or i.part_id == raw_part),
+        None,
+    )
+    part = state.part_by_id(inst.part_id) if inst else state.part_by_id(raw_part)
+    if part is not None and inst is None:
+        inst = next(
+            (i for i in state.assembly.instances
+             if i.part_id == part.id and i.transform is not None),
+            None,
+        )
+    return inst, part
+
+
+def _canon_ann_pid(state: GuideState, kind: str, raw: str) -> str:
+    """Canonical stored `part_id`: text placards anchor to the resolved
+    INSTANCE id (leader line lands on that exact copy); arrows keep the
+    caller's value — they anchor to whichever instance it names."""
+    if kind != "text":
+        return raw
+    i, p = _resolve_ann_part(state, raw)
+    if i is not None:
+        return i.instance_id or i.part_id
+    return p.id if p is not None else raw
+
+
+def _text_default_pos(
+    state: GuideState, raw_part: str, upto_step: int
+) -> tuple[list[float], str | None]:
+    """REST-side variant of annotate_tools._top_anchor (no session):
+    instance/part resolution by id only, then the shared radial-outside
+    rule over the silhouette visible at `upto_step`; unresolvable anchors
+    fall back to the silhouette's own top centre."""
+    from kiara.guide.solver import TEXT_FIELD_UP_MM, text_field_pos, transform_bbox
+
+    up = 1 if getattr(state, "world_frame", "z_up") == "y_up" else 2
+    inst, part = _resolve_ann_part(state, raw_part)
+    pid = (inst.instance_id or inst.part_id) if inst else (part.id if part else None)
+    if inst is not None and part is not None and inst.transform is not None:
+        mn, mx = transform_bbox(part, inst.transform)
+        anchor = [
+            (float(mn[0]) + float(mx[0])) / 2.0,
+            (float(mn[1]) + float(mx[1])) / 2.0,
+            (float(mn[2]) + float(mx[2])) / 2.0,
+        ]
+        anchor[up] = float(mx[up])
+    else:
+        anchor = None
+    mn_o: list[float] | None = None
+    mx_o: list[float] | None = None
+    for i in state.assembly.instances:
+        p = state.part_by_id(i.part_id)
+        if p is None or i.transform is None:
+            continue
+        if i.placed_in_step is not None and i.placed_in_step > upto_step:
+            continue
+        mn, mx = transform_bbox(p, i.transform)
+        mn_o = list(mn) if mn_o is None else [min(a, b) for a, b in zip(mn_o, mn, strict=True)]
+        mx_o = list(mx) if mx_o is None else [max(a, b) for a, b in zip(mx_o, mx, strict=True)]
+    if mn_o is None or mx_o is None:
+        out = [0.0, 0.0, 0.0]
+        out[up] = TEXT_FIELD_UP_MM
+        return out, pid
+    if anchor is None:
+        anchor = [(mn_o[0] + mx_o[0]) / 2.0, (mn_o[1] + mx_o[1]) / 2.0, (mn_o[2] + mx_o[2]) / 2.0]
+        anchor[up] = mx_o[up]
+    return text_field_pos(anchor, mn_o, mx_o, up_axis=up), pid
+
+
 @router.post("/versions/{version_id}/guide/annotations")
 async def add_annotation(
     version_id: uuid.UUID, body: AnnotationIn, db: AsyncSession = Depends(get_session)
@@ -687,10 +766,24 @@ async def add_annotation(
             label=body.label,
         )
     else:
-        ann.update(
-            position=body.position if body.position and len(body.position) == 3 else [0, 0, 0],
-            text=body.text,
+        pos = (
+            body.position
+            if body.position
+            and len(body.position) == 3
+            and any(abs(float(c)) > 1e-9 for c in body.position)
+            else None
         )
+        pid = body.part_id or None
+        if pos is None:
+            # a text field without a position lands at the world origin
+            # inside geometry — run the same radial-outside default the
+            # add_text tool uses instead of trusting a [0,0,0]
+            pos, pid = _text_default_pos(state, body.part_id, body.step)
+        elif pid:
+            pid = _canon_ann_pid(state, "text", pid)
+        ann.update(position=[float(c) for c in pos], text=body.text)
+        if pid:
+            ann["part_id"] = pid
     if body.color:
         ann["color"] = body.color
     if body.size != 1.0:
@@ -698,7 +791,7 @@ async def add_annotation(
     state.annotations.append(ann)
     state.save(guide_dir)
     _regen_unity(state, guide_dir)
-    return {"ok": True, "index": len(state.annotations) - 1}
+    return {"ok": True, "index": len(state.annotations) - 1, "annotation": ann}
 
 
 @router.patch("/versions/{version_id}/guide/annotations/{idx}")
@@ -713,15 +806,20 @@ async def patch_annotation(
     if body.step is not None:
         _ann_checks(body.step, state)
         ann["step"] = body.step
-    if body.part_id is not None and ann.get("kind") == "arrow":
-        ann["part_id"] = body.part_id
+    if body.part_id is not None and ann.get("kind") in ("arrow", "text"):
+        ann["part_id"] = _canon_ann_pid(state, ann["kind"], body.part_id)
     axis = _resolve_axis(body.approach_axis, body.direction)
     if axis is not None and ann.get("kind") == "arrow":
         ann["approach_axis"] = axis
     if body.label is not None and ann.get("kind") == "arrow":
         ann["label"] = body.label
     if body.position is not None and len(body.position) == 3 and ann.get("kind") == "text":
-        ann["position"] = list(body.position)
+        p = [float(c) for c in body.position]
+        if all(abs(c) < 1e-9 for c in p):
+            # patching to the origin = "put it back on the placement rule"
+            # — the emit fallback would render it elsewhere anyway
+            p, _pid = _text_default_pos(state, ann.get("part_id") or "", int(ann.get("step", 1)))
+        ann["position"] = p
     if body.text is not None and ann.get("kind") == "text":
         ann["text"] = body.text
     if body.color is not None:

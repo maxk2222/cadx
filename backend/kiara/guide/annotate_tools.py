@@ -190,11 +190,35 @@ def _insts_of_part(s: GuideToolSession, pid: str) -> list[Any]:
     return [i for i in s.state.assembly.instances if i.part_id == pid]
 
 
-def _top_anchor(s: GuideToolSession, raw: str) -> tuple[list[float] | None, str | None]:
-    """Default text-field position: centered above the anchored instance's
-    world bbox top + a fixed standoff. Returns (position, resolved part_id)."""
-    from kiara.guide.assembly_tools import _resolve_inst
+def _assembly_bbox(s: GuideToolSession, upto_step: int) -> tuple[list[float], list[float]] | None:
+    """Union AABB over the instances VISIBLE at `upto_step` (placed_in_step
+    <= n) — the scene the text field must clear radially. Later steps'
+    parts aren't on stage yet and must not shove the placard."""
     from kiara.guide.solver import transform_bbox
+
+    mn_o: list[float] | None = None
+    mx_o: list[float] | None = None
+    for inst in s.state.assembly.instances:
+        part = s.state.part_by_id(inst.part_id)
+        if part is None or inst.transform is None:
+            continue
+        if inst.placed_in_step is not None and inst.placed_in_step > upto_step:
+            continue
+        mn, mx = transform_bbox(part, inst.transform)
+        mn_o = list(mn) if mn_o is None else [min(a, b) for a, b in zip(mn_o, mn, strict=True)]
+        mx_o = list(mx) if mx_o is None else [max(a, b) for a, b in zip(mx_o, mx, strict=True)]
+    return (mn_o, mx_o) if mn_o is not None else None
+
+
+def _top_anchor(
+    s: GuideToolSession, raw: str, upto_step: int
+) -> tuple[list[float] | None, str | None]:
+    """Default text-field position: radially OUTSIDE the silhouette of the
+    parts visible at `upto_step` (solver.text_field_pos), lifted above
+    the anchored instance's world bbox top — hovering over parts occludes
+    them. Returns (position, resolved part_id)."""
+    from kiara.guide.assembly_tools import _resolve_inst
+    from kiara.guide.solver import TEXT_FIELD_UP_MM, text_field_pos, transform_bbox
 
     inst, _ = _resolve_inst(s, raw)
     part = None
@@ -209,31 +233,37 @@ def _top_anchor(s: GuideToolSession, raw: str) -> tuple[list[float] | None, str 
             )
     if inst is None or part is None or inst.transform is None:
         return None, part.id if part else None
+    pid = inst.instance_id or inst.part_id  # leader lands on THIS instance
+    up = 1 if getattr(s.state, "world_frame", "z_up") == "y_up" else 2
     mn, mx = transform_bbox(part, inst.transform)
-    pos = [
+    anchor = [
         (float(mn[0]) + float(mx[0])) / 2.0,
         (float(mn[1]) + float(mx[1])) / 2.0,
-        float(mx[2]) + 45.0,
+        (float(mn[2]) + float(mx[2])) / 2.0,
     ]
-    return pos, part.id
+    anchor[up] = float(mx[up])  # bbox-top centre on the up axis
+    scene = _assembly_bbox(s, upto_step)
+    if scene is None:
+        anchor[up] += TEXT_FIELD_UP_MM
+        return anchor, pid
+    return text_field_pos(anchor, scene[0], scene[1], up_axis=up), pid
 
 
-def _assembly_top(s: GuideToolSession) -> list[float]:
-    """Fallback anchor above the whole placed assembly."""
-    from kiara.guide.solver import transform_bbox
+def _assembly_top(s: GuideToolSession, upto_step: int) -> list[float]:
+    """Fallback for unanchored notes: front of the silhouette visible at
+    `upto_step`, above its top — never at the world origin inside geometry."""
+    from kiara.guide.solver import TEXT_FIELD_UP_MM, text_field_pos
 
-    mn_o: list[float] | None = None
-    mx_o: list[float] | None = None
-    for inst in s.state.assembly.instances:
-        part = s.state.part_by_id(inst.part_id)
-        if part is None or inst.transform is None:
-            continue
-        mn, mx = transform_bbox(part, inst.transform)
-        mn_o = list(mn) if mn_o is None else [min(a, b) for a, b in zip(mn_o, mn, strict=True)]
-        mx_o = list(mx) if mx_o is None else [max(a, b) for a, b in zip(mx_o, mx, strict=True)]
-    if mn_o is None or mx_o is None:
-        return [0.0, 0.0, 45.0]
-    return [(mn_o[0] + mx_o[0]) / 2.0, (mn_o[1] + mx_o[1]) / 2.0, mx_o[2] + 45.0]
+    scene = _assembly_bbox(s, upto_step)
+    up = 1 if getattr(s.state, "world_frame", "z_up") == "y_up" else 2
+    if scene is None:
+        out = [0.0, 0.0, 0.0]
+        out[up] = TEXT_FIELD_UP_MM
+        return out
+    mn_o, mx_o = scene
+    anchor = [(mn_o[0] + mx_o[0]) / 2.0, (mn_o[1] + mx_o[1]) / 2.0, (mn_o[2] + mx_o[2]) / 2.0]
+    anchor[up] = mx_o[up]
+    return text_field_pos(anchor, mn_o, mx_o, up_axis=up)
 
 
 async def add_text(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]:
@@ -248,7 +278,7 @@ async def add_text(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]:
     anchor_pos: list[float] | None = None
     raw_part = str(a.get("part_id", "") or "").strip()
     if raw_part:
-        anchor_pos, pid = _top_anchor(s, raw_part)
+        anchor_pos, pid = _top_anchor(s, raw_part, step_no)
         if anchor_pos is None:
             return {
                 "ok": False,
@@ -264,7 +294,7 @@ async def add_text(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]:
         except (TypeError, ValueError):
             return {"ok": False, "error": "position must be numeric [x,y,z] mm"}
     if pos is None:
-        pos = anchor_pos if anchor_pos is not None else _assembly_top(s)
+        pos = anchor_pos if anchor_pos is not None else _assembly_top(s, step_no)
     ann: dict[str, Any] = {
         "kind": "text",
         "step": step_no,

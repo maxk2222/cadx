@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, NotebookPen, PencilRuler, RefreshCw, Send } from "lucide-react";
+import { ArrowUpFromDot, ChevronLeft, ChevronRight, NotebookPen, PencilRuler, RefreshCw, Send, Type } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, errMsg } from "../../lib/api";
@@ -174,6 +174,31 @@ export default function GuideTab({
               {step.safety_hint && (
                 <div className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-300">
                   {step.safety_hint}
+                </div>
+              )}
+              {/* the texts actually rendered in the 3D scene — arrows'
+                  labels + free placards of this step */}
+              {(guide.annotations ?? []).filter((a) => a.step === step.number).length > 0 && (
+                <div>
+                  <div className="mb-0.5 text-[9px] uppercase tracking-wider text-faint">
+                    {t("guide_scene_texts")}
+                  </div>
+                  <ul className="space-y-0.5 text-[11px] text-muted">
+                    {(guide.annotations ?? [])
+                      .filter((a) => a.step === step.number)
+                      .map((a, i) => (
+                        <li key={i} className="flex items-center gap-1.5">
+                          {a.kind === "arrow" ? (
+                            <ArrowUpFromDot className="h-3 w-3 shrink-0 text-amber-400" />
+                          ) : (
+                            <Type className="h-3 w-3 shrink-0 text-teal-300" />
+                          )}
+                          <span className="truncate">
+                            {a.kind === "arrow" ? a.label || t("guide_ann_arrow") : a.text || "…"}
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
                 </div>
               )}
               {img && (

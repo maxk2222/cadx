@@ -352,22 +352,24 @@ def _annotation_texts(
     step_no: int,
     inst_by_id: dict,
     parts: dict,
-    placed: list[str],
+    visible: list[str],
+    world_frame: str = "z_up",
 ) -> list[dict]:
     """Free text fields (kind:"text"): every field emits the SAME constant
     orientation — identity quaternion, the prefab renders upright — while
     ``position`` is freely settable (REST PATCH / editor translate gizmo /
     add_text tool). Missing/zero position falls back deterministically to
-    above this step's placed parts, else the visible assembly."""
+    beside this step's placed parts, else the visible assembly."""
     from kiara.guide import solver as _solver
 
+    up = 1 if world_frame == "y_up" else 2
     texts = []
     for an in annotations:
         if an.get("kind") != "text" or int(an.get("step", -1)) != step_no:
             continue
         pos = an.get("position")
         if not pos or len(pos) != 3 or all(abs(float(c)) < 1e-9 for c in pos):
-            pos = _default_text_pos(inst_by_id, parts, placed, _solver)
+            pos = _default_text_pos(inst_by_id, parts, visible, _solver, up)
         row: dict[str, Any] = {
             "text": str(an.get("text", "")),
             "position": to_unity_position([float(c) for c in pos]),
@@ -385,29 +387,32 @@ def _annotation_texts(
     return texts
 
 
-def _default_text_pos(inst_by_id: dict, parts: dict, placed: list[str], _solver: Any) -> list[float]:
-    """Deterministic text-field anchor: centered above the bbox of this
-    step's placed instances (fallback: all placed instances) + a fixed
-    45mm standoff — an unset position must land somewhere readable, not
-    at the world origin inside the assembly."""
+def _default_text_pos(
+    inst_by_id: dict, parts: dict, visible: list[str], _solver: Any, up_axis: int = 2
+) -> list[float]:
+    """Deterministic text-field anchor: radially OUTSIDE the silhouette of
+    the instances visible at this step + above its top — an unset
+    position must land somewhere readable, not at the world origin inside
+    the assembly nor hovering over parts."""
     mn_o: list[float] | None = None
     mx_o: list[float] | None = None
-    for iids in (placed, list(inst_by_id)):
-        for iid in iids:
-            inst = inst_by_id.get(iid)
-            if inst is None or inst.transform is None:
-                continue
-            part = parts.get(inst.part_id)
-            if part is None:
-                continue
-            mn, mx = _solver.transform_bbox(part, inst.transform)
-            mn_o = mn if mn_o is None else [min(a, b) for a, b in zip(mn_o, mn, strict=True)]
-            mx_o = mx if mx_o is None else [max(a, b) for a, b in zip(mx_o, mx, strict=True)]
-        if mn_o is not None:
-            break
+    for iid in visible or list(inst_by_id):
+        inst = inst_by_id.get(iid)
+        if inst is None or inst.transform is None:
+            continue
+        part = parts.get(inst.part_id)
+        if part is None:
+            continue
+        mn, mx = _solver.transform_bbox(part, inst.transform)
+        mn_o = mn if mn_o is None else [min(a, b) for a, b in zip(mn_o, mn, strict=True)]
+        mx_o = mx if mx_o is None else [max(a, b) for a, b in zip(mx_o, mx, strict=True)]
     if mn_o is None or mx_o is None:
-        return [0.0, 0.0, 45.0]
-    return [(mn_o[0] + mx_o[0]) / 2.0, (mn_o[1] + mx_o[1]) / 2.0, mx_o[2] + 45.0]
+        out = [0.0, 0.0, 0.0]
+        out[up_axis] = _solver.TEXT_FIELD_UP_MM
+        return out
+    anchor = [(mn_o[0] + mx_o[0]) / 2.0, (mn_o[1] + mx_o[1]) / 2.0, (mn_o[2] + mx_o[2]) / 2.0]
+    anchor[up_axis] = mx_o[up_axis]
+    return _solver.text_field_pos(anchor, mn_o, mx_o, up_axis=up_axis)
 
 
 def build_unity_guide(state) -> dict[str, Any]:
@@ -448,7 +453,10 @@ def build_unity_guide(state) -> dict[str, Any]:
                 visible.append(inst.instance_id or iid)
         arrows = _joint_arrows(joint_by_step.get(step.number, []), inst_by_id, parts)
         arrows += _annotation_arrows(state.annotations, step.number, inst_by_id, parts)
-        texts = _annotation_texts(state.annotations, step.number, inst_by_id, parts, placed)
+        texts = _annotation_texts(
+            state.annotations, step.number, inst_by_id, parts, visible,
+            getattr(state, "world_frame", "z_up"),
+        )
         row: dict[str, Any] = {
             "index": step.number,
             "display_text": step.display_text or step.text,

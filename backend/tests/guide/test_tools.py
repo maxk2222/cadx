@@ -579,8 +579,9 @@ def test_add_arrow_resolves_forgiving_ids() -> None:
 
 
 def test_add_text_defaults_and_explicit_position() -> None:
-    """Text fields: part anchor → deterministic position above its bbox top;
-    explicit position passes through; no anchor at all → assembly top."""
+    """Text fields: part anchor → radial-OUTSIDE the assembly silhouette +
+    above its bbox top (placards over the footprint occlude parts);
+    explicit position passes through; no anchor → assembly front."""
     import asyncio
 
     from kiara.guide.annotate_tools import add_text
@@ -614,19 +615,81 @@ def test_add_text_defaults_and_explicit_position() -> None:
     res = asyncio.run(add_text(sess, {"step": 2, "text": "beide Seiten", "part_id": "pipe_l70#1"}))
     assert res["ok"] is True
     ann = state.annotations[-1]
-    assert ann["kind"] == "text" and ann["part_id"] == "pipe_l70"
-    # world bbox: x 40..60, y 40..60, z 0..70 → center xy, top+45
-    assert ann["position"] == [50.0, 50.0, 115.0]
+    assert ann["kind"] == "text" and ann["part_id"] == "pipe_l70#1"
+    # part world bbox x40..60 y40..60 z0..70; anchor top-centre (50,50,70)
+    # sits on the bbox centre → degenerate radial → front (+Y), exits the
+    # silhouette at y=60 → y=60+40, z=70+60
+    assert ann["position"] == [50.0, 100.0, 130.0]
     res = asyncio.run(
         add_text(sess, {"step": 2, "text": "oben", "position": [1, 2, 3]})
     )
     assert res["ok"] is True and state.annotations[-1]["position"] == [1.0, 2.0, 3.0]
     res = asyncio.run(add_text(sess, {"step": 2, "text": "frei"}))
-    assert res["ok"] is True and state.annotations[-1]["position"] == [50.0, 50.0, 115.0]
+    assert res["ok"] is True and state.annotations[-1]["position"] == [50.0, 100.0, 130.0]
     res = asyncio.run(add_text(sess, {"step": 2, "text": "", "part_id": "pipe_l70"}))
     assert res["ok"] is False
     res = asyncio.run(add_text(sess, {"step": 2, "text": "x", "part_id": "ghost"}))
     assert res["ok"] is False and "no placed instance" in res["error"]
+
+
+def test_add_text_pushes_off_center_radially() -> None:
+    """A note anchored to an OFF-centre part must land radially outside
+    the union silhouette on the part's own side — not merely 'above'."""
+    import asyncio
+    import math
+
+    from kiara.guide.annotate_tools import add_text
+    from kiara.guide.state import AssemblyInstance, GuidePart, GuideStep
+
+    ctx = MagicMock()
+    ctx.runtime_settings = MagicMock(guide_image_budget=4)
+    state = GuideState()
+    state.parts.append(
+        GuidePart(
+            id="base", name="Base", mesh_path="/tmp/a.glb",
+            bbox_min=[-50, -50, 0], bbox_max=[50, 50, 20],
+        )
+    )
+    state.parts.append(
+        GuidePart(
+            id="knob", name="Knob", mesh_path="/tmp/b.glb",
+            bbox_min=[-10, -10, 0], bbox_max=[10, 10, 10],
+        )
+    )
+    state.steps.append(GuideStep(number=1, text="t", display_text="d"))
+    state.assembly.instances.append(
+        AssemblyInstance(
+            instance_id="base#1", part_id="base", placed_in_step=1,
+            transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+        )
+    )
+    # knob sits at +X edge of the base plate: world bbox x 40..60
+    state.assembly.instances.append(
+        AssemblyInstance(
+            instance_id="knob#1", part_id="knob", placed_in_step=1,
+            transform=[[1, 0, 0, 50], [0, 1, 0, 0], [0, 0, 1, 20], [0, 0, 0, 1]],
+        )
+    )
+    sess = GuideToolSession(
+        ctx, mission="annotate", state=state, state_dir="/tmp/x",
+        project_id=None, guide_assets=[], executor=None,  # type: ignore[arg-type]
+    )
+    res = asyncio.run(add_text(sess, {"step": 1, "text": "festziehen", "part_id": "knob#1"}))
+    assert res["ok"] is True
+    pos = state.annotations[-1]["position"]
+    # anchor top-centre (50,0,30); union bbox x-50..60 y-50..50 → centre (5,0).
+    # radial = +X direction through the anchor → exits the silhouette at
+    # x=60 (t=10) → x = 60+50 = 110, y = 0+0*(...) = 0·radial component.
+    cx, cy = 5.0, 0.0
+    dx, dy = 50.0 - cx, 0.0 - cy
+    n = math.hypot(dx, dy)
+    ux, uy = dx / n, dy / n
+    # exit distance from (50,0) along +X: face x=60 → t=10
+    assert pos[0] == pytest.approx(50.0 + ux * (10.0 + 40.0))
+    assert pos[1] == pytest.approx(0.0 + uy * (10.0 + 40.0))
+    assert pos[2] == pytest.approx(30.0 + 60.0)
+    # outside the union silhouette in XY: x beyond every part's max-x
+    assert pos[0] > 60.0
 
 
 def test_resolve_asset_rescues_hallucinated_uuid() -> None:
