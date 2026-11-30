@@ -223,3 +223,22 @@ main-venv). Pin `vllm>=0.17`, CUDA-12.8+ Wheel; Verify: `vllm serve
 `llm_vllm.py` ~260 · llm_base `per_request_ctx`-Move ~30 · llm_models
 ~40 · schemas ~5 · config ~30 · proxy-Clamp-Move ~20 · script ~90 ·
 Tests ~180 → **ein Arbeitsblock**, danach Remote-Deploy+Smoke.
+
+## 9. Deploy-Findings (RTX 5090, 2026-11-30 — alle gefixt & verifiziert)
+
+| # | Problem | Fix |
+|---|---|---|
+| 1 | vLLM 0.34 `serve --help` zeigt nur Config-Group-Summary → Flag-Probe fand nichts (tool-parser/max-num-seqs/mamba/speculative still geskippt) | `_server_flags` probiert alternative Help-Args (`--help=all` → `--help`), erstes Ergebnis >8 Flags gewinnt (9c66081) |
+| 2 | flashinfer-JIT kompiliert xqa-decode beim Warmup → `ninja not found` (weder venv-bin noch /usr/local/cuda/bin im Child-PATH) | `server_env()` prepended venv-bin (pip-ninja) + `CUDA_HOME/bin`; install script `pip install ninja` (2e12bcc) |
+| 3 | `flashinfer-cubin` fehlte → sm_120-Kernel unbrauchbar | `vllm download-kernels` im Install-Script (sm120f cubins) |
+| 4 | util=0.72 → 0 Byte KV-Rest → "No available memory for the cache blocks" | Default 0.90 (d73e777) |
+| 5 | **Admission ↔ vLLM-intern kollidieren bei ctx 131072**: admission will util≤0.93 (free−headroom≥util×total), KV-Bedarf will ≥0.95 → kein util erfüllt beides | `MESH_LLM_VLLM_MAX_LEN` per-backend ctx — 98304 deployed, llama behält 131072 (4c6a011) |
+| 6 | `--mamba-cache-mode` deprecated in 0.34 ("no effect") | harmlos — `--enable-prefix-caching` abgedeckt; Flag bleibt für ältere Builds probed |
+
+**Verifiziert live**: `/v1/models` ctx=98304 undivided; Chat-Completion
+200 (thinking ok); tool_calls strukturiert via qwen3_xml
+(finish_reason "tool_calls"); Vision-Probe rotes Bild→"Red";
+Worker→Sidecar→vLLM E2E im guide_no_pipes Eval; VRAM resident ~28.5 GB
+bei util 0.92. DB: llm_sidecar_model/llm_model_vision/llm_model_code
+= daisyrose-27b-nvfp4; run/mesh-server.env: VLLM_BIN, GPU_UTIL=0.92,
+MAX_LEN=98304, MODELS=daisyrose+qwen-fallback, LOAD_TIMEOUT=600.

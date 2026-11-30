@@ -97,10 +97,17 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   `--max-num-seqs`, `MESH_LLM_VLLM_GPU_UTIL` (VRAM pre-allocation —
   admission is util×total, NOT weights+ctx), `MESH_LLM_VLLM_KV_DTYPE`
   (fp8* only — llama quant names never map), `MESH_LLM_VLLM_ENFORCE_EAGER`,
-  `MESH_LLM_VLLM_QUANTIZATION`. Tool calls need the probed
+  `MESH_LLM_VLLM_QUANTIZATION`, `MESH_LLM_VLLM_MAX_LEN` (vllm-only ctx —
+  admission `free-headroom >= util×total` and vLLM's internal KV check
+  collide on 32 GB cards at 131k, so the backend serves its own
+  max_model_len while llama keeps `llm_ctx`). Tool calls need the probed
   `--tool-call-parser`; `--reasoning-parser` is deliberately NOT emitted
   (the proxy splits think-tags itself; also dodges the sm_120+NVFP4 init
-  segfault vllm#66423).
+  segfault vllm#66423). Deploy gotchas: vLLM ≥0.34 hides flags behind
+  `serve --help=all` (plain `--help` is a group summary — the flag probe
+  tries both), flashinfer JIT-builds kernels outside the cubin cache
+  (xqa decode) so the child PATH gets the venv's bin dir (pip-installed
+  ninja) plus `CUDA_HOME/bin`.
 
 ## Conventions (must follow)
 - Python: type hints everywhere; `ruff` line-length 100; async FastAPI handlers;
