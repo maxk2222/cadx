@@ -89,7 +89,7 @@ Katalog-Reihenfolge. Zwei verlässliche Pins:
 
 ### 4. Deploy-Sequenz (Remote)
 
-1. `cd ~/cadx && git pull` (branch kiara)
+1. `cd ~/3d_model_agent && git pull` (branch kiara)
 2. Weights laden: `hf_hub_download RadixArk/DaisyRose-27B-GGUF
    DaisyRose-27B-Q4_K_M.gguf + mmproj-DaisyRose-27B-BF16.gguf` →
    `~/.cache/meshserver/models/gguf/` (~17.5 GB)

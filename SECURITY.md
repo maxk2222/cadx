@@ -11,9 +11,10 @@ KIARA is in early alpha. Only the latest pre-release receives fixes.
 
 ## Reporting a vulnerability
 
-Please **do not** open public issues for security reports. Report privately
-via GitHub: open a [security advisory](https://github.com/maxk2222/cadx/security/advisories/new)
-on this repository, or contact the maintainer through the GitHub project page.
+Please **do not** open public issues for security reports. Report privately:
+open a **confidential issue** on the
+[GitLab project](https://git.rwth-aachen.de/kiara/kiara-protoype/kiara-webservers/kiara_web_application/kiara_web_suite/-/issues/new?issue[confidential]=true),
+or contact the maintainer through the project page.
 
 Include: affected version/commit, environment (OS, GPU tier), a description
 of the issue and — where possible — a minimal reproduction. You will get an

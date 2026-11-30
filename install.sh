@@ -1,41 +1,36 @@
 #!/usr/bin/env bash
-# KIARA installer — fetch a release tarball OR run in-tree, then setup + start.
+# KIARA installer — clone the repository OR run in-tree, then setup + start.
 #
 # Usage:
-#   curl -fsSL <release-asset>/install.sh | bash -s -- [--channel alpha|stable]
-#   ./install.sh [flags]                       # inside a checkout/tarball
+#   ./install.sh [flags]                       # inside a checkout
+#   curl -fsSL <repo>/install.sh | bash -s -- [flags]   # standalone bootstrap
 #
 # Modes:
-#   bootstrap   script is standalone → resolve tag, download tarball +
-#               SHA256SUMS.txt, verify, extract into --dir, re-exec in-tree.
+#   bootstrap   script is standalone → `git clone` into --dir, re-exec in-tree.
 #   in-tree     script lives in the source tree → no fetch; setup + start.
-#   --update    refresh an installed --dir to the channel's tag: downloads
-#               the tarball, copies it over the install (preserving data/,
-#               .env*, run/, logs/, venvs, node_modules, .git), backs up
-#               .env, then re-runs setup + start.
+#   --update    refresh an installed --dir via `git pull --ff-only` (backs up
+#               .env first), then re-runs setup + start. Non-fast-forward
+#               situations (local commits, diverged branch) abort with a
+#               hint to scripts/update.sh, which handles rollbacks properly.
 #
 # Flags:
-#   --channel alpha|stable   release channel (default: stable; falls back to
-#                            DEFAULT_TAG when nothing matches — the
-#                            releases/latest endpoint ignores prereleases,
-#                            hence the list API)
-#   --tag vX.Y.Z             explicit release tag (bootstrap/--update)
-#   --dir PATH               install dir (default: ./kiara; with --update the
-#                            existing install to refresh)
-#   --dev                    also set up native frontend dev (needs node ≥20)
+#   --ref NAME                 branch/tag/commit to check out (bootstrap and
+#                              --update; default: the remote's default branch)
+#   --dir PATH                 install dir (default: ./kiara; with --update the
+#                              existing install to refresh)
+#   --dev                      also set up native frontend dev (needs node ≥20)
 #   --fake / --tier T / --skip-mesh / --skip-image   passed to setup.sh
-#   --no-start               setup only — don't launch the stack
-#   --dry-run                print the plan, change nothing
-#   --repo owner/name        GitHub repo (default: maxk2222/cadx)
+#   --no-start                 setup only — don't launch the stack
+#   --dry-run                  print the plan, change nothing
+#   --repo URL                 git remote URL (default: the KIARA GitLab repo)
 #   -y|--yes  -q|--quiet  -v|--verbose  --no-color  -h|--help
 #
 # Kept bash-3.2-compatible (macOS system bash). Requires: curl, tar,
 # python3 ≥3.11, git, docker + compose plugin.
 set -euo pipefail
 
-REPO="maxk2222/cadx"
-DEFAULT_TAG="v0.1.0-alpha.1"
-DEFAULT_CHANNEL="stable"
+REPO_URL="https://git.rwth-aachen.de/kiara/kiara-protoype/kiara-webservers/kiara_web_application/kiara_web_suite.git"
+REF=""
 
 # ---------- minimal output (bootstrap can't rely on scripts/lib yet) ----------
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ -z "${CI:-}" ]; then
@@ -53,7 +48,7 @@ die()  { err "$*"; exit 1; }
 usage() { sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//; /^set -euo/d'; }
 
 # ---------- args ----------
-CHANNEL="$DEFAULT_CHANNEL"; TAG=""; DIR=""; UPDATE=0; DEV=0; DRY=0
+DIR=""; UPDATE=0; DEV=0; DRY=0
 NO_START=0; FAKE=0; TIER=""; SKIP_MESH=0; SKIP_IMAGE=0; YES=0
 # shellcheck disable=SC2015
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)"
@@ -62,8 +57,7 @@ IN_TREE=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --channel)     CHANNEL="$2"; shift 2 ;;
-    --tag)         TAG="$2"; shift 2 ;;
+    --ref)         REF="$2"; shift 2 ;;
     --dir)         DIR="$2"; shift 2 ;;
     --update)      UPDATE=1; shift ;;
     --dev)         DEV=1; shift ;;
@@ -73,7 +67,7 @@ while [ $# -gt 0 ]; do
     --skip-image)  SKIP_IMAGE=1; shift ;;
     --no-start)    NO_START=1; shift ;;
     --dry-run)     DRY=1; shift ;;
-    --repo)        REPO="$2"; shift 2 ;;
+    --repo)        REPO_URL="$2"; shift 2 ;;
     -y|--yes)      YES=1; shift ;;
     -q|--quiet)    QUIET=1; shift ;;
     -v|--verbose)  VERBOSE=1; shift ;;
@@ -82,7 +76,6 @@ while [ $# -gt 0 ]; do
     *) err "unknown flag: $1"; usage >&2; exit 2 ;;
   esac
 done
-case "$CHANNEL" in alpha|stable) ;; *) die "--channel must be alpha|stable" ;; esac
 
 need_cmd() { command -v "$1" >/dev/null 2>&1 || die "missing required tool: $1"; }
 
@@ -100,61 +93,13 @@ preflight_tools() { # shared tool check — docker/git/python needed everywhere
   fi
 }
 
-resolve_tag() { # <channel> → release tag_name via list API (latest skips prereleases)
-  local body; body="$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=10")" \
-    || die "could not list releases for $REPO"
-  local want_pre=False; [ "$CHANNEL" = "alpha" ] && want_pre=True
-  local tag; tag="$(printf '%s' "$body" | python3 -c "
-import json,sys
-for r in json.load(sys.stdin):
-    if r.get('draft'): continue
-    if bool(r.get('prerelease'))==$want_pre:
-        print(r['tag_name']); break
-" 2>/dev/null || true)"
-  if [ -z "$tag" ]; then
-    warn "no $CHANNEL release found — falling back to $DEFAULT_TAG"
-    tag="$DEFAULT_TAG"
-  fi
-  printf '%s' "$tag"
-}
-
-fetch_release() { # <tag> <destdir> — download + verify + extract into destdir
-  local tag="$1" dest="$2" ver asset base tmp
-  ver="${tag#v}"
-  asset="kiara-$ver.tar.gz"
-  base="https://github.com/$REPO/releases/download/$tag"
-  tmp="$(mktemp -d)"
-  info "downloading $asset ($tag)"
-  curl -fSL --retry 3 -o "$tmp/$asset" "$base/$asset" || die "download failed: $asset"
-  if curl -fsSL -o "$tmp/SHA256SUMS.txt" "$base/SHA256SUMS.txt" 2>/dev/null; then
-    local exp got
-    exp="$(awk '{print $1}' "$tmp/SHA256SUMS.txt" | head -1)"
-    if command -v sha256sum >/dev/null 2>&1; then
-      got="$(sha256sum "$tmp/$asset" | awk '{print $1}')"
-    else
-      got="$(shasum -a 256 "$tmp/$asset" | awk '{print $1}')"
-    fi
-    [ "$exp" = "$got" ] || die "SHA256 mismatch for $asset — aborting"
-    info "SHA256 verified"
-  else
-    warn "no SHA256SUMS.txt on the release — skipping verification"
-  fi
-  mkdir -p "$dest"
-  # release tarballs carry a kiara-<ver>/ root — strip it (BSD + GNU tar)
-  tar xzf "$tmp/$asset" -C "$dest" --strip-components 1
-  rm -rf "$tmp"
-}
-
-copy_over() { # <srcdir> <dstdir> — portable copy preserving excluded paths.
-  # find prunes venvs/node_modules/.git at ANY depth; awk drops top-level
-  # data/run/logs/.env*/.src/dist — but keeps .env.example (tracked template,
-  # must update). Works with BSD + GNU tar (-T -).
-  local src="$1" dst="$2"
-  (cd "$src" && find . -type d \
-      \( -name .venv -o -name ".venv-*" -o -name node_modules -o -name .git \) \
-      -prune -o -type f -print \
-    | awk '!/^\.\/(data\/|run\/|logs\/|mesh_server\/\.src\/|frontend\/dist\/)/ && ( !/^\.\/\.env($|\.)/ || /^\.\/\.env\.example$/ )' \
-    | tar cf - -T -) | (cd "$dst" && tar xf -)
+clone_repo() { # <destdir> — shallow clone, optionally pinned to --ref
+  local dest="$1"
+  local args=(--depth 1)
+  [ -n "$REF" ] && args+=(--branch "$REF")
+  info "cloning $REPO_URL${REF:+ (ref $REF)} → $dest"
+  git clone "${args[@]}" "$REPO_URL" "$dest" || die "clone failed"
+  ok "cloned → $dest"
 }
 
 setup_and_start() { # <srcdir> — in-tree phase: preflight, .env, setup, start
@@ -183,8 +128,8 @@ setup_and_start() { # <srcdir> — in-tree phase: preflight, .env, setup, start
     info ".env created with a generated POSTGRES_PASSWORD"
   fi
   mkdir -p run
-  printf '{"tag":"%s","channel":"%s","installed_at":"%s"}\n' \
-    "${TAG:-local}" "$CHANNEL" "$(date -u +%FT%TZ)" > run/install.json
+  printf '{"ref":"%s","installed_at":"%s"}\n' \
+    "${REF:-default}" "$(date -u +%FT%TZ)" > run/install.json
 
   local sargs=()
   [ "$YES" = 1 ] && sargs+=(--yes);        [ "$DEV" = 1 ] && sargs+=(--dev)
@@ -201,9 +146,9 @@ setup_and_start() { # <srcdir> — in-tree phase: preflight, .env, setup, start
   ok "done — KIARA installed in $src"
 }
 
-reexec_args() { # flags to forward into the extracted/updated copy
+reexec_args() { # flags to forward into the cloned/updated copy
   local a=()
-  [ -n "$TAG" ] && a+=(--tag "$TAG"); a+=(--channel "$CHANNEL")
+  [ -n "$REF" ] && a+=(--ref "$REF")
   [ "$DEV" = 1 ] && a+=(--dev);            [ "$FAKE" = 1 ] && a+=(--fake)
   [ -n "$TIER" ] && a+=(--tier "$TIER")
   [ "$SKIP_MESH" = 1 ] && a+=(--skip-mesh); [ "$SKIP_IMAGE" = 1 ] && a+=(--skip-image)
@@ -217,7 +162,7 @@ if [ "$DRY" = 1 ]; then
   if [ "$UPDATE" = 1 ]; then M=update
   elif [ "$IN_TREE" = 1 ] && [ -z "$DIR" ]; then M=in-tree
   else M=bootstrap; fi
-  info "dry-run: mode=$M channel=$CHANNEL tag=${TAG:-<resolve>} dir=${DIR:-$SELF_DIR} fake=$FAKE"
+  info "dry-run: mode=$M ref=${REF:-<default>} dir=${DIR:-$SELF_DIR} fake=$FAKE"
   exit 0
 fi
 
@@ -225,16 +170,20 @@ if [ "$UPDATE" = 1 ]; then
   [ -z "$DIR" ] && die "--update needs --dir <existing install>"
   [ -f "$DIR/run/install.json" ] || die "$DIR is not a KIARA install (no run/install.json)"
   preflight_tools
-  [ -z "$TAG" ] && TAG="$(resolve_tag)"
-  info "updating $DIR → $TAG"
+  info "updating $DIR${REF:+ → $REF}"
   mkdir -p "$DIR/run"
   local_ts="$(date +%Y%m%d-%H%M%S)"
   if [ -f "$DIR/.env" ]; then
     cp "$DIR/.env" "$DIR/run/env-backup-$local_ts.env"
     info ".env backed up → run/env-backup-$local_ts.env"
   fi
-  tmpd="$(mktemp -d)"; fetch_release "$TAG" "$tmpd/src"
-  copy_over "$tmpd/src" "$DIR"; rm -rf "$tmpd"
+  if [ -n "$REF" ]; then
+    git -C "$DIR" fetch origin "$REF" || die "fetch $REF failed — check credentials/remote"
+    git -C "$DIR" checkout -q FETCH_HEAD || die "cannot check out $REF"
+  elif ! git -C "$DIR" pull --ff-only; then
+    die "fast-forward failed — the install has local changes or diverged.
+        Use scripts/update.sh (proper backup + rollback) or resolve manually."
+  fi
   mapfile -t ra < <(reexec_args) 2>/dev/null || ra=()
   # bash-3.2 fallback when mapfile is absent
   [ ${#ra[@]} -eq 0 ] && while IFS= read -r l; do ra+=("$l"); done < <(reexec_args)
@@ -249,10 +198,8 @@ fi
 # ---------- bootstrap ----------
 preflight_tools
 DIR="${DIR:-./kiara}"
-[ -z "$TAG" ] && TAG="$(resolve_tag)"
-info "installing KIARA $TAG (channel $CHANNEL) → $DIR"
-fetch_release "$TAG" "$DIR"
-ok "extracted → $DIR"
+[ -e "$DIR" ] && die "$DIR already exists — use --update to refresh it"
+clone_repo "$DIR"
 mapfile -t ra < <(reexec_args) 2>/dev/null || ra=()
 [ ${#ra[@]} -eq 0 ] && while IFS= read -r l; do ra+=("$l"); done < <(reexec_args)
 exec bash "$DIR/install.sh" "${ra[@]}"

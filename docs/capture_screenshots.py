@@ -47,6 +47,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -67,6 +68,8 @@ DISPLAY_NAMES = {
     "97e6e728-36de-4dee-b31c-f2bc646312fe": "Helical Pinion Shaft",
     "ffacfa7a-4372-44d1-afb8-8333e76945a3": "L-Bracket with Rib",
     "097c1d04-3abe-4771-a9a0-0db1fa8dfd15": "Spur Gear — Hybrid",
+    "236c6969-e684-4886-a9ff-5b0a5d132a90": "Heat Pump — Assembly Guide",
+    "0d9e8e70-0393-4510-bf94-c38c56a0658c": "Heat Pump — Full Assembly",
 }
 
 P_CAD_VIEW = "97e6e728-36de-4dee-b31c-f2bc646312fe"   # pinion — project.png's richer sibling
@@ -74,6 +77,13 @@ V_CAD_VIEW = "1e91cd34-1aa5-4d3b-bf39-af13f6b6fac5"  # pinion v4 — version-cad
 V_FEM = "bb80cd44-7855-4654-8daa-10dd5b906b3e"       # arm mount v16 — FEM code+quality, editors
 V_TOPOPT = "ab669d40-99aa-4a18-98b0-5d56d29b4feb"    # arm mount v18 — TopOpt refine (chat panel)
 P_FEM = "065d895d-8bba-4f06-ad59-d702f1089ce5"       # Robot Arm Mount — project.png + chat home
+
+# assembly-guide showcase — a guide version with a healthy number of steps
+# and in-scene annotations (arrows + free placards); --list to re-pick
+P_GUIDE = "236c6969-e684-4886-a9ff-5b0a5d132a90"     # guide project (heat pump)
+V_GUIDE = "d5a6f7f0-e70a-405a-a154-928363dd8c33"    # v5 guide — 10 steps, 21 anns
+# placard text captured for the inline-edit GIF — restored via the API after
+GUIDE_ANN_MATCH = "Dichtungsscheibe"
 
 # prompts typed into the wizard (the wizard's mode suggestion follows content)
 PROMPT_WIZARD = ("L-bracket 60x40x30 mm with two M5 holes per leg, carrying "
@@ -603,6 +613,180 @@ async def gif_walkthrough(pw, base: str, out: Path, chat_id: str | None) -> list
 
 
 # --------------------------------------------------------------------------- #
+# assembly-guide passes (Anleitungsbuilder showcase)                            #
+# --------------------------------------------------------------------------- #
+
+async def open_guide(page, base: str) -> None:
+    """Version page → Guide tab, 3D scene settled."""
+    await page.goto(base + f"/versions/{V_GUIDE}", wait_until="domcontentloaded")
+    await wait_model(page, 3500)
+    await page.get_by_role("tab", name="Guide").first.click()
+    await wait_model(page, 3000)
+
+
+async def nudge_cam(scope, wheel: float = 350, dx: int = 25, dy: int = -8) -> None:
+    """Zoom out + slight orbit — the default camera hugs the housing; the
+    full silhouette plus the floating annotation placards frame better.
+    Scope must be the container owning the canvas (the editor modal sits
+    above the overview canvas — `.first` would hit the hidden one)."""
+    box = await scope.locator("canvas").first.bounding_box()
+    if not box:
+        return
+    cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page = scope.page if hasattr(scope, "page") else scope
+    await page.mouse.move(cx, cy)
+    await page.mouse.wheel(0, wheel)
+    await settle(page, 450)
+    await page.mouse.down()
+    await page.mouse.move(cx + dx, cy + dy, steps=5)
+    await page.mouse.up()
+    await settle(page, 550)
+
+
+async def step_next(scope) -> None:
+    """GuideTab/editor stepper — the chevron button right of 'Step n / m'.
+    Pass the editor modal as scope while it is open (the underlying
+    overview keeps its own identical stepper)."""
+    loc = scope.get_by_text(re.compile(r"^Step \d+ / \d+$")).first
+    await loc.locator("xpath=..").locator("button").nth(1).click()
+
+
+def editor_modal(page):
+    """The GuideEditor overlay (fixed z-50 modal) — scope all editor
+    interactions to it so underlying page controls don't match first."""
+    return page.locator("div.fixed.inset-0.z-50").first
+
+
+def _restore_ann_text(base: str, match: str, orig: str) -> None:
+    """Undo the editing-GIF's placard retext — it PATCHes the live guide."""
+    try:
+        g = api(base, "GET", f"/api/versions/{V_GUIDE}/guide")
+        for a in g.get("annotations", []):
+            if a.get("kind") == "text" and match in (a.get("text") or ""):
+                api(base, "PATCH", f"/api/versions/{V_GUIDE}/annotations/{a['id']}",
+                    {"text": orig})
+                print(f"  restored placard text on ann {a['id'][:8]}")
+                return
+    except Exception as e:
+        print(f"  ! placard restore failed: {e}")
+
+
+async def guide_pngs(pw, base: str, out: Path) -> None:
+    """guide-*.png — overview mid-assembly, editor modal, annotation selected."""
+    browser, ctx = await new_ctx(pw, PNG_SIZE)
+    page = await ctx.new_page()
+    png = out / "png"
+    png.mkdir(parents=True, exist_ok=True)
+
+    await open_guide(page, base)
+    for _ in range(5):  # mid-assembly step: several parts placed + annotations
+        await step_next(page)
+        await settle(page, 800)
+    await nudge_cam(page)
+    await page.screenshot(path=png / "guide-overview.png")
+
+    await page.get_by_role("button", name="Open editor").first.click()
+    await wait_model(page, 4500)
+    modal = editor_modal(page)
+    for _ in range(4):
+        await step_next(modal)
+        await settle(page, 700)
+    await nudge_cam(modal, wheel=200)
+    await page.screenshot(path=png / "guide-editor.png")
+
+    # click a placard in the 3D scene → selection ring + inspector fields
+    try:
+        plc = modal.locator("div.cursor-pointer",
+                            has_text=re.compile("Dichtring")).first
+        await plc.click()
+        await settle(page, 700)
+    except Exception:
+        pass
+    await page.screenshot(path=png / "guide-annotation.png")
+    await browser.close()
+
+
+async def gif_guidesteps(pw, base: str, out: Path) -> list:
+    """guide-steps.gif — scrub through the assembly guide: parts place
+    progressively while arrows and placards update per step."""
+    browser, ctx = await new_ctx(pw, GIF_SIZE)
+    page = await ctx.new_page()
+    frames = out / "frames"
+    frames.mkdir(parents=True, exist_ok=True)
+    seq: list[tuple[str, int]] = []
+
+    await open_guide(page, base)
+    await nudge_cam(page)
+    g = api(base, "GET", f"/api/versions/{V_GUIDE}/guide")
+    n_steps = len(g.get("steps", [])) or 10
+    for i in range(n_steps):
+        p = frames / f"gstep-{i + 1:02d}.png"
+        await page.screenshot(path=p)
+        seq.append((str(p), 1100 if i < n_steps - 1 else 2400))
+        if i < n_steps - 1:
+            await step_next(page)
+            await settle(page, 850)
+    await browser.close()
+    (out / "gsteps_seq.json").write_text(json.dumps(seq))
+    return seq
+
+
+async def gif_guideedit(pw, base: str, out: Path) -> list:
+    """guide-editing.gif — double-click a scene placard, retext it inline,
+    commit — the in-scene texts workflow. The placard text is restored via
+    the REST API afterwards."""
+    browser, ctx = await new_ctx(pw, GIF_SIZE)
+    page = await ctx.new_page()
+    frames = out / "frames"
+    frames.mkdir(parents=True, exist_ok=True)
+    seq: list[tuple[str, int]] = []
+
+    async def snap(name: str, dur: int) -> None:
+        p = frames / f"gedit-{name}.png"
+        await page.screenshot(path=p)
+        seq.append((str(p), dur))
+
+    # remember the live text so the pass leaves the guide untouched
+    orig = ""
+    try:
+        g = api(base, "GET", f"/api/versions/{V_GUIDE}/guide")
+        for a in g.get("annotations", []):
+            if a.get("kind") == "text" and GUIDE_ANN_MATCH in (a.get("text") or ""):
+                orig = a["text"]
+                break
+    except Exception:
+        pass
+
+    await open_guide(page, base)
+    await page.get_by_role("button", name="Open editor").first.click()
+    await wait_model(page, 4500)
+    modal = editor_modal(page)
+    await nudge_cam(modal, wheel=420)
+    await snap("01", 1500)
+
+    try:
+        plc = modal.locator("div.cursor-pointer",
+                            has_text=re.compile(GUIDE_ANN_MATCH)).first
+        await plc.dblclick()
+        await settle(page, 500)
+        await snap("02", 1100)  # inline input open on the placard
+        inp = modal.locator("input.bg-zinc-900").first
+        await inp.fill("Dichtungsscheibe Ø22 vor dem Aufschrauben einlegen")
+        await settle(page, 400)
+        await snap("03", 1200)
+        await inp.press("Enter")
+        await settle(page, 700)
+        await snap("04", 1800)  # placard carries the new text
+    except Exception as e:
+        print(f"  ! placard edit failed ({e}) — gif truncated")
+    await browser.close()
+    (out / "gedit_seq.json").write_text(json.dumps(seq))
+    if orig:
+        _restore_ann_text(base, "einlegen", orig)
+    return seq
+
+
+# --------------------------------------------------------------------------- #
 # assemble + install                                                           #
 # --------------------------------------------------------------------------- #
 
@@ -628,7 +812,8 @@ def _load_seq(out: Path, name: str, seq: list) -> list:
     return [tuple(x) for x in json.loads(p.read_text())] if p.exists() else []
 
 
-def assemble(out: Path, hero_seq: list, wt_seq: list) -> None:
+def assemble(out: Path, hero_seq: list, wt_seq: list,
+             gsteps_seq: list, gedit_seq: list) -> None:
     frames = out / "frames"
     make_gif([(str(frames / f"wizard-{i}.png"), 1320 if i == 5 else 880)
               for i in range(1, 6)], out / "wizard.gif")
@@ -636,6 +821,8 @@ def assemble(out: Path, hero_seq: list, wt_seq: list) -> None:
              out / "version-tabs.gif")
     make_gif(_load_seq(out, "hero_seq", hero_seq), out / "hero-demo.gif")
     make_gif(_load_seq(out, "wt_seq", wt_seq), out / "walkthrough.gif")
+    make_gif(_load_seq(out, "gsteps_seq", gsteps_seq), out / "guide-steps.gif")
+    make_gif(_load_seq(out, "gedit_seq", gedit_seq), out / "guide-editing.gif")
 
 
 def install(out: Path, dest: Path) -> None:
@@ -645,7 +832,8 @@ def install(out: Path, dest: Path) -> None:
     for p in sorted((out / "png").glob("*.png")):
         shutil.copy2(p, dest / p.name)
         n += 1
-    for gif in ("wizard.gif", "version-tabs.gif", "hero-demo.gif", "walkthrough.gif"):
+    for gif in ("wizard.gif", "version-tabs.gif", "hero-demo.gif", "walkthrough.gif",
+                "guide-steps.gif", "guide-editing.gif"):
         src = out / gif
         if src.exists():
             shutil.copy2(src, dest / gif)
@@ -682,9 +870,18 @@ async def run(args) -> None:
         sys.exit("playwright not installed — pip install playwright && "
                  "playwright install chromium")
 
-    # verify configured ids resolve before burning a capture run
-    missing = [i for i in (*DISPLAY_NAMES, P_CAD_VIEW, V_CAD_VIEW, V_FEM, V_TOPOPT, P_FEM)
-               if not id_ok(base, i)]
+    targets = args.targets or ["all"]
+    expanded = set(targets) | ({"gpng", "gsteps", "gedit"} if "guide" in targets else set())
+    want = lambda t: "all" in targets or t in expanded
+
+    # verify configured ids resolve before burning a capture run — guide
+    # passes need only the guide ids, the classic passes the demo CONFIG set
+    guide_only = expanded and expanded <= {"gpng", "gsteps", "gedit", "guide",
+                                           "assemble", "install"}
+    need = {P_GUIDE, V_GUIDE} if guide_only else {
+        *DISPLAY_NAMES, P_CAD_VIEW, V_CAD_VIEW, V_FEM, V_TOPOPT, P_FEM,
+        P_GUIDE, V_GUIDE}
+    missing = [i for i in need if not id_ok(base, i)]
     if missing:
         sys.exit(f"configured ids not found — run --list and update CONFIG: {missing}")
 
@@ -693,12 +890,14 @@ async def run(args) -> None:
     chat_id = seed_chat(base, pg) if args.seed else None
     hero_seq: list = []
     wt_seq: list = []
+    gsteps_seq: list = []
+    gedit_seq: list = []
     try:
         async with async_playwright() as pw:
-            targets = args.targets or ["all"]
-            want = lambda t: "all" in targets or t in targets
             if want("png"):
                 await pngs(pw, base, out, chat_id)
+            if want("gpng"):
+                await guide_pngs(pw, base, out)
             if want("wt"):
                 wt_seq = await gif_walkthrough(pw, base, out, chat_id)
             if want("tabs"):
@@ -707,9 +906,13 @@ async def run(args) -> None:
                 await gif_wizard(pw, base, out)
             if want("hero"):
                 hero_seq, _ = await gif_hero(pw, base, out)
-            if want("assemble") or want("all"):
-                assemble(out, hero_seq, wt_seq)
-            if want("install") or want("all"):
+            if want("gsteps"):
+                gsteps_seq = await gif_guidesteps(pw, base, out)
+            if want("gedit"):
+                gedit_seq = await gif_guideedit(pw, base, out)
+            if want("assemble") or "all" in targets:
+                assemble(out, hero_seq, wt_seq, gsteps_seq, gedit_seq)
+            if want("install") or "all" in targets:
                 install(out, SHOTS_DEST)
     finally:
         cleanup_drafts(base, before)
@@ -723,7 +926,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog="\n".join(__doc__.splitlines()[2:16]))
-    valid = ["png", "wizard", "tabs", "hero", "wt", "assemble", "install", "all"]
+    valid = ["png", "wizard", "tabs", "hero", "wt",
+             "gpng", "gsteps", "gedit", "guide",
+             "assemble", "install", "all"]
     ap.add_argument("targets", nargs="*", metavar="target",
                     help=f"passes to run ({', '.join(valid)}; default: all)")
     ap.add_argument("--base", default=os.environ.get("KIARA_BASE", "http://localhost:8080"))

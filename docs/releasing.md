@@ -8,7 +8,7 @@ Maintainer runbook for cutting a release. Audience: repo owner only.
 `X.Y.Z-suffix` (e.g. `0.1.0-alpha.1`). Package manifests carry the base
 `X.Y.Z` only: `backend/pyproject.toml`, `mesh_server/pyproject.toml`,
 `frontend/package.json`. `scripts/check_version.sh` verifies
-tag ↔ VERSION ↔ manifests and runs in the release pipeline.
+tag ↔ VERSION ↔ manifests.
 
 ## Release checklist
 
@@ -16,54 +16,64 @@ tag ↔ VERSION ↔ manifests and runs in the release pipeline.
    `docs/release-notes/<ver>.md`.
 2. `scripts/check_version.sh` green.
 3. Media fresh (see below), docs audit green, full test suites green.
-4. Commit everything, tag `v<VERSION>` on `main`, push.
-5. The `release.yml` workflow runs the gate → builds the tarball →
-   `gh release create --prerelease --latest=false`.
-6. Verify the release page: 3 assets (tarball, `SHA256SUMS.txt`,
-   `install.sh`), notes rendered, marked as pre-release (not latest).
+4. Commit everything, tag `v<VERSION>` on `main`, push the tag.
+5. Build the release tarball (tracked files only) and verify it:
+
+   ```bash
+   ver="$(cat VERSION)"
+   git archive --format=tar.gz --prefix="kiara-${ver}/" -o "kiara-${ver}.tar.gz" "v${ver}"
+   sha256sum "kiara-${ver}.tar.gz" > SHA256SUMS.txt   # shasum -a 256 on macOS
+   tar tzf "kiara-${ver}.tar.gz" | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$' \
+     && echo "FATAL: .env leaked" || echo "tarball clean"
+   ```
+
+6. Attach `kiara-<ver>.tar.gz`, `SHA256SUMS.txt` and `install.sh` to the tag
+   (GitLab release on the project page, or `glab release create`).
 
 ## Screenshots / GIFs
 
 All assets under `docs/screenshots/` are produced by
 `docs/capture_screenshots.py` (Playwright + Pillow) against a running
-docker stack on `:8080`:
+stack on `:8080`:
 
 ```bash
-make up                                        # stack must be healthy
-.venv/bin/uv run --with playwright --with pillow \
-    python3 docs/capture_screenshots.py        # full run (png + gifs + install)
+.venv/bin/python -m pip install playwright pillow   # or: pipx/venv of choice
+.venv/bin/playwright install chromium
+python3 docs/capture_screenshots.py                # full run (png + gifs + install)
+python3 docs/capture_screenshots.py guide          # only the guide captures
 ```
 
 - `python3 docs/capture_screenshots.py --list` — prints projects/versions
   for the CONFIG block (DISPLAY_NAMES / P_* / V_* ids). Update CONFIG when
-  the demo database changes; the script exits early on missing ids.
+  the demo database changes; the script exits early on missing ids. Guide
+  passes (`gpng`/`gsteps`/`gedit`, or `guide` for all three) only need
+  `P_GUIDE`/`V_GUIDE`.
 - Selectors key off **i18n strings** (e.g. `Continue`, tab names
-  `Spec & Plan`/`Code`/`Quality`/`Files`) — when UI labels change, grep the
-  script for the old literal and update.
+  `Spec & Plan`/`Code`/`Quality`/`Files`, `Guide`, `Open editor`) — when UI
+  labels change, grep the script for the old literal and update.
 - The run renames projects to DISPLAY_NAMES, seeds a demo chat, cleans up
   wizard drafts, masks endpoint URLs on the settings page, and restores
-  everything in `finally`.
+  everything in `finally`. The editing GIF rewrites a placard and restores
+  the original text via the REST API afterwards.
 - Review every asset before committing: no keys/hosts/paths/personal data,
   current UI visible, `docs/screenshots/` ≤ ~10 MB total.
 
-## Release workflow
+## Release gate
 
-`.github/workflows/release.yml` triggers on `v*` tags:
-`test` gate (backend unit tests, mesh_server tests with `MESH_FAKE=1`,
-frontend lint+tsc+test+build, `check_version.sh`, cad tests via executor
-image) → `package` (tarball without `.env*`/`data/`/`run/`/`logs/`/venvs/
-`node_modules`, `SHA256SUMS.txt`, `gh release create --prerelease`).
+`.github/workflows/release.yml` documents the quality gate used so far
+(backend unit tests, mesh_server tests with `MESH_FAKE=1`, frontend
+lint+tsc+test+build, `check_version.sh`, shellcheck on `install.sh` +
+`check_version.sh`). The canonical repository lives on the RWTH GitLab —
+the workflow file is kept as the gate reference and runs when the project
+is mirrored to a GitHub remote; there is no GitLab CI pipeline yet, so run
+the equivalent locally before tagging.
 
-## Rulesets (post public-flip)
+## Protected branches
 
-`.github/CODEOWNERS` (`* @maxk2222`) is tracked in the repo. After flipping
-the repo public, create the owner-only ruleset (blocks direct pushes,
-force-push and deletion on `main`/`dev`/`v*` for anyone but the admin
-role; requires PR + code-owner review + green `test` check for everyone
-else). See the JSON body in the release plan; verify with
-`gh api repos/maxk2222/cadx/rulesets`. Enable the
-`required_status_checks` rule only after the release workflow has run
-green once (context name must match the check name).
+`main` is a **protected branch** on the GitLab project: no force-push, no
+deletion, pushes only by maintainers. Keep it that way — release content
+reaches `main` via regular commits/merges (tree-replacements included),
+never via history rewriting.
 
 ## History hygiene
 

@@ -83,6 +83,34 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Neutral wording: nav button, chat hints and a "build the assembly
     guide from my PDF" suggestion; guide icons in version tree and jobs
     list.
+- Guide editor — editable scene texts and occlusion-free placement:
+  - Step cards now label their text fields by role (display vs. internal
+    detail vs. safety hint) and list the step's **in-scene texts**
+    (arrow labels + free placards) as inline-editable inputs — the texts
+    rendered in 3D are findable and editable where the user looks for
+    them, plus sub-steps shown read-only.
+  - In-scene annotations are clickable (select → inspector) and
+    double-click-editable in place; text placards get a hit proxy and a
+    dashed leader line to their part, arrow labels sit further off the
+    shaft.
+  - Text placards are placed radially **outside** the assembly
+    silhouette instead of on top of the bounding box —
+    `position = anchor + radial × max(40 mm, 0.35 × half-diagonal) +
+    60 mm up`, over the union bbox of the instances visible at that
+    step — shared between the generation tools, the REST defaults, the
+    Unity emit fallback and the editor (`guidePlacement.ts` mirrors the
+    solver math). Per-text and per-step *re-anchor* actions re-apply the
+    rule; POST/PATCH treat a missing or `[0,0,0]` position as "default"
+    respectively "re-anchor". Text `part_id`s normalize to the
+    canonical instance id; arrows keep instance-specific anchoring.
+- Project relocation: the canonical repository moved to the RWTH GitLab
+  (`kiara_web_suite`). README rewritten as a research-prototype document
+  with a dedicated assembly-guide section and fresh guide
+  screenshots/GIFs (`docs/capture_screenshots.py` gained `guide`
+  passes). `install.sh` now bootstraps via `git clone` (the GitHub
+  release-channel machinery is gone — no releases exist on GitLab) and
+  `--update` fast-forwards the checkout; SECURITY/NOTICE/release notes
+  and docs reference the GitLab project.
 
 ## [0.1.0-alpha.2] - 2026-10-25
 

@@ -136,6 +136,38 @@ one — reassignment is a manual choice).
 
 ![Version page tabs — Model, Spec & Plan, Code, Quality, Files](screenshots/version-tabs.gif)
 
+### Assembly guide (Guide tab + editor)
+
+Guide versions open on the **Guide tab**: a step-scrubbed 3D scene shows the
+assembly state of the current step together with that step's in-scene
+annotations (directional arrows and free text placards, placed outside the
+assembly silhouette with leader lines), while a step card shows title,
+display text, required parts, the safety hint, the step's scene texts and
+the manual page crop. Stepping through reproduces the manual's build order
+— placed parts accumulate and the annotations follow each step.
+
+![Guide overview — step scrubbing, per-step texts and annotations in 3D](screenshots/guide-steps.gif)
+
+The **Open editor** button opens the full-screen `GuideEditor`: a left rail
+with the annotation tools (arrow direction/label, text placards, re-anchor
+all), the asset library (parts + media), the step-scrubbed 3D scene, and a
+right rail of step cards covering title, display text, detail text, safety
+hint, media and the step's scene texts. Annotations are selected by
+clicking them in the scene (or via the step card lists) and are edited
+either in the inspector fields — text, color, size, position — or inline:
+double-clicking a placard edits it in place, and a per-text *re-anchor*
+moves it back to the computed outside position. Every mutation persists
+immediately and regenerates `unity_guide.json`.
+
+![Guide editor — step cards, annotation tools, asset library, 3D scene](screenshots/guide-editor.png)
+
+![Editing an in-scene placard — double-click, retext inline, commit](screenshots/guide-editing.gif)
+
+![Annotation selected in scene — inspector fields for text/color/size](screenshots/guide-annotation.png)
+
+Details on the generation pipeline and the REST surface:
+[anleitungsbuilder.md](anleitungsbuilder.md).
+
 ### Mesh editor (`/versions/<id>/edit`)
 
 A dedicated page for visual, mesh-level editing of any finished version. The

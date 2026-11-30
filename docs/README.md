@@ -16,14 +16,15 @@
 |-----|----------|
 | [Getting started](getting-started.md) | Prerequisites, one-command install, GPU tiers, docker vs. native dev mode, first run |
 | [Configuration](configuration.md) | Authoritative reference for all runtime settings, project options and environment variables |
-| [Updating](updating.md) | Self-update from GitHub: `make update` / the Settings button, channels, rollback, the updater daemon |
+| [Updating](updating.md) | Self-update with rollback: `make update` / the Settings button, the updater daemon |
 | [Troubleshooting](troubleshooting.md) | Diagnostics (`--doctor`, `status.sh`) and common failures |
 
 ## Using KIARA
 
 | Doc | Contents |
 |-----|----------|
-| [Web GUI](webgui-ux.md) | Pages and workflows: projects, versions, mesh editor, structural editor, settings |
+| [Web GUI](webgui-ux.md) | Pages and workflows: projects, versions, guide viewer/editor, mesh editor, structural editor, settings |
+| [Assembly guides](anleitungsbuilder.md) | PDF manual + parts → step-wise 3D assembly guide with annotations → `unity_guide.json` |
 | [Chat agent](chat.md) | Conversational agent: chat UI, tool set, SSE events, crash-safe turn lifecycle |
 | [Image editing](image-editing.md) | Crop/mask/background-removal of reference images before generation |
 | [Image generation](image-generation.md) | Local text-to-image adapters, concept/hero images, image edits, sketches |
@@ -74,4 +75,5 @@
 - [`CONTRIBUTING.md`](../CONTRIBUTING.md) — development setup and conventions.
 - [`capture_screenshots.py`](capture_screenshots.py) — regenerate all
   `screenshots/` PNGs/GIFs against a running stack (Playwright; `--list`
-  prints candidate demo ids, `all` captures + assembles + installs).
+  prints candidate demo ids, `all` captures + assembles + installs,
+  `guide` runs only the assembly-guide passes).
