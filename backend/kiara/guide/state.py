@@ -235,6 +235,11 @@ class GuideState(BaseModel):
     # it, whether the cycle converged); entries live only in the runner
     # log today and are unrecoverable after the job ends
     lint_cycles: list[dict] = Field(default_factory=list)
+    # part_id -> registered quantity at the time the plan lint last routed
+    # an under-counted registration back to the parts mission — an
+    # unchanged value next cycle means parts verified/kept the count, so
+    # the excess demand becomes a steps-side defect
+    qty_recheck: dict[str, int | None] = Field(default_factory=dict)
     output_dir: str = ""
     unity_guide_path: str | None = None
     # opaque placement candidates: solve_*_preview writes, place_instance

@@ -973,3 +973,144 @@ def test_instance_ref_head_noun_still_matches() -> None:
     )
     fs = plan_lint(sess)
     assert not [f for f in fs if "Bogen" in f["text"] and "matches no registered part" in f["text"]], fs
+
+
+def test_detected_unregistered_referenced_is_parts_blocker() -> None:
+    """BOM entry 'Rohrbogen DN22, Muffe auf Muffe' never registered while
+    substeps name it — the references misbind to the sibling elbow and
+    inflate its demand. parts owns registration/alias/context."""
+    from kiara.guide.state import DocumentIndex
+
+    spigot = _part("elbow_socket_spigot")
+    spigot.name = "Rohrbogen DN22, Muffe auf Spitzende"
+    sess = _sess(
+        [spigot, _part("pipe_l500"), _part("adapter_dn22")],
+        [
+            _step(5, [{"action": "insert", "part": "adapter_dn22", "target": "casing"}]),
+            _step(8, [{"action": "insert",
+                       "part": "Rohrbogen DN22, Muffe auf Muffe",
+                       "target": "freies oberes Ende des Rohrs"}]),
+            _step(10, [{"action": "insert",
+                        "part": "Rohrbogen DN22, Muffe auf Muffe",
+                        "target": "freies oberes Ende des rechten Rohrs"}]),
+        ],
+    )
+    sess.state.document = DocumentIndex(
+        detected_part_names=[
+            "Rohrbogen DN22, Muffe auf Spitzende",
+            "Rohrbogen DN22, Muffe auf Muffe",
+        ],
+        detected_part_qty={
+            "rohrbogen dn22 muffe auf spitzende": 2,
+            "rohrbogen dn22 muffe auf muffe": 2,
+        },
+    )
+    fs = plan_lint(sess)
+    cov = [f for f in fs if "no registered part carries that name" in f["text"]]
+    assert cov, fs
+    assert cov[0]["severity"] == "blocker" and cov[0]["mission"] == "parts", cov
+    assert "Muffe auf Muffe" in cov[0]["text"] and "step 8" in cov[0]["text"], cov
+    # the misbound demand must NOT count against the sibling — without
+    # the exclusion this reports 'requires 4x elbow_socket_spigot'
+    assert not [f for f in fs if "requires 4x 'elbow_socket_spigot'" in f["text"]], fs
+
+
+def test_detected_unregistered_unreferenced_is_warning() -> None:
+    """A Stückliste line nothing references is spare-or-noise evidence —
+    warning severity, still parts' to reconcile."""
+    from kiara.guide.state import DocumentIndex
+
+    sess = _sess(
+        [_part("adapter_dn22"), _part("casing")],
+        [_step(1, [{"action": "place", "part": "adapter_dn22", "target": "casing"}])],
+    )
+    sess.state.document = DocumentIndex(
+        detected_part_names=["Adapter", "Dichtungssatz"],
+        detected_part_qty={"adapter": 2, "dichtungssatz": 1},
+    )
+    fs = plan_lint(sess)
+    cov = [f for f in fs if "Dichtungssatz" in f["text"] and "no registered part" in f["text"]]
+    assert cov and cov[0]["severity"] == "warning" and cov[0]["mission"] == "parts", fs
+
+
+def test_registered_qty_under_detected_routes_to_parts() -> None:
+    """Registered 1x while the Stückliste lists 2x and the plan needs 2 —
+    a stale registration, repairable only via register_uploaded_part
+    (parts mission); routing it to steps is unfixable."""
+    from kiara.guide.state import DocumentIndex
+
+    elbow = _part("elbow_2x_outside")
+    elbow.name = "Rohrbogen DN22, Anschluss 2x außen"
+    elbow.quantity = 1
+    sess = _sess(
+        [elbow, _part("adapter_rn22"), _part("casing")],
+        [
+            _step(5, [{"action": "insert", "part": "elbow_2x_outside",
+                       "target": "vormontierter Adapter links unten"}]),
+            _step(6, [{"action": "insert", "part": "elbow_2x_outside",
+                       "target": "vormontierter Adapter rechts unten"}]),
+        ],
+    )
+    sess.state.document = DocumentIndex(
+        detected_part_names=["Rohrbogen DN22, Anschluss 2x außen"],
+        detected_part_qty={"rohrbogen dn22 anschluss 2x aussen": 2},
+    )
+    fs = plan_lint(sess)
+    qf = [f for f in fs if "under-counted" in f["text"]]
+    assert qf and qf[0]["mission"] == "parts" and "quantity=1" in qf[0]["text"], fs
+    assert sess.state.qty_recheck.get("elbow_2x_outside") == 1
+    # second cycle: parts kept the registration — the demand now exceeds
+    # the confirmed kit → steps owns dropping a site
+    fs2 = plan_lint(sess)
+    qf2 = [f for f in fs2 if "ships only" in f["text"]]
+    assert qf2 and qf2[0]["mission"] == "steps", fs2
+
+
+def test_registered_qty_conflict_without_demand_pressure_is_warning() -> None:
+    """registered 2 vs Stückliste 3 while the plan needs 1 — no kit
+    pressure, but the disagreement is evidence for parts."""
+    from kiara.guide.state import DocumentIndex
+
+    elbow = _part("elbow_2x_outside")
+    elbow.name = "Rohrbogen DN22, Anschluss 2x außen"
+    elbow.quantity = 2
+    sess = _sess(
+        [elbow, _part("casing")],
+        [_step(1, [{"action": "insert", "part": "elbow_2x_outside", "target": "casing"}])],
+    )
+    sess.state.document = DocumentIndex(
+        detected_part_names=["Rohrbogen DN22, Anschluss 2x außen"],
+        detected_part_qty={"rohrbogen dn22 anschluss 2x aussen": 3},
+    )
+    fs = plan_lint(sess)
+    cf = [f for f in fs if "contradicts the extracted" in f["text"]]
+    assert cf and cf[0]["severity"] == "warning" and cf[0]["mission"] == "parts", fs
+    assert not [f for f in fs if f["severity"] == "blocker" and "quantity" in f["text"]], fs
+
+
+def test_unsourced_instruction_page_is_steps_blocker() -> None:
+    """A 'steps'-classified manual page missing from every source_pages
+    is dropped manual content — steps owns it (write or claim the page)."""
+    from kiara.guide.state import DocumentIndex, PageSummary
+
+    sess = _sess(
+        [_part("adapter"), _part("casing")],
+        [_step(1, [{"action": "place", "part": "adapter", "target": "casing"}])],
+    )
+    sess.state.steps[0].source_pages = [3]
+    sess.state.document = DocumentIndex(
+        pages=[
+            PageSummary(page=2, classification="parts_list"),
+            PageSummary(page=3, classification="steps"),
+            PageSummary(page=4, classification="steps"),
+            PageSummary(page=5, classification="appendix"),
+        ]
+    )
+    fs = plan_lint(sess)
+    pf = [f for f in fs if "classified 'steps'" in f["text"]]
+    assert pf and "[4]" in pf[0]["text"] and pf[0]["mission"] == "steps", fs
+    # cover it → clean
+    sess.state.steps[0].source_pages = [3, 4]
+    assert not [
+        f for f in plan_lint(sess) if "classified 'steps'" in f["text"]
+    ]

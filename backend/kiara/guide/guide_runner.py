@@ -31,6 +31,7 @@ from kiara.agent.orchestrator import RunOutcome
 from kiara.agent.toolloop import SessionResult, run_session
 from kiara.agent.types import AgentCtx
 from kiara.guide import scene, unity
+from kiara.guide import tools as gtools
 from kiara.guide.session import GuideToolSession
 from kiara.guide.state import AssemblyState, GuideState
 from kiara.llm.client import LLMError
@@ -314,6 +315,39 @@ def _calls_budget(mission: str, state: GuideState) -> int:
     return base
 
 
+def _steps_ctx_lines(state: GuideState) -> list[str]:
+    """Steps-mission context lines: the extracted Stückliste quantities
+    (the plan must never consume more copies than the kit ships) plus a
+    compact echo of the durable step plan — a repair/retry session must
+    not re-survey every step via get_step (observed: 76 get_step calls
+    before the first edit burned the whole call budget; the assembly
+    mission gets its digest for the same reason)."""
+    out: list[str] = []
+    detected = getattr(state.document, "detected_part_qty", None) or {}
+    if detected:
+        out.append(
+            "Stückliste quantities the manual itself states — the plan "
+            "must NEVER consume more copies of a part than this count: "
+            + ", ".join(f"{k}={v}x" for k, v in detected.items())
+        )
+    if state.steps:
+        digest = "; ".join(
+            f"{st.number}:{st.title} [{', '.join(st.required_parts)}]"
+            + (
+                " {" + "; ".join(f"{ss.part}→{ss.target}" for ss in st.sub_steps[:6]) + "}"
+                if st.sub_steps
+                else ""
+            )
+            for st in state.steps[:24]
+        )
+        out.append(
+            "Current step plan (durable — do NOT re-read it via get_step; "
+            "list_steps(full=true) dumps everything in one call if you "
+            f"need a field not shown): {digest}"
+        )
+    return out
+
+
 def _mission_prompt(
     mission: str,
     state: GuideState,
@@ -434,13 +468,7 @@ def _mission_prompt(
             "`part`."
         )
     if mission == "steps":
-        detected = getattr(state.document, "detected_part_qty", None) or {}
-        if detected:
-            ctx_lines.append(
-                "Stückliste quantities the manual itself states — the plan "
-                "must NEVER consume more copies of a part than this count: "
-                + ", ".join(f"{k}={v}x" for k, v in detected.items())
-            )
+        ctx_lines += _steps_ctx_lines(state)
     if mission == "parts" and not state.allow_part_generation:
         ctx_lines.append(
             "PART GENERATION IS DISABLED for this run: every required name "
@@ -842,6 +870,59 @@ def _restore_floor(
     return True
 
 
+async def _mission_completed_on_floor(
+    mission: str,
+    sess: GuideToolSession,
+    state: GuideState,
+    state_dir: Path,
+    end_reason: str,
+) -> bool:
+    """Formality-recovery for a session that ended WITHOUT done_mission:
+    the mission's own done-guard is the contract — when it passes, the
+    work demonstrably exists and done_mission was a formality the model
+    ran out of budget for (observed: a steps repair ended clean — zero
+    lint blockers — but a get_step re-survey pushed calls over the cap).
+    build uses its scene-truth check; steps additionally replays
+    finalize_steps' mutations. The gates downstream still verify."""
+    if mission == "build":
+        if _build_missing_outputs(state):
+            return False
+        log.warning(
+            "guide.build_autocompleted",
+            reason=end_reason,
+            parts=len(state.parts),
+            instances=len(state.assembly.instances),
+            steps_rendered=sum(1 for s in state.steps if s.media_image),
+        )
+    else:
+        if mission in _OPTIONAL:
+            return False  # its failure path already degrades gracefully
+        guard = gtools.DONE_GUARDS.get(mission)
+        if guard is None:
+            return False
+        try:
+            if guard(sess) is not None:
+                return False
+            if mission == "steps":
+                from kiara.guide.step_tools import finalize_steps
+
+                if not (await finalize_steps(sess, {})).get("ok"):
+                    return False
+        except Exception:
+            log.exception(
+                "guide.done_guard_autocomplete_failed", mission=mission
+            )
+            return False
+        log.warning(
+            "guide.mission_autocompleted",
+            mission=mission,
+            reason=end_reason,
+        )
+    state.mark_done(mission)
+    state.save(state_dir)
+    return True
+
+
 async def _run_mission(
     mission: str,
     notes: str,
@@ -940,20 +1021,9 @@ async def _run_mission(
             return early
         if mission in state.missions_done:
             return None
-        if mission == "build" and not _build_missing_outputs(state):
-            # the durable scene satisfies the mission contract — the
-            # session died on budget/repeat AFTER finishing, and
-            # done_mission is a formality the model forgot. Complete from
-            # scene truth; the scene gate + review still verify quality.
-            log.warning(
-                "guide.build_autocompleted",
-                reason=result.end_reason,
-                parts=len(state.parts),
-                instances=len(state.assembly.instances),
-                steps_rendered=sum(1 for s in state.steps if s.media_image),
-            )
-            state.mark_done(mission)
-            state.save(state_dir)
+        if await _mission_completed_on_floor(
+            mission, sess, state, state_dir, result.end_reason or ""
+        ):
             return None
         fails = _tool_failures(result)
         last_reason = result.end_reason or ""

@@ -591,15 +591,26 @@ def _resolve_required(s: GuideToolSession, name: str) -> str | None:
         return hits.pop()
     if len(hits) > 1:
         return None
-    need = {t for t in _tokset_req(norm) if len(t) >= 2 or t.isdigit()}
+    from collections import Counter
+
+    # multiset containment: a repeated connector word is discriminating —
+    # 'Muffe auf Muffe' must NOT subset-match 'Muffe auf Spitzende' (set
+    # semantics lose the second 'muffe' and bound the wrong elbow).
+    # _tokset_req dedups into a set, so the Counter needs the raw findall
+    toks = re.findall(r"[a-zäöüß]+\d*|\d+", norm)
+    need = Counter(t for t in toks if len(t) >= 2 or t.isdigit())
     if not need:
         return None
     covers: set[str] = set()
     for cand, apid in [(k, v) for k, v in aliases.items()] + [
         (_norm(p.name), p.id) for p in s.state.parts
     ]:
-        ctoks = _tokset_req(cand)
-        if need <= ctoks or ctoks <= need:
+        ct = Counter(
+            t
+            for t in re.findall(r"[a-zäöüß]+\d*|\d+", cand)
+            if len(t) >= 2 or t.isdigit()
+        )
+        if not (need - ct) or not (ct - need):
             covers.add(apid)
     return covers.pop() if len(covers) == 1 else None
 

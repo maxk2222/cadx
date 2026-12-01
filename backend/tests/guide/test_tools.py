@@ -242,6 +242,46 @@ def test_resolve_required_uses_canonical_chain() -> None:
     assert "Rohrbogen DN 22" in res["missing"]
 
 
+def test_resolve_required_repeated_connector_is_discriminating() -> None:
+    """'Muffe auf Muffe' must NOT subset-match 'Muffe auf Spitzende' —
+    set semantics lose the second connector word and bound the wrong
+    elbow kind (heatpump run: socket_socket never registered, the parts
+    done-guard passed on the misbind anyway). Multiset containment keeps
+    single-occurrence subset binds working."""
+    from kiara.guide import part_tools
+    from kiara.guide.state import GuidePart
+
+    ctx = MagicMock()
+    ctx.runtime_settings = MagicMock(guide_image_budget=4)
+    state = GuideState()
+    state.parts.extend(
+        [
+            GuidePart(id="elbow_socket_spigot", name="Rohrbogen DN22, Muffe auf Spitzende"),
+            GuidePart(id="adapter_dn22_dn15", name="Adapter DN22 auf DN15"),
+        ]
+    )
+    sess = GuideToolSession(
+        ctx,
+        mission="parts",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,  # type: ignore[arg-type]
+        guide_assets=[],
+        executor=None,
+    )
+    sess._aliases_store = {
+        "adapter dn22 auf dn15 innengewinde muffe": "adapter_dn22_dn15"
+    }
+    # the repeated connector: 'muffe' twice cannot live inside a name
+    # whose second connector is 'spitzende'
+    assert part_tools._resolve_required(sess, "Rohrbogen DN22, Muffe auf Muffe") is None
+    # single-occurrence subset bind still resolves (canonical-chain test
+    # above proves the need)
+    assert part_tools._resolve_required(sess, "Adapter DN22, Innengewinde/Muffe") == (
+        "adapter_dn22_dn15"
+    )
+
+
 def test_rename_required_name_rewrites_plan() -> None:
     """The parts mission's escape hatch: an unresolvable colloquial name is
     rewritten to the qualified kit name in detected_part_names,

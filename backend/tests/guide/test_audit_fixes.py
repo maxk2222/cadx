@@ -488,6 +488,58 @@ def test_optional_mission_failure_does_not_fail_job(monkeypatch) -> None:
     assert calls["n"] == 2  # retry still bounded
 
 
+def test_steps_budget_death_autocompletes_when_contract_met(monkeypatch) -> None:
+    """A steps session dying on budget AFTER satisfying the done-guard
+    (every step valid, sourced, sub-stepped) gets completed from durable
+    state — observed run died at the call cap with zero lint blockers
+    because a get_step re-survey ate the budget before done_mission."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from kiara.guide import guide_runner
+    from kiara.guide.state import GuideState, GuideStep, GuideSubStep
+    from kiara.guide.step_tools import HANDLERS as _SH  # noqa: F401 — registers steps done-guard
+
+    state = GuideState(output_dir="/tmp/x")
+    state.steps = [
+        GuideStep(
+            number=1,
+            title="Adapter montieren",
+            text="Adapter auf den Anschluss setzen",
+            display_text="Adapter aufschrauben",
+            action_type="assembly",
+            source_pages=[3],
+            required_parts=["adapter"],
+            sub_steps=[GuideSubStep(action="insert", part="adapter", target="casing")],
+        )
+    ]
+    calls = {"n": 0}
+
+    async def fake_session(*a, **kw):
+        calls["n"] += 1
+        return SimpleNamespace(
+            end_reason="budget",
+            tool_log=[{"name": "get_step", "result": {"ok": True}}],
+        )
+
+    monkeypatch.setattr(guide_runner, "run_session", fake_session)
+    sess = SimpleNamespace(parked=False, parked_questions=[], state=state)
+    ctx = SimpleNamespace(check_cancel=None)
+    out = asyncio.run(
+        guide_runner._run_mission(
+            "steps",
+            "",
+            ctx=ctx,
+            state=state,
+            state_dir=Path("/tmp/x"),
+            mk_session=lambda m: sess,
+        )
+    )
+    assert out is None
+    assert "steps" in state.missions_done
+    assert calls["n"] == 1  # contract met — no retry needed
+
+
 def test_required_mission_failure_still_fails(monkeypatch) -> None:
     """Non-optional missions keep the hard-fail contract."""
     import asyncio

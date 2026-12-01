@@ -535,13 +535,67 @@ def _lint_phantom_sizes(sess: GuideToolSession, steps: list[Any]) -> list[dict[s
     return findings
 
 
-def _requirement_sites(sess: GuideToolSession) -> dict[str, list[str]]:
-    """pid → the substeps demanding a copy — a bare 'need 3, have 2'
-    blocker sent the steps mission re-deriving the same surplus blind;
-    naming the offending sites makes the repair addressable. Mirrors
-    _step_requirements' required_parts fallback for steps that author
-    no place-substeps."""
+def _compact_norm(x: str | None) -> str:
+    """Space-free normalized form — 'DN22' and 'DN 22' write the same part
+    differently; token positions must not decide coverage equality."""
+    return "".join(_norm2(x).split())
+
+
+def _detected_table(sess: GuideToolSession) -> dict[str, dict[str, Any]]:
+    """Stückliste rows the doc mission extracted: {_norm2 name: {name, qty}}.
+    detected_part_qty keys arrive normalized; detected_part_names keeps the
+    raw display string."""
+    doc = getattr(sess.state, "document", None)
+    out: dict[str, dict[str, Any]] = {}
+    qtys = getattr(doc, "detected_part_qty", None) or {}
+    for n in getattr(doc, "detected_part_names", None) or []:
+        k = _norm2(n)
+        if k and k not in out:
+            out[k] = {"name": n, "qty": qtys.get(k)}
+    for k, q in qtys.items():
+        out.setdefault(k, {"name": k, "qty": None})["qty"] = q
+    return out
+
+
+def _detected_pid(sess: GuideToolSession, nrm: str) -> str | None:
+    """STRICT registry coverage for a detected name — exact normalized hit
+    on an alias / registered name / id / filename stem only. The fuzzy
+    cascade (_resolve_name) must NOT be used here: it binds anything,
+    which is precisely the misbind being audited."""
+    if nrm in sess._aliases_store:
+        return sess._aliases_store[nrm]
+    pid = _name_index(sess).get(nrm)
+    if pid:
+        return pid
+    ctx = {_norm2(c) for c in getattr(sess.state, "context_names", []) or []}
+    return "context" if nrm in ctx else None
+
+
+def _uncovered_detected(sess: GuideToolSession) -> dict[str, str]:
+    """compact norm → Stückliste row key for detected names no registered
+    part/context carries — the misbind set."""
+    return {
+        _compact_norm(nrm): nrm
+        for nrm in _detected_table(sess)
+        if not _detected_pid(sess, nrm)
+    }
+
+
+def _plan_demand(
+    sess: GuideToolSession, uncovered: dict[str, str]
+) -> tuple[dict[str, int], dict[str, list[str]]]:
+    """Per-substep demand attribution: (key → count, key → sites). A
+    substep whose declared name matches an UNREGISTERED detected row is
+    demand on the missing part — its resolved pid is a forced misbind
+    and must not inflate that part's count (the coverage lint owns the
+    missing registration). Keys ``detected:<nrm>`` carry that demand."""
+    totals: dict[str, int] = {}
     sites: dict[str, list[str]] = {}
+
+    def _add(key: str, site: str) -> None:
+        totals[key] = totals.get(key, 0) + 1
+        sites.setdefault(key, []).append(site)
+
     for st in sess.state.steps:
         if st.action_type != "assembly":
             continue
@@ -549,29 +603,141 @@ def _requirement_sites(sess: GuideToolSession) -> dict[str, list[str]]:
         for i, ss in enumerate(st.sub_steps):
             if ss.action not in _PLACE_ACTIONS:
                 continue
+            cn = _compact_norm(ss.part)
+            if cn and cn in uncovered:
+                _add(f"detected:{uncovered[cn]}", f"step {st.number} sub {i}")
+                placed_any = True
+                continue
             pid = ss.part_pid or _resolve_part(sess, ss.part, st.number)
             if pid:
                 placed_any = True
-                sites.setdefault(pid, []).append(f"step {st.number} sub {i}")
+                _add(pid, f"step {st.number} sub {i}")
         if not placed_any:
             for n in st.required_parts:
+                cn = _compact_norm(n)
+                if cn and cn in uncovered:
+                    continue  # missing-registration demand — coverage owns it
                 pid = _resolve_part(sess, n, st.number)
                 if pid:
-                    sites.setdefault(pid, []).append(f"step {st.number} required_parts")
-    return sites
+                    _add(pid, f"step {st.number} required_parts")
+    return totals, sites
+
+
+def _lint_detected_coverage(sess: GuideToolSession, steps: list[Any]) -> list[dict[str, Any]]:
+    """A Stückliste entry no registered part carries — the parts mission
+    either skipped a kit line or the extraction added noise; neither is
+    silently droppable. Plan references to the missing name bind whatever
+    fuzzy sibling exists ('Muffe auf Muffe' → 'Muffe auf Spitzende') and
+    then read as phantom demand on the WRONG part (heatpump run).
+
+    Severity: references exist → blocker for ``parts`` (it owns
+    register/alias/context — the repair mission's tools all live there);
+    an unreferenced BOM line is spare-or-noise evidence → warning."""
+    det = _detected_table(sess)
+    if not det:
+        return []
+    findings: list[dict[str, Any]] = []
+    for nrm, info in det.items():
+        if _detected_pid(sess, nrm):
+            continue
+        want = _compact_norm(nrm)
+        refs: list[str] = []
+        bound: set[str] = set()
+        for st in steps:
+            for i, ss in enumerate(st.sub_steps):
+                for raw in (ss.part, ss.target, getattr(ss, "target2", None)):
+                    if _compact_norm(raw) != want:
+                        continue
+                    refs.append(f"step {st.number} sub {i}")
+                    pid = _resolve_part(sess, raw, st.number)
+                    if pid:
+                        bound.add(pid)
+                    break
+            for n in st.required_parts or []:
+                if _compact_norm(n) == want:
+                    refs.append(f"step {st.number} required_parts")
+        qty = info.get("qty")
+        qty_s = f" ({qty}x)" if qty is not None else ""
+        if refs:
+            findings.append(
+                {
+                    "mission": "parts",
+                    "severity": "blocker",
+                    "text": f"the Stückliste lists '{info['name']}'{qty_s} "
+                    f"but no registered part carries that name — "
+                    f"{len(refs)} plan reference(s) ({', '.join(refs[:4])}) "
+                    + (
+                        f"currently bind to {sorted(bound)} which is a "
+                        "DIFFERENT part — the plan would place the wrong "
+                        "fitting. "
+                        if bound
+                        else "cannot resolve at all. "
+                    )
+                    + "Register it (register_uploaded_part for a kit "
+                    "asset / generate_missing_part), alias_part it onto "
+                    "the registered part it names under another spelling, "
+                    "or mark_context_part if it is a consumable/host "
+                    "feature",
+                }
+            )
+        else:
+            findings.append(
+                {
+                    "mission": "parts",
+                    "severity": "warning",
+                    "text": f"the Stückliste lists '{info['name']}'{qty_s} "
+                    "but no registered part matches it — if the kit ships "
+                    "it, register or alias it; if it is a spare/consumable/"
+                    "host feature, mark_context_part or leave it",
+                }
+            )
+    return findings
+
+
+def _lint_page_coverage(sess: GuideToolSession, steps: list[Any]) -> list[dict[str, Any]]:
+    """An instruction-classified PDF page no step claims in source_pages
+    is manual content the plan silently dropped — a half-written plan is
+    structurally self-consistent yet incomplete, and nothing downstream
+    re-reads the document to notice. ``source_pages`` is the durable
+    coverage claim: content folded into a neighboring step belongs on
+    that step's list."""
+    doc = getattr(sess.state, "document", None)
+    pages = getattr(doc, "pages", None) or []
+    instr = sorted(p.page for p in pages if p.classification == "steps")
+    if not instr:
+        return []
+    covered = {pg for st in steps for pg in (st.source_pages or [])}
+    missing = [pg for pg in instr if pg not in covered]
+    if not missing:
+        return []
+    return [
+        {
+            "mission": "steps",
+            "severity": "blocker",
+            "text": f"manual page(s) {missing} are classified 'steps' but "
+            "no step lists them in source_pages — the plan dropped manual "
+            "content. Write the missing step(s), or add the page to "
+            "source_pages of the step whose content covers it "
+            "(update_step)",
+        }
+    ]
 
 
 def _lint_quantities(sess: GuideToolSession) -> list[dict[str, Any]]:
     """Stückliste 'Menge' bounds the total copies a plan may consume — a
     plan needing 5 of a 2-piece part maps the wrong part onto steps (the
     kiara bare run: socket-socket elbows on steps 1/2/5/6/10) and no
-    geometry repair can fix that; it is a steps-mission plan bug."""
-    from kiara.guide.assembly_tools import _step_requirements
+    geometry repair can fix that; it is a steps-mission plan bug.
 
-    totals: dict[str, int] = {}
-    for counts in _step_requirements(sess).values():
-        for pid, n in counts.items():
-            totals[pid] = totals.get(pid, 0) + n
+    Two ownership rules keep the repair reachable:
+    - a substep whose declared name matches an UNREGISTERED detected row
+      is demand on the missing part — its resolved pid is a forced
+      misbind and must not inflate that part's count (the coverage lint
+      owns the missing registration)
+    - demand exceeding the REGISTERED count but inside the extracted
+      Stückliste count is a stale registration — routed to ``parts``
+      (register_uploaded_part refreshes quantity); only demand exceeding
+      every bound stays a ``steps`` defect"""
     # Stückliste quantities the doc mission captured bound the plan even
     # when the register call omitted `quantity` (heatpump run: qty=None
     # everywhere → 5x l500 placed for a 2-piece kit)
@@ -581,29 +747,77 @@ def _lint_quantities(sess: GuideToolSession) -> list[dict[str, Any]]:
         pid = sess._aliases_store.get(nrm) or _name_index(sess).get(nrm)
         if pid:
             detected[pid] = qty
-    sites = _requirement_sites(sess)
+    totals, sites = _plan_demand(sess, _uncovered_detected(sess))
     findings: list[dict[str, Any]] = []
+    recheck = getattr(sess.state, "qty_recheck", None)
+    if recheck is None:
+        recheck = sess.state.qty_recheck = {}
     for p in sess.state.parts:
-        bound = p.quantity if p.quantity is not None else detected.get(p.id)
-        if bound is None:
-            continue
+        det_qty = detected.get(p.id)
+        reg = p.quantity
+        bound = reg if reg is not None else det_qty
         need = totals.get(p.id, 0)
-        if need > bound:
-            where = sites.get(p.id) or []
+        if (
+            reg is not None
+            and det_qty is not None
+            and reg != det_qty
+            and need <= bound
+        ):
             findings.append(
                 {
-                    "mission": "steps",
-                    "severity": "blocker",
-                    "text": f"plan requires {need}x '{p.id}' but the parts "
-                    f"list ships only {bound} — requirement sites: "
-                    f"{', '.join(where)}. Two honest repairs: (a) one of "
-                    "these substeps is a phantom occurrence (same mate "
-                    "declared twice) — remove or retag it; or (b) the parts "
-                    "list quantity is wrong — correct register_part "
-                    "quantity. Placing a {need}th copy the kit does not "
-                    "ship is not an option",
+                    "mission": "parts",
+                    "severity": "warning",
+                    "text": f"registered quantity {reg} for '{p.id}' "
+                    f"contradicts the extracted Stückliste {det_qty}x — "
+                    "verify against the parts list and reconcile "
+                    "(register_uploaded_part refreshes quantity)",
                 }
             )
+        if bound is None or need <= bound:
+            continue
+        where = sites.get(p.id) or []
+        under_counted = (
+            det_qty is not None
+            and det_qty >= need
+            and (reg or 0) < det_qty
+        )
+        if under_counted and recheck.get(p.id) != reg:
+            recheck[p.id] = reg
+            findings.append(
+                {
+                    "mission": "parts",
+                    "severity": "blocker",
+                    "text": f"registered '{p.id}' quantity={reg} but the "
+                    f"Stückliste lists {det_qty}x and the plan requires "
+                    f"{need}x at {', '.join(where)} — the registration "
+                    "under-counted. Verify the parts list figure and "
+                    f"re-register '{p.id}' with the verified quantity "
+                    "(register_uploaded_part refreshes quantity on an "
+                    f"existing part). If the kit truly ships only {reg}x, "
+                    "keep it — the plan side will then be asked to drop "
+                    "the excess sites",
+                }
+            )
+            continue
+        findings.append(
+            {
+                "mission": "steps",
+                "severity": "blocker",
+                "text": f"plan requires {need}x '{p.id}' but the parts "
+                f"list ships only {bound} — requirement sites: "
+                f"{', '.join(where)}. Two honest repairs: (a) one of "
+                "these substeps is a phantom occurrence (same mate "
+                "declared twice) — remove or retag it; or (b) the parts "
+                "list quantity is wrong — correct register_part "
+                "quantity. Placing a {need}th copy the kit does not "
+                "ship is not an option"
+                + (
+                    f" — note: the extracted Stückliste says {det_qty}x"
+                    if det_qty is not None and det_qty != bound
+                    else ""
+                ),
+            }
+        )
     return findings
 
 
@@ -1456,6 +1670,8 @@ def plan_lint(sess: GuideToolSession) -> list[dict[str, Any]]:
     findings += _lint_part_usage(sess, steps)
     findings += _lint_bridge_reach(sess, steps)
     findings += _lint_asset_coverage(sess)
+    findings += _lint_detected_coverage(sess, steps)
+    findings += _lint_page_coverage(sess, steps)
     blockers = sum(1 for f in findings if f["severity"] == "blocker")
     log.info(
         "guide.plan_lint",
