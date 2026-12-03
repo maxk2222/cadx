@@ -1,6 +1,7 @@
-import { ArrowUpFromDot, ChevronLeft, ChevronRight, NotebookPen, PencilRuler, RefreshCw, Send, Type } from "lucide-react";
+import { ArrowUpFromDot, ChevronLeft, ChevronRight, Languages, NotebookPen, PencilRuler, RefreshCw, Send, Type } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import { api, errMsg } from "../../lib/api";
 import type { GuideDetail } from "../../lib/types";
 import SafeImg from "../SafeImg";
@@ -307,10 +308,12 @@ function VariantPanel({
   onChanged: () => void;
 }) {
   const { t } = useTranslation("version");
+  const nav = useNavigate();
   const [audience, setAudience] = useState("beginner");
   const [lang, setLang] = useState("de");
   const [langFree, setLangFree] = useState("");
   const [busy, setBusy] = useState(false);
+  const [trBusy, setTrBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const keys = useMemo(() => Object.keys(variants).sort(), [variants]);
   const effLang = lang === "other" ? langFree.trim() : lang;
@@ -394,6 +397,24 @@ function VariantPanel({
           }}
         >
           <RefreshCw className="h-3 w-3" /> {t("guide_rewrite")}
+        </Btn>
+        <Btn
+          size="sm"
+          variant="subtle"
+          busy={trBusy}
+          title={t("guide_translate_hint")}
+          onClick={() => {
+            if (!effLang) return;
+            setTrBusy(true);
+            setErr(null);
+            api
+              .translateGuide(versionId, effLang)
+              .then((r) => nav(`/versions/${r.version_id}`))
+              .catch((e2) => setErr(errMsg(e2)))
+              .finally(() => setTrBusy(false));
+          }}
+        >
+          <Languages className="h-3 w-3" /> {t("guide_translate")}
         </Btn>
       </div>
       {err && <div className="text-[11px] text-red-400">{err}</div>}

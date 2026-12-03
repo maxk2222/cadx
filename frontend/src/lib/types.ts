@@ -143,6 +143,9 @@ export interface VersionSummary {
   resolved_mode: "cad" | "mesh" | "hybrid" | "topopt" | null;
   /** non-null while this version is the user-verified master of its part */
   accepted_at?: string | null;
+  /** manual "passed" mark on guide runs — AR sync shows accepted AND passed
+   * (status succeeded or this flag) guide versions only */
+  guide_passed_at?: string | null;
   created_at: string;
   thumbnail_url: string | null;
   /** newest non-terminal job on this version — live step/iteration state */
@@ -1624,4 +1627,16 @@ export interface GuideVariantResult {
   variant: string;
   applied: number;
   steps: GuideStepDetail[];
+}
+
+export interface GuideTranslateResult {
+  ok: boolean;
+  /** child version carrying the translated guide */
+  version_id: string;
+  part_id: string;
+  /** per-language guide entity id the child published as (guide-<pid>-<lang>) */
+  guide_id: string | null;
+  language: string;
+  variant: string;
+  applied: number;
 }

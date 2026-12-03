@@ -161,6 +161,57 @@ class GuideRepository:
             return None
         return self._row_to_doc(row, fallback_guide_id=row.guide_id)
 
+    def find_by_source_version_id(self, version_id: Any) -> dict[str, Any] | None:
+        """The guide doc whose published content came from this version —
+        the identity check edit-routes use before republishing."""
+        with _sessionmaker()() as s:
+            row = s.exec(
+                select(Guide).where(Guide.source_version_id == version_id)
+            ).first()
+        if row is None:
+            return None
+        return self._row_to_doc(row, fallback_guide_id=row.guide_id)
+
+    def ar_visible_ids(self) -> set[str]:
+        """guideIds a headset may see.
+
+        Pipeline-published guides (``source_version_id`` set) need their
+        source version BOTH user-accepted AND passed (succeeded, or
+        manually marked via ``guide_passed_at``) — unaccepted fresh runs
+        and non-reviewed [FEHLER] publishes stay off the glasses.
+        Client-authored docs (pushed via CAS, no pipeline provenance)
+        remain visible — they never went through a run to gate on."""
+        from sqlalchemy import or_
+        from sqlmodel import col
+
+        from kiara.db.models import Version
+
+        with _sessionmaker()() as s:
+            rows = s.exec(
+                select(Guide.guide_id)
+                .join(
+                    Version,
+                    Guide.source_version_id == Version.id,  # type: ignore[arg-type]
+                    isouter=True,
+                )
+                .where(
+                    or_(
+                        col(Guide.source_version_id).is_(None),
+                        (
+                            col(Version.accepted_at).is_not(None)
+                            & or_(
+                                col(Version.status) == "succeeded",
+                                col(Version.guide_passed_at).is_not(None),
+                            )
+                        ),
+                    )
+                )
+            ).all()
+        return {str(g) for g in rows}
+
+    def is_ar_visible(self, guide_id: str) -> bool:
+        return str(guide_id) in self.ar_visible_ids()
+
     # ── row-level locking for the mutation primitive ─────────────────────────
 
     @contextmanager

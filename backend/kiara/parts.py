@@ -163,7 +163,13 @@ async def set_version_accepted(db: Any, v: Version, accepted: bool) -> None:
 
     At most one version per part is accepted — accepting clears every other
     version in the same part in the same transaction (last writer wins).
-    The caller commits. Idempotent: re-accepting refreshes the timestamp."""
+    The caller commits. Idempotent: re-accepting refreshes the timestamp.
+
+    Guide versions: accepting also republishes the project's AR guide from
+    THIS version's run output — acceptance selects which run the headset
+    sees, so the published document must be the accepted one's projection.
+    Un-accepting needs no publish: the pull-time visibility rule
+    (source_version accepted + passed) hides it on the next sync."""
     if accepted:
         await db.execute(
             sa_update(Version)
@@ -171,8 +177,41 @@ async def set_version_accepted(db: Any, v: Version, accepted: bool) -> None:
             .values(accepted_at=None)
         )
         v.accepted_at = utcnow()
+        if str(v.kind) == "guide":
+            await _republish_guide_version(v)
     else:
         v.accepted_at = None
+
+
+async def _republish_guide_version(v: Version) -> None:
+    """Publish version ``v``'s guide output into its guide entity.
+
+    Runs the blocking publish in a thread against the guide repository's
+    own sync engine — independent of the caller's uncommitted session
+    (worst case a later rollback leaves source_version pointing at a
+    non-accepted version, which the pull filter hides anyway)."""
+    import asyncio
+
+    from kiara.guides.publish import ar_status_of, guide_id_for_version, publish_run_dir
+
+    guide_dir = storage.version_dir(v.project_id, v.id) / "guide"
+    try:
+        await asyncio.to_thread(
+            publish_run_dir,
+            guide_dir,
+            project_id=v.project_id,
+            version_id=v.id,
+            status=ar_status_of(v),
+            guide_id=(v.params or {}).get("guide_id") or guide_id_for_version(v),
+        )
+    except Exception as exc:
+        # publish failure must not break acceptance — the version row is the
+        # source of truth; the doc catches up on the next republish
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "guide.accept_republish_failed version=%s error=%s", v.id, exc
+        )
 
 
 async def delete_versions_leaf(db: Any, versions: list[Version]) -> None:

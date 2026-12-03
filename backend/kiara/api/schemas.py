@@ -486,6 +486,9 @@ class VersionUpdate(BaseModel):
     # set/unset the user-verified master flag — accepting clears every other
     # version in the same part (one master per part)
     accepted: bool | None = None
+    # guide versions only: manual "passed" mark — AR visibility requires an
+    # accepted source version that is succeeded OR marked passed this way
+    guide_passed: bool | None = None
 
 
 class VersionSummary(BaseModel):
@@ -505,6 +508,8 @@ class VersionSummary(BaseModel):
     resolved_mode: str | None = None
     # non-null while this version is the user-verified master of its part
     accepted_at: datetime | None = None
+    # guide versions: manual "passed" mark for a needs_review run
+    guide_passed_at: datetime | None = None
     created_at: datetime
     thumbnail_url: str | None = None
     # newest non-terminal job on this version (queued/running/waiting) —

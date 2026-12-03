@@ -225,9 +225,20 @@ class GuideState(BaseModel):
     annotations: list[dict] = Field(default_factory=list)
     # rewritten text variants — key "<audience>:<language>" (plus
     # "_original": the pre-rewrite snapshot), each a list of
-    # {number,title,text,display_text}. The canonical steps always carry
-    # the LAST applied variant so unity_guide.json stays current.
+    # {number,title,text,display_text,safety_hint,sub_texts}. The canonical
+    # steps always carry the LAST applied variant so unity_guide.json stays
+    # current.
     variants: dict[str, list[dict]] = Field(default_factory=dict)
+    # per-variant non-step fields, same keys as `variants` (+ "_original"):
+    # {"title","parts_label","annotations":[{index,text,label}]} — kept
+    # separate so the step-row shape consumers already parse stays stable
+    variant_extras: dict[str, dict] = Field(default_factory=dict)
+    # display title override — set by the rewrite/translate pass; empty =
+    # derive from the source pdf stem at emit time
+    title: str = ""
+    # localized "Teile:"-style label for the required-parts text field —
+    # rewrite sets it in the target language; empty = language default
+    parts_label: str = ""
     missions_done: list[str] = Field(default_factory=list)
     missions_failed: list[str] = Field(default_factory=list)
     # deterministic plan-lint history per reopen cycle — blocker/warning

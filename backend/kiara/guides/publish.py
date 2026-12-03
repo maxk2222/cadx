@@ -43,6 +43,25 @@ def guide_id_for_project(project_id: Any) -> str:
     return f"guide-{pid}" if pid else f"guide-{uuid.uuid4()}"
 
 
+def guide_id_for_version(v: Any) -> str:
+    """Which guide entity a guide VERSION publishes under — the base
+    ``guide-<project>`` for original runs, ``guide-<project>-<lang>`` for
+    translated child versions (``options["guide_variant_lang"]``)."""
+    base = guide_id_for_project(getattr(v, "project_id", None))
+    lang = str((getattr(v, "options", None) or {}).get("guide_variant_lang") or "").strip()
+    return f"{base}-{lang}" if lang else base
+
+
+def ar_status_of(v: Any) -> str:
+    """The publish-status a guide version maps to: a manually passed or
+    succeeded run publishes plainly, needs_review stays flagged, anything
+    else is unpublishable (publish_run_dir gates on it)."""
+    status = str(getattr(v, "status", "") or "")
+    if status == "succeeded" or getattr(v, "guide_passed_at", None) is not None:
+        return "succeeded"
+    return status
+
+
 def _guide_tree(guide_id: str) -> Path:
     root = guide_dir(guide_id)
     for sub in ("cad_models", "images", "videos", "audio", "hands", "media",
@@ -193,12 +212,13 @@ def publish_guide(
     version_id: Any,
     title: str = "",
     failed: bool = False,
+    guide_id: str | None = None,
 ) -> dict[str, Any]:
     """Materialize + emit + commit the project's guide document.
 
     SYNC (blocking FS + DB) — callers run it via run_in_threadpool /
     asyncio.to_thread. Returns the stored document."""
-    guide_id = guide_id_for_project(project_id)
+    guide_id = guide_id or guide_id_for_project(project_id)
     _guide_tree(guide_id)
 
     cad_names = _materialize_cad_models(state, guide_id)
@@ -235,6 +255,10 @@ def publish_guide(
 
 
 def _title_for(state: Any) -> str:
+    # an explicit display title (translated child versions set theirs in
+    # the rewrite pass) wins over the pdf-stem default
+    if str(getattr(state, "title", "") or "").strip():
+        return str(state.title).strip()
     doc_name = ""
     if state.document is not None and state.document.pdf_path:
         doc_name = state.document.pdf_path.rsplit("/", 1)[-1]
@@ -247,6 +271,7 @@ def publish_run_dir(
     project_id: Any,
     version_id: Any,
     status: str,
+    guide_id: str | None = None,
 ) -> dict[str, Any] | None:
     """Worker-side entry: load the saved GuideState from the run's state dir
     and publish it. SYNC — invoke via asyncio.to_thread/run_in_threadpool.
@@ -271,4 +296,26 @@ def publish_run_dir(
         project_id=project_id,
         version_id=version_id,
         failed=(status == "needs_review"),
+        guide_id=guide_id,
+    )
+
+
+def republish_version(v: Any) -> dict[str, Any] | None:
+    """Re-emit + republish version ``v``'s guide — ONLY when ``v`` is the
+    version its guide entity was last published from. Editing another run
+    of the same project must not overwrite the (possibly accepted)
+    document headsets see. SYNC — invoke via to_thread/run_in_threadpool.
+    """
+    from kiara import storage
+    from kiara.guides.repository import guide_repository
+
+    src = guide_repository.find_by_source_version_id(v.id)
+    if src is None:
+        return None
+    return publish_run_dir(
+        storage.version_dir(v.project_id, v.id) / "guide",
+        project_id=v.project_id,
+        version_id=v.id,
+        status=ar_status_of(v),
+        guide_id=str(src.get("guideId") or "") or None,
     )

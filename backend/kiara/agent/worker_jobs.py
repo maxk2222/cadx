@@ -978,14 +978,25 @@ async def run_guide_job(ctx: dict[str, Any], payload: dict[str, Any]) -> dict[st
         # document (web-suite parity): succeeded ships plainly, needs_review
         # ships flagged [FEHLER], failed publishes nothing.
         try:
-            from kiara.guides.publish import publish_run_dir
+            from kiara.guides.publish import guide_id_for_version, publish_run_dir
 
             stored = await asyncio.to_thread(
                 publish_run_dir,
                 guide_dir,
                 project_id=version.project_id,
                 version_id=version.id,
-                status=outcome.status,
+                # outcome.status is the verdict (version.status isn't
+                # terminal yet here); a guide_passed_at the user marked
+                # while the run was still going upgrades it to shippable
+                status=(
+                    "succeeded"
+                    if outcome.status == "succeeded"
+                    or version.guide_passed_at is not None
+                    else outcome.status
+                ),
+                # translated child versions publish under their own
+                # guide-<pid>-<lang> entity, originals under the base id
+                guide_id=guide_id_for_version(version),
             )
             if stored is not None:
                 params = dict(version.params or {})

@@ -221,6 +221,10 @@ class Version(SQLModel, table=True):
     usage: dict[str, Any] = SField(default_factory=dict, sa_column=Column(JSON))
     error: str | None = None
     accepted_at: datetime | None = None  # user-verified master version (max one per part)
+    # guide runs only: manual "passed" mark — a needs_review run the user
+    # verified as shippable. AR visibility requires status==succeeded OR
+    # this flag, on the accepted source version.
+    guide_passed_at: datetime | None = None
     created_at: datetime = SField(default_factory=utcnow)
 
 

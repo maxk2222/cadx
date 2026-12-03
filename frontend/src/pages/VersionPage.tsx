@@ -220,6 +220,19 @@ export default function VersionPage() {
     onError: (e) => toast(errMsg(e), "error"),
   });
 
+  const passed = useMutation({
+    mutationFn: (flag: boolean) => api.updateVersion(id, { guide_passed: flag }),
+    onSuccess: (nv) => {
+      qc.invalidateQueries({ queryKey: ["version", id] });
+      qc.invalidateQueries({ queryKey: ["versions", v?.project_id] });
+      toast(
+        t(nv.guide_passed_at ? "passed_toast" : "unpassed_toast"),
+        "success"
+      );
+    },
+    onError: (e) => toast(errMsg(e), "error"),
+  });
+
   const del = useMutation({
     mutationFn: () => api.deleteVersion(id),
     onSuccess: () => {
@@ -304,6 +317,12 @@ export default function VersionPage() {
           onDelete={() => setDeleteOpen(true)}
           onToggleAccept={() => accept.mutate(!v.accepted_at)}
           acceptBusy={accept.isPending}
+          onTogglePassed={
+            v.kind === "guide"
+              ? () => passed.mutate(!v.guide_passed_at)
+              : undefined
+          }
+          passedBusy={passed.isPending}
         />
 
         <div className="mb-3 text-sm text-muted">{v.prompt}</div>

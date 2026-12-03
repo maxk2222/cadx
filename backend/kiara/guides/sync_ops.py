@@ -262,7 +262,10 @@ def sync_guide_cas(
 
 def get_guide_meta(guide_id: str) -> GuideMetaResponse:
     doc = guide_repository.find_by_guide_id(guide_id)
-    if not doc:
+    # the pull path only serves AR-visible (accepted + passed) guides — an
+    # invisible guide's meta answers 404 just like a missing one, so a
+    # client holding a stale copy learns it is no longer offered
+    if not doc or not guide_repository.is_ar_visible(guide_id):
         raise FileNotFoundError("Guide not found")
 
     meta = mutation.guide_meta(doc)
@@ -277,7 +280,7 @@ def get_guide_meta(guide_id: str) -> GuideMetaResponse:
 
 def get_single_guide(guide_id: str) -> GuideSchemaForDB:
     guide_doc = guide_repository.find_by_guide_id(guide_id)
-    if not guide_doc:
+    if not guide_doc or not guide_repository.is_ar_visible(guide_id):
         raise FileNotFoundError(f"Anleitung mit guideId '{guide_id}' nicht gefunden.")
 
     return GuideSchemaForDB.model_validate(serialize_guide(guide_doc))
@@ -287,14 +290,22 @@ def get_guides_to_pull(request: ClientSyncRequest) -> list[GuideSchemaForDB]:
     """
     Pull SELECTION — which server guides to offer the client for download.
 
+    Only AR-visible guides are offered: guides whose published source
+    version is accepted AND passed (succeeded, or manually marked). A guide
+    the server stopped offering is never pushed as an update again — the
+    protocol has no retract, so the client's stale copy simply goes quiet.
+
     This is not a conflict decision (§7f.8): the conflict is decided by the CAS on push and by the
     clean/dirty dialog on pull (§7e). When the client reports the version it holds, that decides;
     `updatedAt` survives only as a fallback for a legacy client that reports no version.
     """
     client_guides_map = {guide.guideId: guide for guide in request.localGuides}
     guides_to_send: list[GuideSchemaForDB] = []
+    visible = guide_repository.ar_visible_ids()
 
     for server_guide_doc in guide_repository.find_all():
+        if str(server_guide_doc.get("guideId") or "") not in visible:
+            continue
         server_guide = GuideSchemaForDB.model_validate(serialize_guide(server_guide_doc))
 
         client_info = client_guides_map.get(server_guide.guideId)

@@ -86,6 +86,16 @@ _ACTION_TYPE_MAP = {
     "prep": "prepare",
 }
 
+# localized label for the required-parts text field — rewrite/translate
+# sets `state.parts_label` in the target language; this is the fallback
+_PARTS_LABEL_DEFAULT = {"de": "Teile"}
+
+
+def _parts_label(state: Any) -> str:
+    return str(getattr(state, "parts_label", "") or "").strip() or _PARTS_LABEL_DEFAULT.get(
+        str(getattr(state, "language", "de") or "de").lower(), "Parts"
+    )
+
 
 def _uuid5(seed: str) -> str:
     """Deterministic object identity — uuid5(DNS, seed).
@@ -805,6 +815,7 @@ def _step_annotation_texts(
             apos,
         )
         a_obj["sourceUnits"] = "m"
+        a_obj["role"] = "annotation"
         if an.get("color"):
             a_obj["color"] = str(an["color"])
         size = an.get("size")
@@ -944,6 +955,7 @@ def build_guide_doc(
         text_pos = _v3(ui_pos["x"] - TEXT_X_OFFSET_M, ui_pos["y"], ui_pos["z"])
         text_obj = _build_text_field(step_idx, obj_num, step_text, step_idx, text_pos)
         text_obj["sourceUnits"] = "m"
+        text_obj["role"] = "instruction"
         objects.append(text_obj)
 
         # 1b. required-part names — second text field directly below the
@@ -965,9 +977,11 @@ def build_guide_doc(
             obj_num += 1
             parts_pos = _v3(text_pos["x"], text_pos["y"] - 0.11, text_pos["z"])
             parts_obj = _build_text_field(
-                step_idx, obj_num, "Teile: " + ", ".join(part_names), step_idx, parts_pos
+                step_idx, obj_num, f"{_parts_label(state)}: " + ", ".join(part_names),
+                step_idx, parts_pos,
             )
             parts_obj["sourceUnits"] = "m"
+            parts_obj["role"] = "parts"
             objects.append(parts_obj)
 
         # 2. arrows — joint approach evidence + user annotation arrows

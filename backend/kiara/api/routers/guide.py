@@ -7,6 +7,7 @@ shipped artifact always mirrors the edited state.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from pathlib import Path
 from typing import Any
@@ -65,6 +66,21 @@ def _regen_unity(state: GuideState, guide_dir: Path) -> None:
         # state.json stays authoritative — a unity rebuild hiccup must not
         # lose the edit
         log.warning("guide.unity_regen_failed", error=str(exc)[:200])
+
+
+async def _republish_if_source(v: Version, guide_dir: Path) -> None:
+    """Push an edit into the published AR document — but ONLY when ``v`` is
+    the version its guide entity was published from. Editing another run
+    of the same project must not overwrite the (possibly accepted)
+    document headsets see."""
+    from kiara.guides.publish import republish_version
+
+    try:
+        await anyio.to_thread.run_sync(republish_version, v)
+    except Exception as exc:
+        # publish is downstream of the edit — a hiccup must not fail the
+        # request; the doc catches up on the next republish
+        log.warning("guide.republish_failed", error=str(exc)[:200])
 
 
 def _media_files(guide_dir: Path) -> list[str]:
@@ -232,6 +248,7 @@ async def patch_instance(
     state.save(guide_dir)
     _regen_unity(state, guide_dir)
     _regen_glb(state, guide_dir)
+    await _republish_if_source(v, guide_dir)
     return {
         "ok": True,
         "id": iid,
@@ -302,6 +319,7 @@ async def add_instance(
     state.save(guide_dir)
     _regen_unity(state, guide_dir)
     _regen_glb(state, guide_dir)
+    await _republish_if_source(v, guide_dir)
     return {
         "ok": True,
         "id": iid,
@@ -341,6 +359,7 @@ async def delete_instance(
     state.save(guide_dir)
     _regen_unity(state, guide_dir)
     _regen_glb(state, guide_dir)
+    await _republish_if_source(v, guide_dir)
     return {"ok": True, "id": iid, "instances": len(asm.instances)}
 
 
@@ -414,6 +433,7 @@ async def patch_step(
             step.media_image = str((guide_dir / "output" / "media" / name).resolve())
     state.save(guide_dir)
     _regen_unity(state, guide_dir)
+    await _republish_if_source(v, guide_dir)
     return _step_out(step, state_umlaut_map(state))
 
 
@@ -472,6 +492,7 @@ async def add_step(
     state.steps.sort(key=lambda s: s.number)
     state.save(guide_dir)
     _regen_unity(state, guide_dir)
+    await _republish_if_source(v, guide_dir)
     return {"ok": True, "step": _step_out(state.step_by_number(no), state_umlaut_map(state))}
 
 
@@ -499,6 +520,7 @@ async def delete_step(
     _renumber(state, -1, number + 1)
     state.save(guide_dir)
     _regen_unity(state, guide_dir)
+    await _republish_if_source(v, guide_dir)
     return {"ok": True, "deleted": number, "steps": len(state.steps)}
 
 
@@ -536,6 +558,7 @@ async def rewrite_guide(
 
     state.save(guide_dir)
     _regen_unity(state, guide_dir)
+    await _republish_if_source(v, guide_dir)
     return {
         "ok": True,
         "audience": body.audience,
@@ -561,21 +584,14 @@ async def apply_variant(
     if not v:
         raise HTTPException(404, "version not found")
     state, guide_dir = _guide_ctx(v)
-    rows = state.variants.get(body.key)
-    if rows is None:
+    if body.key not in state.variants:
         raise HTTPException(404, f"unknown variant '{body.key}'")
-    by_no = {int(r["number"]): r for r in rows}
-    applied = 0
-    for s in state.steps:
-        r = by_no.get(s.number)
-        if r is None:
-            continue
-        s.title = str(r.get("title") or s.title)
-        s.text = str(r.get("text") or s.text)
-        s.display_text = str(r.get("display_text") or s.display_text)
-        applied += 1
+    from kiara.guide.rewrite import apply_variant_payload
+
+    applied = apply_variant_payload(state, body.key)
     state.save(guide_dir)
     _regen_unity(state, guide_dir)
+    await _republish_if_source(v, guide_dir)
     return {"ok": True, "variant": body.key, "applied": applied,
             "steps": [_step_out(s, state_umlaut_map(state)) for s in state.steps]}
 
@@ -847,6 +863,7 @@ async def add_annotation(
     state.annotations.append(ann)
     state.save(guide_dir)
     _regen_unity(state, guide_dir)
+    await _republish_if_source(v, guide_dir)
     return {"ok": True, "index": len(state.annotations) - 1, "annotation": ann}
 
 
@@ -891,6 +908,7 @@ async def patch_annotation(
             ann.pop("size", None)
     state.save(guide_dir)
     _regen_unity(state, guide_dir)
+    await _republish_if_source(v, guide_dir)
     return {"ok": True, "index": idx, "annotation": ann}
 
 
@@ -906,6 +924,7 @@ async def delete_annotation(
     state.annotations.pop(idx)
     state.save(guide_dir)
     _regen_unity(state, guide_dir)
+    await _republish_if_source(v, guide_dir)
     return {"ok": True, "annotations": len(state.annotations)}
 
 
@@ -963,6 +982,168 @@ async def upload_guide_media(
 
 class MediaFromAsset(BaseModel):
     asset_id: uuid.UUID
+
+
+class TranslateIn(BaseModel):
+    language: str = Field(min_length=2, max_length=40)
+
+
+_LANG_SLUG = re.compile(r"[^a-z0-9]+")
+
+
+@router.post("/versions/{version_id}/guide/translate")
+async def translate_guide_version(
+    version_id: uuid.UUID, body: TranslateIn, db: AsyncSession = Depends(get_session)
+):
+    """Translate the whole guide into a NEW child version — every text
+    field (steps incl. safety hints + sub-steps, annotation placards and
+    arrow labels, title, parts label) lands in the target language while
+    the source version stays untouched.
+
+    The child lives under its OWN part (`<part> (lang)`) so acceptance —
+    and therefore AR visibility — is independent per language, and it
+    publishes as its own AR entity `guide-<project>-<lang>`."""
+    v = await db.get(Version, version_id)
+    if not v:
+        raise HTTPException(404, "version not found")
+    state, guide_dir = _guide_ctx(v)
+    if not state.steps:
+        raise HTTPException(400, "guide has no steps to translate")
+
+    lang = _LANG_SLUG.sub("-", body.language.strip().lower()).strip("-")
+    if not lang:
+        raise HTTPException(422, "language required")
+    if lang == str(state.language or "").strip().lower():
+        raise HTTPException(400, f"guide is already in '{lang}'")
+
+    from kiara import parts as parts_svc
+    from kiara.db.models import Part, VersionStatus
+    from kiara.guide.rewrite import apply_rewrite
+    from kiara.guides import mutation
+    from kiara.guides.persistence import now_iso
+    from kiara.guides.publish import guide_id_for_project, guide_id_for_version, publish_guide
+    from kiara.guides.repository import guide_repository
+    from kiara.llm.client import make_llm
+    from kiara.runtime_config import runtime_from_db_or_default
+    from kiara.spawn import next_version_number
+
+    # 1. child part + version — a separate part keeps original and
+    #    translation independently acceptable (per-part master rule)
+    parent_part = await db.get(Part, v.part_id)
+    child_part = await parts_svc.create_part(
+        db, v.project_id, name=f"{(parent_part.name if parent_part else 'AR-Guide')} ({lang})"[:120]
+    )
+    child = Version(
+        project_id=v.project_id,
+        part_id=child_part.id,
+        parent_id=v.id,
+        number=await next_version_number(db, child_part.id),
+        kind=v.kind,
+        prompt=f"{v.prompt} [{lang}]",
+        asset_ids=list(v.asset_ids or []),
+        options={**(v.options or {}), "guide_variant_lang": lang, "guide_language": lang},
+        params={
+            **(v.params or {}),
+            "guide_id": f"{guide_id_for_project(v.project_id)}-{lang}",
+        },
+        status=VersionStatus.succeeded,
+    )
+    db.add(child)
+    await db.flush()
+
+    # 2. copy the durable guide tree; rebase every path that pointed into
+    #    the parent's dir (part meshes, media, page renders) — external
+    #    paths (asset store, version exports) stay shared
+    child_dir = storage.version_dir(v.project_id, child.id) / "guide"
+    try:
+
+        def _copy_state() -> None:
+            import shutil
+
+            storage.ensure(child_dir.parent)
+            shutil.copytree(guide_dir, child_dir)
+            # rebase paths pointing into the parent's dir onto the copy —
+            # external paths (asset store, exports) stay shared
+            p = child_dir / "state.json"
+            p.write_text(
+                p.read_text(encoding="utf-8").replace(str(guide_dir), str(child_dir)),
+                encoding="utf-8",
+            )
+
+        await anyio.to_thread.run_sync(_copy_state)
+    except Exception as exc:
+        raise HTTPException(500, f"guide copy failed: {str(exc)[:200]}") from exc
+    cstate = GuideState.load(child_dir)
+    if cstate is None:
+        raise HTTPException(500, "copied guide state failed to load")
+    cstate.guide_version_id = str(child.id)
+    cstate.language = lang
+    cstate.language_locked = True
+
+    # 3. translate every text field via the shared rewrite pass
+    runtime = await runtime_from_db_or_default()
+    llm = make_llm(runtime)
+    try:
+        out = await apply_rewrite(
+            cstate,
+            audience=cstate.audience or "intermediate",
+            language=lang,
+            llm=llm,
+        )
+    except Exception as exc:
+        log.warning("guide.translate_failed", error=str(exc)[:300])
+        raise HTTPException(502, f"translation failed: {str(exc)[:200]}") from exc
+    cstate.save(child_dir)
+    _regen_unity(cstate, child_dir)
+    _regen_glb(cstate, child_dir)
+    await db.commit()
+
+    # 4. publish under the per-language guide id + mirror the translated
+    #    steps into the BASE doc's translations subtree (derived write —
+    #    the base's authoring revision stays valid for editing clients)
+    lang_gid = guide_id_for_version(child)
+    try:
+        stored = await anyio.to_thread.run_sync(
+            lambda: publish_guide(
+                cstate,
+                project_id=v.project_id,
+                version_id=child.id,
+                guide_id=lang_gid,
+            )
+        )
+        base_gid = guide_id_for_project(v.project_id)
+        if lang_gid != base_gid and guide_repository.find_by_guide_id(base_gid):
+            snapshot = {
+                "title": stored.get("title"),
+                "steps": stored.get("steps"),
+                "language": lang,
+                "translatedAt": now_iso(),
+                "model": "kiara",
+                "unityGuidePath": stored.get("unityGuidePath"),
+            }
+
+            def _merge(current: dict) -> dict:
+                merged = dict(current)
+                tr = dict(merged.get("translations") or {})
+                tr[lang] = snapshot
+                merged["translations"] = tr
+                return merged
+
+            await anyio.to_thread.run_sync(
+                lambda: mutation.mutate_guide(base_gid, _merge, derived_only=True)
+            )
+    except Exception as exc:
+        log.warning("guide.translate_publish_failed", error=str(exc)[:200])
+
+    return {
+        "ok": True,
+        "version_id": str(child.id),
+        "part_id": str(child_part.id),
+        "guide_id": lang_gid,
+        "language": lang,
+        "variant": out["key"],
+        "applied": out["applied"],
+    }
 
 
 @router.post("/versions/{version_id}/guide/media/from-asset")

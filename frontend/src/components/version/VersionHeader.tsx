@@ -1,4 +1,4 @@
-import { BadgeCheck, BookOpenCheck, Gauge, GitCompareArrows, Package, Pencil, Trash2 } from "lucide-react";
+import { BadgeCheck, BookOpenCheck, Gauge, GitCompareArrows, Package, Pencil, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -25,6 +25,8 @@ export default function VersionHeader({
   onDelete,
   onToggleAccept,
   acceptBusy,
+  onTogglePassed,
+  passedBusy,
 }: {
   v: VersionDetail;
   projectName: string | undefined;
@@ -42,6 +44,10 @@ export default function VersionHeader({
   /** toggle the user-verified master flag (one per part) */
   onToggleAccept: () => void;
   acceptBusy?: boolean;
+  /** guide-only: manual "passed" mark — AR sync shows the accepted guide
+   *  only when its run succeeded or was marked passed by hand */
+  onTogglePassed?: () => void;
+  passedBusy?: boolean;
 }) {
   const { t } = useTranslation("version");
   const [nameEdit, setNameEdit] = useState(false);
@@ -154,30 +160,48 @@ export default function VersionHeader({
             <BadgeCheck className="h-3 w-3" /> {t("master_badge")}
           </Chip>
         )}
+        {v.kind === "guide" && v.guide_passed_at && (
+          <Chip tone="green" title={t("passed_title")}>
+            <ShieldCheck className="h-3 w-3" /> {t("passed_badge")}
+          </Chip>
+        )}
         <span className="flex-1" />
+        <Btn
+          variant={v.accepted_at ? "success" : "subtle"}
+          size="sm"
+          aria-pressed={!!v.accepted_at}
+          title={v.accepted_at ? t("unaccept_title") : t("accept_title")}
+          busy={acceptBusy}
+          onClick={onToggleAccept}
+        >
+          <BadgeCheck className="h-3.5 w-3.5" />
+          {v.accepted_at ? t("unaccept") : t("accept")}
+        </Btn>
+        {v.kind === "guide" && onTogglePassed && (
+          <Btn
+            variant={v.guide_passed_at ? "success" : "subtle"}
+            size="sm"
+            aria-pressed={!!v.guide_passed_at}
+            title={
+              v.guide_passed_at ? t("unpass_title") : t("pass_title")
+            }
+            busy={passedBusy}
+            onClick={onTogglePassed}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            {v.guide_passed_at ? t("unpass") : t("mark_passed")}
+          </Btn>
+        )}
         {v.kind !== "guide" && (
-          <>
-            <Btn
-              variant={v.accepted_at ? "success" : "subtle"}
-              size="sm"
-              aria-pressed={!!v.accepted_at}
-              title={v.accepted_at ? t("unaccept_title") : t("accept_title")}
-              busy={acceptBusy}
-              onClick={onToggleAccept}
-            >
-              <BadgeCheck className="h-3.5 w-3.5" />
-              {v.accepted_at ? t("unaccept") : t("accept")}
-            </Btn>
-            <Btn
-              variant="subtle"
-              size="sm"
-              aria-pressed={compareOpen}
-              title={canCompare ? t("compare_title") : t("compare_none")}
-              onClick={onToggleCompare}
-            >
-              <GitCompareArrows className="h-3.5 w-3.5" /> {t("compare")}
-            </Btn>
-          </>
+          <Btn
+            variant="subtle"
+            size="sm"
+            aria-pressed={compareOpen}
+            title={canCompare ? t("compare_title") : t("compare_none")}
+            onClick={onToggleCompare}
+          >
+            <GitCompareArrows className="h-3.5 w-3.5" /> {t("compare")}
+          </Btn>
         )}
         <OverflowMenu
           title={t("more_actions")}

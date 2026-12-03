@@ -46,6 +46,7 @@ from kiara.db.models import (
     JobType,
     Project,
     Version,
+    utcnow,
 )
 from kiara.spawn import (
     SpawnError,
@@ -126,6 +127,7 @@ async def _summary(
         gen_mode=v.gen_mode,
         resolved_mode=v.resolved_mode,
         accepted_at=v.accepted_at,
+        guide_passed_at=v.guide_passed_at,
         created_at=v.created_at,
         thumbnail_url=f"/api/artifacts/{t.id}/file" if t else None,
         active_job=_active_job_dict(active_job),
@@ -545,7 +547,22 @@ async def update_version(
     if body.accepted is not None:
         # one master per part — the service clears siblings atomically
         await parts_svc.set_version_accepted(db, v, body.accepted)
+    if body.guide_passed is not None:
+        if str(v.kind) != "guide":
+            raise HTTPException(422, "guide_passed only applies to guide versions")
+        # manual "passed" mark — a needs_review run the user verified as
+        # shippable; AR visibility = accepted source version AND passed
+        v.guide_passed_at = utcnow() if body.guide_passed else None
     await db.commit()
+    if body.guide_passed is not None:
+        # the published doc's [FEHLER] flag derives from the run status —
+        # marking passed republishes plainly (unmarking restores the flag)
+        import asyncio
+
+        from kiara.guides.publish import republish_version
+
+        with contextlib.suppress(Exception):
+            await asyncio.to_thread(republish_version, v)
     await db.refresh(v)
     return await _detail(v, db)
 

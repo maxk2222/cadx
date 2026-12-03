@@ -19,6 +19,7 @@ import type {
   GuideRewriteResult,
   GuideStepDetail,
   GuideStepPatch,
+  GuideTranslateResult,
   GuideVariantResult,
   Job,
   JobListItem,
@@ -257,6 +258,11 @@ export const api = {
       `/versions/${vid}/guide/variant`,
       json({ key })
     ),
+  translateGuide: (vid: string, language: string) =>
+    req<GuideTranslateResult>(
+      `/versions/${vid}/guide/translate`,
+      json({ language })
+    ),
   addGuideStep: (vid: string, body: { insert_at?: number; title?: string; text?: string; display_text?: string }) =>
     req<{ ok: boolean; step: GuideStepDetail }>(
       `/versions/${vid}/guide/steps`,
@@ -319,7 +325,7 @@ export const api = {
       `/versions/${vid}/guide/media/from-asset`,
       json({ asset_id })
     ),
-  updateVersion: (id: string, body: { name?: string; accepted?: boolean }) =>
+  updateVersion: (id: string, body: { name?: string; accepted?: boolean; guide_passed?: boolean }) =>
     req<VersionDetail>(`/versions/${id}`, patch(body)),
   compareVersions: (vid: string, otherId: string) =>
     req<CompareResult>(`/versions/${vid}/compare/${otherId}`),

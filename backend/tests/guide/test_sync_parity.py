@@ -598,3 +598,286 @@ def test_needs_review_publishes_fehler(tmp_path):
     )
     assert r is not None and r["title"].startswith("[FEHLER]")
     assert publish_run_dir(state_dir, project_id=uuid.uuid4(), version_id=uuid.uuid4(), status="failed") is None
+
+
+# ── AR visibility: accepted source version AND passed ─────────────────────────
+
+
+def _version_row(**kw) -> object:
+    """Insert a Version row via the repository's own SYNC session — the
+    visibility join reads exactly these tables."""
+    from kiara.db.models import Version
+    from kiara.guides.repository import _sessionmaker
+
+    v = Version(
+        id=kw.pop("id", None) or uuid.uuid4(),
+        project_id=kw.pop("project_id", None) or uuid.uuid4(),
+        part_id=kw.pop("part_id", None) or uuid.uuid4(),
+        number=kw.pop("number", 1),
+        kind=kw.pop("kind", "guide"),
+        status=kw.pop("status", "succeeded"),
+        accepted_at=kw.pop("accepted_at", None),
+        guide_passed_at=kw.pop("guide_passed_at", None),
+        **kw,
+    )
+    with _sessionmaker()() as s:
+        s.add(v)
+        s.commit()
+    return v
+
+
+def test_ar_visibility_rule(tmp_path):
+    """A guide shows on the glasses iff the version it was published from is
+    BOTH user-accepted AND passed — succeeded, or needs_review with the
+    manual passed mark. Anything else is filtered from every pull path."""
+    from kiara.db.models import Version, utcnow
+    from kiara.guides.publish import publish_guide
+    from kiara.guides.repository import _sessionmaker, guide_repository
+    from kiara.guides.sync_ops import get_guide_meta, get_single_guide
+
+    pid, vid = uuid.uuid4(), uuid.uuid4()
+    publish_guide(_fake_state(tmp_path), project_id=pid, version_id=vid, title="Vis")
+    gid = f"guide-{pid}"
+    _version_row(id=vid, project_id=pid, status="succeeded")
+
+    # published but not accepted → hidden even though the run succeeded
+    assert gid not in guide_repository.ar_visible_ids()
+
+    with _sessionmaker()() as s:
+        v = s.get(Version, vid)
+        v.accepted_at = utcnow()
+        s.commit()
+    assert gid in guide_repository.ar_visible_ids()
+    assert get_single_guide(gid).guideId == gid
+
+    # a needs_review source is NOT "passed" — hidden even while accepted
+    with _sessionmaker()() as s:
+        v = s.get(Version, vid)
+        v.status = "needs_review"
+        s.commit()
+    assert gid not in guide_repository.ar_visible_ids()
+
+    # the manual passed mark restores visibility for the needs_review run
+    with _sessionmaker()() as s:
+        v = s.get(Version, vid)
+        v.guide_passed_at = utcnow()
+        s.commit()
+    assert gid in guide_repository.ar_visible_ids()
+    assert get_guide_meta(gid).guideId == gid
+
+    # un-accepting hides it again — passed alone is not enough
+    with _sessionmaker()() as s:
+        v = s.get(Version, vid)
+        v.accepted_at = None
+        s.commit()
+    assert gid not in guide_repository.ar_visible_ids()
+    with pytest.raises(FileNotFoundError):
+        get_single_guide(gid)
+    with pytest.raises(FileNotFoundError):
+        get_guide_meta(gid)
+
+
+def test_republish_version_source_gate(tmp_path):
+    """republish_version re-emits ONLY the version the guide doc was last
+    published from — edits on sibling runs must not clobber the AR doc.
+    And a manual passed mark republishes plainly (the [FEHLER] flag drops)."""
+    from types import SimpleNamespace
+
+    from kiara import storage
+    from kiara.db.models import utcnow
+    from kiara.guides.publish import publish_guide, republish_version
+
+    pid, v1, v2 = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    state = _fake_state(tmp_path)
+    publish_guide(state, project_id=pid, version_id=v1, title="A")
+
+    # a sibling run's version → nothing to republish under
+    other = SimpleNamespace(
+        id=v2, project_id=pid, status="succeeded", guide_passed_at=None
+    )
+    assert republish_version(other) is None
+
+    # the source version's saved state republishes; needs_review + the
+    # manual pass resolves to "succeeded" so the doc ships WITHOUT the flag
+    vdir = storage.version_dir(pid, v1) / "guide"
+    state.save(vdir)
+    passed = SimpleNamespace(
+        id=v1, project_id=pid, status="needs_review", guide_passed_at=utcnow()
+    )
+    r = republish_version(passed)
+    assert r is not None
+    assert not str(r.get("title") or "").startswith("[FEHLER]")
+
+
+def test_guide_id_and_ar_status():
+    """Per-language guide identity + the passed semantics the AR gate uses."""
+    from types import SimpleNamespace
+
+    from kiara.db.models import utcnow
+    from kiara.guides.publish import ar_status_of, guide_id_for_version
+
+    base = SimpleNamespace(
+        project_id="p1", options={}, status="succeeded", guide_passed_at=None
+    )
+    lang = SimpleNamespace(
+        project_id="p1",
+        options={"guide_variant_lang": "en"},
+        status="succeeded",
+        guide_passed_at=None,
+    )
+    assert guide_id_for_version(base) == "guide-p1"
+    assert guide_id_for_version(lang) == "guide-p1-en"
+
+    assert ar_status_of(base) == "succeeded"
+    nr = SimpleNamespace(status="needs_review", guide_passed_at=None)
+    assert ar_status_of(nr) == "needs_review"
+    nr.guide_passed_at = utcnow()
+    assert ar_status_of(nr) == "succeeded"
+    assert (
+        ar_status_of(SimpleNamespace(status="failed", guide_passed_at=None))
+        == "failed"
+    )
+
+
+def test_guide_passed_patch(client: TestClient):
+    """PATCH guide_passed marks/unmarks a guide run manually — and the API
+    rejects the field on non-guide kinds."""
+    pid = uuid.uuid4()
+    v = _version_row(project_id=pid, status="needs_review", kind="guide")
+
+    r = client.patch(f"/api/versions/{v.id}", json={"guide_passed": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["guide_passed_at"]
+
+    r = client.patch(f"/api/versions/{v.id}", json={"guide_passed": False})
+    assert r.status_code == 200, r.text
+    assert r.json()["guide_passed_at"] is None
+
+    gen = _version_row(
+        project_id=pid, kind="generate", status="succeeded", number=2
+    )
+    r = client.patch(f"/api/versions/{gen.id}", json={"guide_passed": True})
+    assert r.status_code == 422
+
+
+# ── translation coverage ──────────────────────────────────────────────────────
+
+
+def test_emit_role_markers_and_parts_label(tmp_path):
+    """Every text object in the emitted doc carries a role marker (the
+    translator maps by role), and the required-parts field localizes."""
+    from kiara.guide.unity_schema import build_guide_doc
+
+    state = _fake_state(tmp_path)
+    doc = build_guide_doc(state, "g")
+    texts = [o for o in doc["steps"][0]["objects"] if o.get("isTextField")]
+    assert texts[0]["role"] == "instruction"
+    parts = next(o for o in texts if o.get("role") == "parts")
+    assert parts["text"].startswith("Teile:")
+
+    # a translated child sets state.parts_label — the emitted field follows
+    state.parts_label = "Parts"
+    doc2 = build_guide_doc(state, "g")
+    parts2 = next(
+        o for o in doc2["steps"][0]["objects"] if o.get("role") == "parts"
+    )
+    assert parts2["text"].startswith("Parts:")
+
+
+def test_translate_unity_step_coverage():
+    """_translate_unity_step maps the doc-step's translated text into EVERY
+    user-facing unity field — instruction/caption, placards, arrow labels,
+    safety hint and tools."""
+    from kiara.guides.translate import _translate_unity_step
+
+    ustep = {
+        "display_text": "Setze Rohr",
+        "internal_text": "Setze Rohr",
+        "texts": [
+            {"caption": True, "text": "Setze Rohr"},
+            {"text": "alte Notiz"},
+        ],
+        "arrows": [{"label": "hier"}, {"label": "dort"}],
+        "safety_hint": "Scharfe Kante",
+        "tools": ["Schraubenschlüssel"],
+    }
+    tstep = {
+        "objects": [
+            {"isTextField": True, "role": "instruction", "text": "Insert pipe"},
+            {"isTextField": True, "role": "parts", "text": "Parts: A"},
+            {"isTextField": True, "role": "annotation", "text": "old note"},
+            {"is3DModel": True, "text": "here"},
+            {"is3DModel": True, "text": "there"},
+        ],
+        "semantic": {"safetyHint": "Sharp edge", "tools": ["wrench"]},
+    }
+    _translate_unity_step(ustep, tstep)
+    assert ustep["display_text"] == "Insert pipe"
+    assert ustep["internal_text"] == "Insert pipe"
+    # caption tracks the instruction; the parts field is skipped so the
+    # annotation placard lands positionally on the first non-caption text
+    assert ustep["texts"][0]["text"] == "Insert pipe"
+    assert ustep["texts"][1]["text"] == "old note"
+    assert [a["label"] for a in ustep["arrows"]] == ["here", "there"]
+    assert ustep["safety_hint"] == "Sharp edge"
+    assert ustep["tools"] == ["wrench"]
+
+    # unmarked doc (pre-role emit): no role markers — the required-parts
+    # field (second isTextField by emit order) must still be skipped via
+    # the slot-count rule so its label never lands on a placard
+    ustep2 = {
+        "display_text": "x",
+        "internal_text": "x",
+        "texts": [{"caption": True, "text": "x"}, {"text": "alt"}],
+        "arrows": [],
+        "safety_hint": "",
+        "tools": [],
+    }
+    tstep2 = {
+        "objects": [
+            {"isTextField": True, "text": "Insert pipe"},
+            {"isTextField": True, "text": "Teile: A"},
+            {"isTextField": True, "text": "old note"},
+        ],
+        "semantic": {},
+    }
+    _translate_unity_step(ustep2, tstep2)
+    assert ustep2["display_text"] == "Insert pipe"
+    assert ustep2["texts"][1]["text"] == "old note"  # parts field skipped
+
+
+def test_variant_apply_covers_extras(tmp_path):
+    """apply_variant_payload restores the non-step fields too — title, the
+    localized parts label and annotation texts/labels."""
+    from kiara.guide.rewrite import apply_variant_payload
+
+    state = _fake_state(tmp_path)
+    state.annotations = [
+        {"kind": "text", "text": "Notiz", "step": 1},
+        {"kind": "arrow", "label": "hier", "step": 1},
+    ]
+    state.variants["x:en"] = [
+        {
+            "number": 1,
+            "title": "T",
+            "text": "t",
+            "display_text": "d",
+            "safety_hint": "sh",
+            "sub_texts": [],
+        }
+    ]
+    state.variant_extras["x:en"] = {
+        "title": "English Title",
+        "parts_label": "Parts",
+        "annotations": [
+            {"index": 0, "text": "note"},
+            {"index": 1, "label": "here"},
+        ],
+    }
+    applied = apply_variant_payload(state, "x:en")
+    assert applied == 1
+    assert state.title == "English Title"
+    assert state.parts_label == "Parts"
+    assert state.annotations[0]["text"] == "note"
+    assert state.annotations[1]["label"] == "here"
+    assert state.steps[0].safety_hint == "sh"
