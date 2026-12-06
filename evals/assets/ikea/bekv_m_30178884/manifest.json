@@ -1,0 +1,118 @@
+{
+ "product": "BEKV\u00c4M_30178884",
+ "source_pdf": "AA-444158-9.pdf",
+ "pdf_pages": 4,
+ "parts": [
+  {
+   "stem": "105111",
+   "file": "evals/assets/ikea/bekv_m_30178884/105111.glb",
+   "vertices": 27803,
+   "instances": 3,
+   "size_mm": [
+    14.5,
+    14.5,
+    47.5
+   ]
+  },
+  {
+   "stem": "105215",
+   "file": "evals/assets/ikea/bekv_m_30178884/105215.glb",
+   "vertices": 3526,
+   "instances": 8,
+   "size_mm": [
+    10.0,
+    9.9,
+    60.0
+   ]
+  },
+  {
+   "stem": "BACK BOTTOM RAIL",
+   "file": "evals/assets/ikea/bekv_m_30178884/back_bottom_rail.glb",
+   "vertices": 372,
+   "instances": 1,
+   "size_mm": [
+    350.8,
+    22.0,
+    40.0
+   ]
+  },
+  {
+   "stem": "FRONT BOTTOM RAIL",
+   "file": "evals/assets/ikea/bekv_m_30178884/front_bottom_rail.glb",
+   "vertices": 720,
+   "instances": 1,
+   "size_mm": [
+    350.8,
+    22.0,
+    40.0
+   ]
+  },
+  {
+   "stem": "LEFT SIDE ASSEMBLY",
+   "file": "evals/assets/ikea/bekv_m_30178884/left_side_assembly.glb",
+   "vertices": 4678,
+   "instances": 1,
+   "size_mm": [
+    388.5,
+    22.0,
+    483.4
+   ]
+  },
+  {
+   "stem": "RIGHT SIDE ASSEMBLY",
+   "file": "evals/assets/ikea/bekv_m_30178884/right_side_assembly.glb",
+   "vertices": 4966,
+   "instances": 1,
+   "size_mm": [
+    388.5,
+    22.0,
+    483.4
+   ]
+  },
+  {
+   "stem": "STEP",
+   "file": "evals/assets/ikea/bekv_m_30178884/step.glb",
+   "vertices": 638,
+   "instances": 1,
+   "size_mm": [
+    407.0,
+    18.0,
+    130.0
+   ]
+  },
+  {
+   "stem": "TOP",
+   "file": "evals/assets/ikea/bekv_m_30178884/top.glb",
+   "vertices": 3192,
+   "instances": 1,
+   "size_mm": [
+    362.0,
+    18.0,
+    242.0
+   ]
+  },
+  {
+   "stem": "TOP RAIL",
+   "file": "evals/assets/ikea/bekv_m_30178884/top_rail.glb",
+   "vertices": 720,
+   "instances": 2,
+   "size_mm": [
+    307.0,
+    22.0,
+    40.0
+   ]
+  },
+  {
+   "stem": "Wood dowel",
+   "file": "evals/assets/ikea/bekv_m_30178884/wood_dowel.glb",
+   "vertices": 3424,
+   "instances": 2,
+   "size_mm": [
+    8.0,
+    8.0,
+    30.0
+   ]
+  }
+ ],
+ "uninstanced_geometries": []
+}

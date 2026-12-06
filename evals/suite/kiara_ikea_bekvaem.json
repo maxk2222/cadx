@@ -1,0 +1,66 @@
+{
+ "name": "kiara_ikea_bekvaem",
+ "project": "eval:kiara-ikea-bekvaem",
+ "difficulty": 4,
+ "description": "External corpus (IKEA3DassemblyDataset): BEKVAM step stool, real IKEA manual (AA-444158-9), 10 part types / 21 instances — 2 side assemblies, seat, step, 4 rails, screws/dowels/bolts. Subassembly structure, screw/dowel regime.",
+ "stages": [
+  {
+   "id": "guide",
+   "type": "guide",
+   "timeout_s": 7200,
+   "pdf": "evals/assets/ikea/bekv_m_30178884/manual.pdf",
+   "cad_parts": [
+    "evals/assets/ikea/bekv_m_30178884/left_side_assembly.glb",
+    "evals/assets/ikea/bekv_m_30178884/right_side_assembly.glb",
+    "evals/assets/ikea/bekv_m_30178884/top.glb",
+    "evals/assets/ikea/bekv_m_30178884/step.glb",
+    "evals/assets/ikea/bekv_m_30178884/top_rail.glb",
+    "evals/assets/ikea/bekv_m_30178884/front_bottom_rail.glb",
+    "evals/assets/ikea/bekv_m_30178884/back_bottom_rail.glb",
+    "evals/assets/ikea/bekv_m_30178884/wood_dowel.glb",
+    "evals/assets/ikea/bekv_m_30178884/105215.glb",
+    "evals/assets/ikea/bekv_m_30178884/105111.glb"
+   ],
+   "prompt": "AR-Montageanleitung fuer den IKEA-BEKVAM-Tritthocker aus der beigefuegten Original-PDF erstellen. Jede reale Teilinstanz (Seitenteile, Sitzflaeche, Stufe, Zargen, Schrauben, Duebel) soll einzeln gefuehrt werden.",
+   "answers": [
+    "Teilmengen laut Stueckliste: 8x Schraube 105215, 3x Bolzen 105111, 2x Holzduebel 101350, 2x obere Zarge — jede Instanz als eigene Platzierung abbilden.",
+    "Nutze die PDF-Abbildungen als Referenz; bei Unsicherheit waehle die geometrisch konsistenteste Loesung und dokumentiere sie."
+   ],
+   "allow_generation": false,
+   "max_resumes": 3,
+   "gates": [
+    {
+     "type": "status",
+     "expect": ["succeeded", "needs_review"]
+    },
+    {
+     "type": "guide_steps",
+     "min": 6
+    },
+    {
+     "type": "guide_parts",
+     "min": 6,
+     "all": [
+      ["side_assembly", "seitenteil", "side"],
+      ["top", "sitz"],
+      ["step", "stufe"],
+      ["rail", "zarge"],
+      ["105215", "105111", "screw", "schraub", "bolzen"]
+     ]
+    },
+    {
+     "type": "guide_placed",
+     "min": 8
+    },
+    {
+     "type": "guide_connected"
+    },
+    {
+     "type": "guide_mate_quality",
+     "max_gap_mm": 25.0,
+     "min_normal_dot": -0.95
+    }
+   ]
+  }
+ ]
+}

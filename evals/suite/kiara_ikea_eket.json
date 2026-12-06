@@ -1,0 +1,64 @@
+{
+ "name": "kiara_ikea_eket",
+ "project": "eval:kiara-ikea-eket",
+ "difficulty": 4,
+ "description": "External corpus (IKEA3DassemblyDataset): EKET cabinet 35x25x35, real IKEA manual (AA-1914763-5, 20 pages), 10 part types / 21 instances — 4 panels + cam fittings/dowels. Box-joinery regime with cam-lock fasteners.",
+ "stages": [
+  {
+   "id": "guide",
+   "type": "guide",
+   "timeout_s": 7200,
+   "pdf": "evals/assets/ikea/eket_70332124/manual.pdf",
+   "cad_parts": [
+    "evals/assets/ikea/eket_70332124/top_panel_35x25.glb",
+    "evals/assets/ikea/eket_70332124/bottom_panel_35x25.glb",
+    "evals/assets/ikea/eket_70332124/side_panel_35x25.glb",
+    "evals/assets/ikea/eket_70332124/back_panel_35x25.glb",
+    "evals/assets/ikea/eket_70332124/139434.glb",
+    "evals/assets/ikea/eket_70332124/139435.glb",
+    "evals/assets/ikea/eket_70332124/141413.glb",
+    "evals/assets/ikea/eket_70332124/141414.glb",
+    "evals/assets/ikea/eket_70332124/152650.glb",
+    "evals/assets/ikea/eket_70332124/152651.glb"
+   ],
+   "prompt": "AR-Montageanleitung fuer den IKEA-EKET-Wandschrank aus der beigefuegten Original-PDF erstellen. Jede reale Teilinstanz (Platten, Rueckwand, Verbindungsbeschlaege) soll einzeln gefuehrt werden.",
+   "answers": [
+    "Teilmengen laut Stueckliste: 4x 139434, 4x 139435, je 2x 141413/141414/152650/152651 — jede Instanz als eigene Platzierung abbilden.",
+    "Nutze die PDF-Abbildungen als Referenz; bei Unsicherheit waehle die geometrisch konsistenteste Loesung und dokumentiere sie."
+   ],
+   "allow_generation": false,
+   "max_resumes": 3,
+   "gates": [
+    {
+     "type": "status",
+     "expect": ["succeeded", "needs_review"]
+    },
+    {
+     "type": "guide_steps",
+     "min": 6
+    },
+    {
+     "type": "guide_parts",
+     "min": 6,
+     "all": [
+      ["panel", "platte"],
+      ["back", "rueckwand", "back_panel"],
+      ["139434", "139435", "141413", "152650", "beschlag", "fittings"]
+     ]
+    },
+    {
+     "type": "guide_placed",
+     "min": 8
+    },
+    {
+     "type": "guide_connected"
+    },
+    {
+     "type": "guide_mate_quality",
+     "max_gap_mm": 25.0,
+     "min_normal_dot": -0.95
+    }
+   ]
+  }
+ ]
+}

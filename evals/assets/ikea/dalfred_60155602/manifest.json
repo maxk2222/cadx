@@ -1,0 +1,173 @@
+{
+ "product": "DALFRED_60155602",
+ "source_pdf": "AA-399492-11.pdf",
+ "pdf_pages": 8,
+ "parts": [
+  {
+   "stem": "100212",
+   "file": "evals/assets/ikea/dalfred_60155602/100212.glb",
+   "vertices": 4058,
+   "instances": 4,
+   "size_mm": [
+    10.0,
+    10.0,
+    40.0
+   ]
+  },
+  {
+   "stem": "105251",
+   "file": "evals/assets/ikea/dalfred_60155602/105251.glb",
+   "vertices": 6096,
+   "instances": 8,
+   "size_mm": [
+    10.0,
+    10.0,
+    60.0
+   ]
+  },
+  {
+   "stem": "105298",
+   "file": "evals/assets/ikea/dalfred_60155602/105298.glb",
+   "vertices": 15001,
+   "instances": 4,
+   "size_mm": [
+    8.0,
+    8.0,
+    18.5
+   ]
+  },
+  {
+   "stem": "107675",
+   "file": "evals/assets/ikea/dalfred_60155602/107675.glb",
+   "vertices": 4211,
+   "instances": 1,
+   "size_mm": [
+    24.0,
+    22.0,
+    22.0
+   ]
+  },
+  {
+   "stem": "108443",
+   "file": "evals/assets/ikea/dalfred_60155602/108443.glb",
+   "vertices": 28752,
+   "instances": 5,
+   "size_mm": [
+    9.0,
+    9.0,
+    27.8
+   ]
+  },
+  {
+   "stem": "Support pin-1214213",
+   "file": "evals/assets/ikea/dalfred_60155602/support_pin_1214213.glb",
+   "vertices": 11179,
+   "instances": 1,
+   "size_mm": [
+    79.7,
+    62.0,
+    100.0
+   ]
+  },
+  {
+   "stem": "circle down",
+   "file": "evals/assets/ikea/dalfred_60155602/circle_down.glb",
+   "vertices": 944,
+   "instances": 1,
+   "size_mm": [
+    168.5,
+    169.0,
+    21.0
+   ]
+  },
+  {
+   "stem": "circle upp",
+   "file": "evals/assets/ikea/dalfred_60155602/circle_upp.glb",
+   "vertices": 816,
+   "instances": 1,
+   "size_mm": [
+    122.7,
+    123.0,
+    21.0
+   ]
+  },
+  {
+   "stem": "cone with plate",
+   "file": "evals/assets/ikea/dalfred_60155602/cone_with_plate.glb",
+   "vertices": 3916,
+   "instances": 1,
+   "size_mm": [
+    149.6,
+    150.0,
+    29.0
+   ]
+  },
+  {
+   "stem": "footrest ring",
+   "file": "evals/assets/ikea/dalfred_60155602/footrest_ring.glb",
+   "vertices": 4188,
+   "instances": 1,
+   "size_mm": [
+    333.9,
+    333.9,
+    18.0
+   ]
+  },
+  {
+   "stem": "leg1",
+   "file": "evals/assets/ikea/dalfred_60155602/leg1.glb",
+   "vertices": 3698,
+   "instances": 4,
+   "size_mm": [
+    34.9,
+    28.0,
+    602.5
+   ]
+  },
+  {
+   "stem": "pole-01131297_-1241254",
+   "file": "evals/assets/ikea/dalfred_60155602/pole_01131297_1241254.glb",
+   "vertices": 352,
+   "instances": 1,
+   "size_mm": [
+    12.0,
+    24.4,
+    24.4
+   ]
+  },
+  {
+   "stem": "pole-01131297_-1241255",
+   "file": "evals/assets/ikea/dalfred_60155602/pole_01131297_1241255.glb",
+   "vertices": 13764,
+   "instances": 1,
+   "size_mm": [
+    283.0,
+    32.3,
+    32.4
+   ]
+  },
+  {
+   "stem": "pole-01131297_-1241255_-1241253",
+   "file": "evals/assets/ikea/dalfred_60155602/pole_01131297_1241255_1241253.glb",
+   "vertices": 248,
+   "instances": 1,
+   "size_mm": [
+    283.5,
+    21.9,
+    22.0
+   ]
+  },
+  {
+   "stem": "seat",
+   "file": "evals/assets/ikea/dalfred_60155602/seat.glb",
+   "vertices": 1658,
+   "instances": 1,
+   "size_mm": [
+    294.2,
+    295.0,
+    25.0
+   ]
+  }
+ ],
+ "uninstanced_geometries": []
+}

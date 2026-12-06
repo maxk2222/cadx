@@ -1,0 +1,71 @@
+{
+ "name": "kiara_ikea_dalfred",
+ "project": "eval:kiara-ikea-dalfred",
+ "difficulty": 5,
+ "description": "External corpus (IKEA3DassemblyDataset): DALFRED bar stool, real IKEA manual (AA-399492-11), 15 part types / 33 instances — height-adjustable seat on telescoping pole, 4 legs, footrest ring, flange. Vertical stack regime, unlike planar furniture.",
+ "stages": [
+  {
+   "id": "guide",
+   "type": "guide",
+   "timeout_s": 7200,
+   "pdf": "evals/assets/ikea/dalfred_60155602/manual.pdf",
+   "cad_parts": [
+    "evals/assets/ikea/dalfred_60155602/leg1.glb",
+    "evals/assets/ikea/dalfred_60155602/seat.glb",
+    "evals/assets/ikea/dalfred_60155602/pole_01131297_1241254.glb",
+    "evals/assets/ikea/dalfred_60155602/pole_01131297_1241255.glb",
+    "evals/assets/ikea/dalfred_60155602/pole_01131297_1241255_1241253.glb",
+    "evals/assets/ikea/dalfred_60155602/footrest_ring.glb",
+    "evals/assets/ikea/dalfred_60155602/cone_with_plate.glb",
+    "evals/assets/ikea/dalfred_60155602/circle_down.glb",
+    "evals/assets/ikea/dalfred_60155602/circle_upp.glb",
+    "evals/assets/ikea/dalfred_60155602/support_pin_1214213.glb",
+    "evals/assets/ikea/dalfred_60155602/100212.glb",
+    "evals/assets/ikea/dalfred_60155602/105251.glb",
+    "evals/assets/ikea/dalfred_60155602/105298.glb",
+    "evals/assets/ikea/dalfred_60155602/107675.glb",
+    "evals/assets/ikea/dalfred_60155602/108443.glb"
+   ],
+   "prompt": "AR-Montageanleitung fuer den IKEA-DALFRED-Barhocker aus der beigefuegten Original-PDF erstellen. Jede reale Teilinstanz (Beine, Sitz, Saeulenteile, Fussring, Verbindungselemente) soll einzeln gefuehrt werden.",
+   "answers": [
+    "Teilmengen laut Stueckliste: 4x Bein, 8x Schraube 105251, 4x 100212, 4x 105298, 5x 108443 — jede Instanz als eigene Platzierung abbilden.",
+    "Nutze die PDF-Abbildungen als Referenz; bei Unsicherheit waehle die geometrisch konsistenteste Loesung und dokumentiere sie."
+   ],
+   "allow_generation": false,
+   "max_resumes": 3,
+   "gates": [
+    {
+     "type": "status",
+     "expect": ["succeeded", "needs_review"]
+    },
+    {
+     "type": "guide_steps",
+     "min": 6
+    },
+    {
+     "type": "guide_parts",
+     "min": 8,
+     "all": [
+      ["leg", "bein"],
+      ["seat", "sitz"],
+      ["pole", "saeul", "stange"],
+      ["footrest", "ring"],
+      ["105251", "100212", "screw", "schraub"]
+     ]
+    },
+    {
+     "type": "guide_placed",
+     "min": 10
+    },
+    {
+     "type": "guide_connected"
+    },
+    {
+     "type": "guide_mate_quality",
+     "max_gap_mm": 25.0,
+     "min_normal_dot": -0.95
+    }
+   ]
+  }
+ ]
+}

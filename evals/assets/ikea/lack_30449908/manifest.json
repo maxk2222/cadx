@@ -1,0 +1,41 @@
+{
+ "product": "LACK_30449908_55x55",
+ "source_pdf": "AA-207276-4.pdf",
+ "pdf_pages": 1,
+ "parts": [
+  {
+   "stem": "115980",
+   "file": "evals/assets/ikea/lack_30449908/115980.glb",
+   "vertices": 7107,
+   "instances": 4,
+   "size_mm": [
+    8.0,
+    8.0,
+    70.0
+   ]
+  },
+  {
+   "stem": "table leg",
+   "file": "evals/assets/ikea/lack_30449908/table_leg.glb",
+   "vertices": 737,
+   "instances": 4,
+   "size_mm": [
+    49.0,
+    49.0,
+    400.0
+   ]
+  },
+  {
+   "stem": "table top",
+   "file": "evals/assets/ikea/lack_30449908/table_top.glb",
+   "vertices": 3576,
+   "instances": 1,
+   "size_mm": [
+    550.0,
+    550.0,
+    49.0
+   ]
+  }
+ ],
+ "uninstanced_geometries": []
+}

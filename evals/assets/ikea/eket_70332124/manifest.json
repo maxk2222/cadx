@@ -1,0 +1,118 @@
+{
+ "product": "EKET_70332124_35x25x35",
+ "source_pdf": "AA-1914763-5.pdf",
+ "pdf_pages": 20,
+ "parts": [
+  {
+   "stem": "139434",
+   "file": "evals/assets/ikea/eket_70332124/139434.glb",
+   "vertices": 10011,
+   "instances": 4,
+   "size_mm": [
+    15.0,
+    18.2,
+    11.5
+   ]
+  },
+  {
+   "stem": "139435",
+   "file": "evals/assets/ikea/eket_70332124/139435.glb",
+   "vertices": 19067,
+   "instances": 4,
+   "size_mm": [
+    15.0,
+    19.0,
+    10.5
+   ]
+  },
+  {
+   "stem": "141413",
+   "file": "evals/assets/ikea/eket_70332124/141413.glb",
+   "vertices": 46441,
+   "instances": 2,
+   "size_mm": [
+    50.3,
+    16.0,
+    42.0
+   ]
+  },
+  {
+   "stem": "141414",
+   "file": "evals/assets/ikea/eket_70332124/141414.glb",
+   "vertices": 6058,
+   "instances": 2,
+   "size_mm": [
+    29.1,
+    26.5,
+    29.1
+   ]
+  },
+  {
+   "stem": "152650",
+   "file": "evals/assets/ikea/eket_70332124/152650.glb",
+   "vertices": 1422,
+   "instances": 2,
+   "size_mm": [
+    25.9,
+    26.0,
+    9.0
+   ]
+  },
+  {
+   "stem": "152651",
+   "file": "evals/assets/ikea/eket_70332124/152651.glb",
+   "vertices": 11523,
+   "instances": 2,
+   "size_mm": [
+    23.8,
+    24.8,
+    3.7
+   ]
+  },
+  {
+   "stem": "back panel 35x25",
+   "file": "evals/assets/ikea/eket_70332124/back_panel_35x25.glb",
+   "vertices": 24,
+   "instances": 1,
+   "size_mm": [
+    325.0,
+    2.5,
+    325.0
+   ]
+  },
+  {
+   "stem": "bottom panel 35x25",
+   "file": "evals/assets/ikea/eket_70332124/bottom_panel_35x25.glb",
+   "vertices": 133835,
+   "instances": 1,
+   "size_mm": [
+    345.7,
+    250.0,
+    22.8
+   ]
+  },
+  {
+   "stem": "side panel 35x25",
+   "file": "evals/assets/ikea/eket_70332124/side_panel_35x25.glb",
+   "vertices": 6725,
+   "instances": 2,
+   "size_mm": [
+    17.0,
+    250.0,
+    345.7
+   ]
+  },
+  {
+   "stem": "top panel 35x25",
+   "file": "evals/assets/ikea/eket_70332124/top_panel_35x25.glb",
+   "vertices": 68935,
+   "instances": 1,
+   "size_mm": [
+    345.7,
+    250.0,
+    22.8
+   ]
+  }
+ ],
+ "uninstanced_geometries": []
+}

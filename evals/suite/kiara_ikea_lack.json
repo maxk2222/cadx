@@ -1,0 +1,53 @@
+{
+ "name": "kiara_ikea_lack",
+ "project": "eval:kiara-ikea-lack",
+ "difficulty": 3,
+ "description": "External corpus (IKEA3DassemblyDataset): LACK side table, real IKEA 1-sheet manual (AA-207276-4), 3 part types / 9 instances — 4 legs, 4 screws 115980, 1 top. Screw/dowel regime, no fluid ports — external validity stress.",
+ "stages": [
+  {
+   "id": "guide",
+   "type": "guide",
+   "timeout_s": 5400,
+   "pdf": "evals/assets/ikea/lack_30449908/manual.pdf",
+   "cad_parts": [
+    "evals/assets/ikea/lack_30449908/table_top.glb",
+    "evals/assets/ikea/lack_30449908/table_leg.glb",
+    "evals/assets/ikea/lack_30449908/115980.glb"
+   ],
+   "prompt": "AR-Montageanleitung fuer den IKEA-LACK-Beistelltisch aus der beigefuegten Original-PDF erstellen. Jede reale Teilinstanz (4 Beine, 4 Schrauben) soll einzeln gefuehrt werden.",
+   "answers": [
+    "Es gibt 4 identische Beine und 4 identische Schrauben — jede Instanz als eigene Platzierung abbilden.",
+    "Nutze die PDF-Abbildungen als Referenz; bei Unsicherheit waehle die geometrisch konsistenteste Loesung und dokumentiere sie."
+   ],
+   "allow_generation": false,
+   "max_resumes": 3,
+   "gates": [
+    {
+     "type": "status",
+     "expect": ["succeeded", "needs_review"]
+    },
+    {
+     "type": "guide_steps",
+     "min": 4
+    },
+    {
+     "type": "guide_parts",
+     "min": 3,
+     "all": [["leg"], ["top"], ["115980", "screw", "schraub"]]
+    },
+    {
+     "type": "guide_placed",
+     "min": 3
+    },
+    {
+     "type": "guide_connected"
+    },
+    {
+     "type": "guide_mate_quality",
+     "max_gap_mm": 25.0,
+     "min_normal_dot": -0.95
+    }
+   ]
+  }
+ ]
+}
