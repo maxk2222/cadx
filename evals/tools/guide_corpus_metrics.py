@@ -23,8 +23,8 @@ def load_runs(root: Path, label: str) -> list[dict]:
     runs = []
     for f in sorted(root.glob(f"*/*{label}*/stages/guide.json")):
         j = json.loads(f.read_text())
-        j["_case"] = f.parent.parent.name
-        j["_run"] = f.parent.name
+        j["_case"] = f.parent.parent.parent.name
+        j["_run"] = f.parent.parent.name
         runs.append(j)
     return runs
 
@@ -40,7 +40,8 @@ def render(runs: list[dict], label: str) -> str:
         nfail = sum(1 for g in gates if g.get("ok") is False)
         ninc = sum(1 for g in gates if g.get("ok") is None)
         out.append(
-            f"| {j['_case']} | {j['_run'].split('_', 1)[-1]} | {j.get('status','?')} "
+            f"| {j['_case']} | {j['_run'].rsplit('_', 1)[-1] if '_r' in j['_run'] else 'r1'} "
+            f"| {j.get('status','?')} "
             f"| {j.get('wall_s', 0):.0f} | {m.get('score')} "
             f"| {m.get('guide_placed', '')} | {npass}/{nfail}/{ninc} |"
         )
