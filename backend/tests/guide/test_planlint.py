@@ -1114,3 +1114,90 @@ def test_unsourced_instruction_page_is_steps_blocker() -> None:
     assert not [
         f for f in plan_lint(sess) if "classified 'steps'" in f["text"]
     ]
+
+
+def test_detected_consistent_binding_needs_no_alias() -> None:
+    """'Rohr DN22, l = 70 mm' binding pipe_l70 is signature-VERIFIED —
+    the manual's own name is the evidence. The strict coverage lint
+    demanded an alias declaration for bindings it could not verify
+    (paperv1 heatpump run: the model fuzzy-matched 13/13 yet died on
+    coverage blockers through 2 reopen cycles). A consistent-singleton
+    binding auto-covers; the strict demand stays only for bindings the
+    signature cannot vouch for."""
+    from kiara.guide.state import DocumentIndex
+
+    sess = _sess(
+        [_part("pipe_l70"), _part("pipe_l500")],
+        [_step(1, [{"action": "place", "part": "Rohr DN22, l = 70 mm", "target": ""}])],
+    )
+    sess.state.parts[0].name = "Rohr DN22 l70"
+    sess.state.parts[1].name = "Pipe L500"
+    sess.state.document = DocumentIndex(
+        detected_part_names=["Rohr DN22, l = 70 mm"],
+    )
+    fs = plan_lint(sess)
+    assert not [f for f in fs if "Stückliste lists" in f["text"]], fs
+
+
+def test_detected_inconsistent_binding_still_blocks() -> None:
+    """The auto-cover must NOT release the misbind it was built to
+    keep catching: 'Muffe auf Muffe' (2 sockets) bound to the
+    socket-to-spigot elbow is signature-INCONSISTENT — the blocker now
+    names the consistent sibling so the repair targets it directly."""
+    from kiara.guide.state import DocumentIndex
+
+    sess = _sess(
+        [_part("elbow_sp"), _part("elbow_ss")],
+        [
+            _step(
+                1,
+                [
+                    {
+                        "action": "place",
+                        "part": "Rohrbogen DN22, Muffe auf Muffe",
+                        "target": "",
+                    }
+                ],
+            )
+        ],
+    )
+    sess.state.parts[0].name = "Rohrbogen DN22 Muffe auf Spitzende"
+    sess.state.parts[1].name = "Elbow socket to socket"
+    sess.state.document = DocumentIndex(
+        detected_part_names=["Rohrbogen DN22, Muffe auf Muffe"],
+    )
+    fs = plan_lint(sess)
+    b = [f for f in fs if "Stückliste lists" in f["text"]]
+    assert b and b[0]["severity"] == "blocker" and b[0]["mission"] == "parts", fs
+    assert "signature-INCONSISTENT" in b[0]["text"]
+    assert "elbow_ss" in b[0]["text"], b[0]["text"]
+
+
+def test_detected_ambiguous_consistent_stays_blocked() -> None:
+    """A name consistent with SEVERAL registered parts keeps the
+    declaration demand — auto-covering a coin flip would reintroduce
+    the silent guess."""
+    from kiara.guide.state import DocumentIndex
+
+    sess = _sess(
+        [_part("elbow_links"), _part("elbow_rechts")],
+        [_step(1, [{"action": "place", "part": "Rohrbogen DN22", "target": ""}])],
+    )
+    sess.state.parts[0].name = "Rohrbogen DN22 links"
+    sess.state.parts[1].name = "Rohrbogen DN22 rechts"
+    sess.state.document = DocumentIndex(detected_part_names=["Rohrbogen DN22"])
+    fs = plan_lint(sess)
+    b = [f for f in fs if "Stückliste lists" in f["text"]]
+    assert b and b[0]["severity"] == "blocker", fs
+    assert "elbow_links" in b[0]["text"] and "elbow_rechts" in b[0]["text"]
+
+
+def test_end_types_multiset_discriminates() -> None:
+    """End-type counting: 'Muffe auf Muffe' is TWO sockets — the count is
+    what separates socket-socket from socket-spigot fittings."""
+    from kiara.guide.part_tools import _end_types
+
+    assert _end_types("rohrbogen dn22 muffe auf muffe")["socket"] == 2
+    assert _end_types("socket_to_spigot") == {"socket": 1, "spigot": 1}
+    assert _end_types("adapter innengewinde")["socket"] == 1
+    assert not any(_end_types("rohr dn22 l 70").values())

@@ -571,14 +571,98 @@ def _detected_pid(sess: GuideToolSession, nrm: str) -> str | None:
     return "context" if nrm in ctx else None
 
 
+def _sig_consistent_pids(sess: GuideToolSession, detected_name: str) -> set[str]:
+    """Registered parts whose signature is consistent with a detected
+    Stückliste name — same category (or 'other' on either side), no
+    contradictory dn/l size markers, and every connector END-TYPE the
+    manual name carries exists at least as often on the candidate.
+
+    A plan reference binding a consistent singleton is signature-verified
+    — 'Rohr DN 22, l = 70 mm' → pipe_l70 is the manual's own naming for
+    that part, not a guess; demanding an alias declaration there is
+    paperwork the repair mission can die on. A binding that is NOT
+    consistent ('Muffe auf Muffe' → socket_spigot) or a name consistent
+    with SEVERAL registered parts keeps the strict declaration demand —
+    exactly the misbind/ambiguity the coverage lint exists to catch."""
+    from kiara.guide.part_tools import _end_types, _sig
+
+    cat, sizes = _sig(detected_name)
+    need_ends = _end_types(_norm2(detected_name))
+    alias_text: dict[str, list[str]] = {}
+    for k, apid in sess._aliases_store.items():
+        alias_text.setdefault(apid, []).append(k)
+    out: set[str] = set()
+    for p in sess.state.parts:
+        text = f"{p.name} {p.id} {' '.join(alias_text.get(p.id, ()))}"
+        pcat, psizes = _sig(text)
+        if cat != "other" and pcat != "other" and cat != pcat:
+            continue
+        # size markers contradict only when BOTH sides carry the family —
+        # 'l70' vs 'l500' rejects, 'dn22' vs no-marker stays admissible
+        clash = False
+        for fam in ("dn", "l"):
+            a_vals = {t for t in sizes if t.startswith(fam)}
+            p_vals = {t for t in psizes if t.startswith(fam)}
+            if a_vals and p_vals and a_vals != p_vals:
+                clash = True
+                break
+        if clash:
+            continue
+        # end-type evidence is evaluated PER SOURCE (name, id, each alias)
+        # — concatenating them double-counts: 'socket_to_spigot' in name
+        # and id reads as {socket:2, spigot:2} and would pretend to host
+        # a 'Muffe auf Muffe' ({socket:2}) demand it can never satisfy.
+        # One single source must cover the manual's whole multiset.
+        if need_ends and not any(
+            all(_end_types(_norm2(src))[t] >= c for t, c in need_ends.items())
+            for src in (p.name, p.id, *alias_text.get(p.id, ()))
+        ):
+            continue
+        out.add(p.id)
+    return out
+
+
+def _detected_refs(
+    sess: GuideToolSession, steps: list[Any], want: str
+) -> tuple[list[str], set[str]]:
+    """Plan sites referencing one detected Stückliste name plus the part
+    ids those references currently bind — the coverage lint's evidence
+    pair: WHO asks for the name and WHAT the fuzzy cascade gives them."""
+    refs: list[str] = []
+    bound: set[str] = set()
+    for st in steps:
+        for i, ss in enumerate(st.sub_steps):
+            for raw in (ss.part, ss.target, getattr(ss, "target2", None)):
+                if _compact_norm(raw) != want:
+                    continue
+                refs.append(f"step {st.number} sub {i}")
+                pid = _resolve_part(sess, raw, st.number)
+                if pid:
+                    bound.add(pid)
+                break
+        for n in st.required_parts or []:
+            if _compact_norm(n) == want:
+                refs.append(f"step {st.number} required_parts")
+    return refs, bound
+
+
 def _uncovered_detected(sess: GuideToolSession) -> dict[str, str]:
     """compact norm → Stückliste row key for detected names no registered
-    part/context carries — the misbind set."""
-    return {
-        _compact_norm(nrm): nrm
-        for nrm in _detected_table(sess)
-        if not _detected_pid(sess, nrm)
-    }
+    part/context carries AND whose plan bindings are not signature-
+    verified — the misbind set. A name bound to its consistent singleton
+    attributes demand to that part (a phantom-demand shield only for
+    names whose bindings cannot be trusted)."""
+    steps = getattr(sess.state, "steps", None) or []
+    out: dict[str, str] = {}
+    for nrm, info in _detected_table(sess).items():
+        if _detected_pid(sess, nrm):
+            continue
+        _refs, bound = _detected_refs(sess, steps, _compact_norm(nrm))
+        consistent = _sig_consistent_pids(sess, info["name"])
+        if bound and bound <= consistent and len(consistent) == 1:
+            continue
+        out[_compact_norm(nrm)] = nrm
+    return out
 
 
 def _plan_demand(
@@ -640,25 +724,22 @@ def _lint_detected_coverage(sess: GuideToolSession, steps: list[Any]) -> list[di
     for nrm, info in det.items():
         if _detected_pid(sess, nrm):
             continue
-        want = _compact_norm(nrm)
-        refs: list[str] = []
-        bound: set[str] = set()
-        for st in steps:
-            for i, ss in enumerate(st.sub_steps):
-                for raw in (ss.part, ss.target, getattr(ss, "target2", None)):
-                    if _compact_norm(raw) != want:
-                        continue
-                    refs.append(f"step {st.number} sub {i}")
-                    pid = _resolve_part(sess, raw, st.number)
-                    if pid:
-                        bound.add(pid)
-                    break
-            for n in st.required_parts or []:
-                if _compact_norm(n) == want:
-                    refs.append(f"step {st.number} required_parts")
+        refs, bound = _detected_refs(sess, steps, _compact_norm(nrm))
+        consistent = _sig_consistent_pids(sess, info["name"])
+        # signature-verified binding: every referencing plan site binds
+        # the ONE registered part consistent with the detected name —
+        # the manual's own label is the evidence; no declaration needed
+        if bound and bound <= consistent and len(consistent) == 1:
+            continue
         qty = info.get("qty")
         qty_s = f" ({qty}x)" if qty is not None else ""
         if refs:
+            cands = sorted(consistent)
+            cands_s = (
+                f"signature-consistent candidate(s): {cands} — "
+                if cands
+                else "no signature-consistent registered candidate — "
+            )
             findings.append(
                 {
                     "mission": "parts",
@@ -667,15 +748,19 @@ def _lint_detected_coverage(sess: GuideToolSession, steps: list[Any]) -> list[di
                     f"but no registered part carries that name — "
                     f"{len(refs)} plan reference(s) ({', '.join(refs[:4])}) "
                     + (
-                        f"currently bind to {sorted(bound)} which is a "
-                        "DIFFERENT part — the plan would place the wrong "
-                        "fitting. "
+                        f"currently bind to {sorted(bound)} "
+                        + (
+                            "which is signature-INCONSISTENT — "
+                            if bound - consistent
+                            else "which is ambiguous across several "
+                            "consistent candidates — "
+                        )
                         if bound
                         else "cannot resolve at all. "
                     )
-                    + "Register it (register_uploaded_part for a kit "
+                    + f"{cands_s}Register it (register_uploaded_part for a kit "
                     "asset / generate_missing_part), alias_part it onto "
-                    "the registered part it names under another spelling, "
+                    "the consistent part it names under another spelling, "
                     "or mark_context_part if it is a consumable/host "
                     "feature",
                 }

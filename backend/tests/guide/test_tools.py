@@ -2075,3 +2075,47 @@ def test_error_suggestions_exclude_consumed_ports() -> None:
     )
     assert out["fixed_ports_in_use"] == ["end_0"]
     assert all(c["fixed_port"] != "end_0" for c in out["alternative_pairs"])
+
+
+def test_match_required_marks_fuzzy_resolution_inferred() -> None:
+    """match_required_parts and the coverage lint must agree: a name that
+    only resolves through the fuzzy passes (squash/token-subset) is a real
+    binding but UNDECLARED — reporting it 'matched' lied to the model
+    (paperv1 heatpump: self-check said 13/13 matched while the strict lint
+    still blocked coverage). 'inferred' names carry the concrete
+    alias_part target; exact alias/name bindings stay 'matched'."""
+    import asyncio
+
+    from kiara.guide import part_tools
+    from kiara.guide.state import DocumentIndex, GuidePart
+
+    ctx = MagicMock()
+    ctx.runtime_settings = MagicMock(guide_image_budget=4)
+    state = GuideState()
+    state.document = DocumentIndex(
+        detected_part_names=[
+            "Pipe DN20, l = 300 mm",  # resolves only via squash-containment
+            "Adapter DN22 auf DN15",  # exact name hit
+        ]
+    )
+    state.parts.extend(
+        [
+            GuidePart(id="pipe-300", name="Pipe DN20", mesh_path="/x/pipe_l300.glb"),
+            GuidePart(id="adapter_dn22_dn15", name="Adapter DN22 auf DN15"),
+        ]
+    )
+    sess = GuideToolSession(
+        ctx,
+        mission="parts",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,  # type: ignore[arg-type]
+        guide_assets=[],
+        executor=None,
+    )
+    res = asyncio.run(part_tools.match_required_parts(sess, {}))
+    rows = {r["name"]: r for r in res["matches"]}
+    assert rows["Pipe DN20, l = 300 mm"]["status"] == "inferred"
+    assert rows["Adapter DN22 auf DN15"]["status"] == "matched"
+    assert res["inferred"] == [{"name": "Pipe DN20, l = 300 mm", "part_id": "pipe-300"}]
+    assert not res["missing"]

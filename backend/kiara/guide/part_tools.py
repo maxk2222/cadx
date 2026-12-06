@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -385,6 +386,26 @@ def _sig(s: str) -> tuple[str, frozenset[str]]:
     return cat, frozenset(toks)
 
 
+# end-type vocabulary — fitting ends carry the same connector semantics in
+# different surface lexicons (manuals: 'Muffe'/'Spitzende'/'Innengewinde';
+# CAD filenames: 'socket'/'spigot'/'internal'/'external'). Only unambiguous
+# terms map: bare 'innen'/'außen' flip meaning between manuals and stay out.
+_END_TYPE_TERMS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("socket", re.compile(r"muffe|socket|female|innengewinde|internal")),
+    ("spigot", re.compile(r"spitzende|spigot|male|aussengewinde|external")),
+)
+
+
+def _end_types(normed: str) -> Counter[str]:
+    """Connector end-type multiset of a normalized name — 'Muffe auf Muffe'
+    → {socket: 2}; 'socket_to_spigot' → {socket: 1, spigot: 1}. Repetition
+    is discriminating (the socket-socket vs socket-spigot misbind)."""
+    out: Counter[str] = Counter()
+    for kind, rx in _END_TYPE_TERMS:
+        out[kind] += len(rx.findall(normed))
+    return out
+
+
 def _suggest_parts(s: GuideToolSession, name: str) -> list[str]:
     """Deterministic candidate ids for a required name: same category and no
     conflicting size tokens (manuals rename fittings between the parts list
@@ -554,7 +575,7 @@ async def mark_context_part(s: GuideToolSession, a: dict[str, Any]) -> dict[str,
     }
 
 
-def _resolve_required(s: GuideToolSession, name: str) -> str | None:
+def _resolve_required_kind(s: GuideToolSession, name: str) -> tuple[str | None, str | None]:
     """Single resolution chain for a required manual name → part id:
     exact alias → part name → part id → containment both ways over names
     AND aliases → token-subset, only when it lands on ONE distinct part.
@@ -567,7 +588,12 @@ def _resolve_required(s: GuideToolSession, name: str) -> str | None:
     pass never looked at aliases at all. A generic name covering several
     parts ('Rohrbogen DN 22' over two elbows) stays missing — binding it
     to one sibling would be a silent guess; the plan's qualified names
-    resolve on their own."""
+    resolve on their own.
+
+    ``kind`` records which pass bound the name: 'exact' (declared
+    alias/name/id — the plan lint's strict set) vs 'squash'/'tokenset'
+    (inference — the coverage lint still wants an explicit declaration
+    so a misbind stays distinguishable from a true mapping)."""
     norm = _norm(name)
     aliases = s._aliases_store
     pid = (
@@ -576,7 +602,7 @@ def _resolve_required(s: GuideToolSession, name: str) -> str | None:
         or {_norm(p.id): p.id for p in s.state.parts}.get(norm)
     )
     if pid is not None or not norm:
-        return pid
+        return pid, "exact"
     sq = _squash(name)
     hits: set[str] = set()
     for k, apid in aliases.items():
@@ -588,10 +614,9 @@ def _resolve_required(s: GuideToolSession, name: str) -> str | None:
         if len(rn) >= 3 and len(sq) >= 3 and (rn in sq or sq in rn):
             hits.add(rp.id)
     if len(hits) == 1:
-        return hits.pop()
+        return hits.pop(), "squash"
     if len(hits) > 1:
-        return None
-    from collections import Counter
+        return None, "ambiguous"
 
     # multiset containment: a repeated connector word is discriminating —
     # 'Muffe auf Muffe' must NOT subset-match 'Muffe auf Spitzende' (set
@@ -600,7 +625,7 @@ def _resolve_required(s: GuideToolSession, name: str) -> str | None:
     toks = re.findall(r"[a-zäöüß]+\d*|\d+", norm)
     need = Counter(t for t in toks if len(t) >= 2 or t.isdigit())
     if not need:
-        return None
+        return None, None
     covers: set[str] = set()
     for cand, apid in [(k, v) for k, v in aliases.items()] + [
         (_norm(p.name), p.id) for p in s.state.parts
@@ -612,7 +637,13 @@ def _resolve_required(s: GuideToolSession, name: str) -> str | None:
         )
         if not (need - ct) or not (ct - need):
             covers.add(apid)
-    return covers.pop() if len(covers) == 1 else None
+    return (covers.pop(), "tokenset") if len(covers) == 1 else (None, "ambiguous")
+
+
+def _resolve_required(s: GuideToolSession, name: str) -> str | None:
+    """pid-only view of ``_resolve_required_kind`` — the resolution itself;
+    the kind matters only where inferred-vs-declared is reported."""
+    return _resolve_required_kind(s, name)[0]
 
 
 def _tokset_req(normed: str) -> set[str]:
@@ -628,19 +659,32 @@ async def match_required_parts(s: GuideToolSession, a: dict[str, Any]) -> dict[s
     required = _required_names(s)
     rows = []
     missing = []
+    inferred: list[dict[str, str]] = []
     for name in required:
-        pid = _resolve_required(s, name)
+        pid, kind = _resolve_required_kind(s, name)
         sugg = [] if pid else _suggest_parts(s, name)
+        status = (
+            "matched"
+            if pid and kind == "exact"
+            else "inferred"
+            if pid
+            else "context"
+            if _is_context(s, name)
+            else "missing"
+        )
         rows.append(
             {
                 "name": name,
                 "matched_part_id": pid,
-                "status": "matched"
-                if pid
-                else ("context" if _is_context(s, name) else "missing"),
+                "status": status,
                 **({"suggested_part_ids": sugg} if sugg and not pid else {}),
             }
         )
+        # inference-only bindings are real resolutions but undeclared —
+        # the coverage lint wants alias_part so a misbind stays
+        # distinguishable from a true mapping; name the exact call.
+        if pid and kind != "exact":
+            inferred.append({"name": name, "part_id": pid})
         if pid is None and not _is_context(s, name):
             missing.append(name)
     # actionable guidance per missing name — 'alias it' is NOT always a
@@ -680,12 +724,16 @@ async def match_required_parts(s: GuideToolSession, a: dict[str, Any]) -> dict[s
         "required_count": len(required),
         "matched": sum(1 for r in rows if r["matched_part_id"]),
         "missing": missing,
+        "inferred": inferred,
         "hints": hints,
         "matches": rows,
         "note": "resolve every missing name — see 'hints' for which path "
         "fits each name (qualified alias_part / mark_context_part / "
         "generate_missing_part) — assembly needs a CAD source or an "
-        "explicit context declaration for each",
+        "explicit context declaration for each. 'inferred' names resolve "
+        "by fuzzy evidence only — declare each via "
+        "alias_part(alias=<name>, part_id=<its pid>) so the plan lint "
+        "counts the mapping as deliberate, not guessed",
     }
 
 
@@ -729,8 +777,6 @@ def _name_part_conflict(
             if sid != part_id and _sig(f"{sname} {sid}")[0] == acat
         ]
         if same_cat:
-            from collections import Counter
-
             from kiara.guide.assembly_tools import _norm2
 
             # a token discriminates when it is neither the family's kind
