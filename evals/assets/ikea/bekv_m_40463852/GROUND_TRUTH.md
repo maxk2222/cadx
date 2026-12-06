@@ -32,6 +32,15 @@ nie als kit parts registrieren.
 6. Hocker auf den Kopf: `top_72174` von unten mit 3x `105111` verschrauben
 7. Endmontage: alle 8 Hauptverschraubungen anziehen (8x)
 
+## Erwartete Joint-Struktur
+- 2x side_assembly (Seitengestelle) <- rails (front_bottom, back_bottom,
+  top_rail_72934, top_rail_72935): je 2x 10044407-Schraube, Stirnseiten
+- step_00169922 -> bottom rails: 2x 101350-Duebel auf Zargen aufliegend
+- top_72174 -> side_assemblies: 3x 105111 von unten (Deckplatte)
+- fasteners (11x 10044407, 3x 105111, 2x 101350) -> jeweilige Hosts
+- Zwei-Ebenen-Montage: Gestell -> Zargen -> Gestell (Spiegelbild-
+  Sequenz, rechte Seite schliesst den Rahmen)
+
 ## Gate-Erwartungen
 - `guide_parts.all` muss alle 11 Stücklisten-Typen treffen
   (synonym-Gruppen: `10044407|100086|screw|schraube`,

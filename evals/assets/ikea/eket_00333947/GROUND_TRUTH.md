@@ -41,6 +41,19 @@ Manual-S.8 (Schubladen-Kleinteile):
 5. Drawer_slide_L/R_Drawer an Schubladen — Schubladen einschieben
 6. Füsse/Kappen 141414, Wandmontage-Variante 141413 (alternativ)
 
+## Erwartete Joint-Struktur
+- Korpus-Box: side/bottom/top/back-Panels via 139434-Cam-Locks +
+  139435-Zapfen (verdeckte Verriegelung, keine Schraubachsen)
+- Drawer_slide_L/R_Cabinet/Middle -> Seitenwaende innen: je 2x 100349
+- Schubladen-Box x2: front/back/side/bottom + 150594-Fuehrung +
+  145572-Stifte + 147222-Clips (Subassembly vor Einschub)
+- Drawer_slide_L/R_Drawer -> Schubladen-Seiten: Auszug-Paarung
+- Schublade -> Korpus: Schienen-Steckverbindung (beweglich!)
+- 152651+152650 Kippsicherung -> Korpus innen oben hinten;
+  141414-Fuesse, 141413-Wandhalter (alternativ)
+- Schwerster Joint-Typ: bewegliche Schienenpaare (Solver kennt
+  statische Mates — Schublade-im-Korpus ist kinematisch, nicht starr)
+
 ## Gate-Erwartungen
 - `guide_parts.all` (synonym-Gruppen): `panel|platte|seite`,
   `back|rück`, `drawer|schublad`, `slide|schiene|auszug`,
