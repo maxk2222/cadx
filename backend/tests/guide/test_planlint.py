@@ -1201,3 +1201,21 @@ def test_end_types_multiset_discriminates() -> None:
     assert _end_types("socket_to_spigot") == {"socket": 1, "spigot": 1}
     assert _end_types("adapter innengewinde")["socket"] == 1
     assert not any(_end_types("rohr dn22 l 70").values())
+
+
+def test_step_pinned_ref_unknown_name_no_crash() -> None:
+    """'das in Schritt 1 montierte Verbindungsteil': provenance pin set,
+    name unresolvable AND no category/substring pool (base=None) —
+    _kind_pool must fall back to the produced set, not crash on
+    ``produced & None`` (observed: two_pipes paperv1 crash)."""
+    from kiara.guide.preassembly import _kind_pool
+
+    sess = _sess(
+        [_part("casing"), _part("pipe")],
+        [
+            _step(1, [{"action": "place", "part": "pipe", "target": "casing"}]),
+            _step(2, [{"action": "place", "part": "casing", "target": ""}]),
+        ],
+    )
+    pool = _kind_pool(sess, "das in Schritt 1 montierte Verbindungsteil")
+    assert pool == {"pipe"}

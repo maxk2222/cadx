@@ -127,6 +127,8 @@ def _kind_pool(sess: GuideToolSession, name: str) -> set[str] | None:
             # pick the wrong same-kind sibling ('Rohr' → l70 for a
             # Schritt-9 l500 ref) — an empty intersection means the base
             # lied, never that no part qualifies
+            if base is None:
+                return produced
             return (produced & base) or produced
     return base
 
