@@ -1,0 +1,129 @@
+{
+ "product": "BEKV\u00c4M_40463852",
+ "source_pdf": "AA-323406-7.pdf",
+ "pdf_pages": 8,
+ "parts": [
+  {
+   "stem": "10044407",
+   "file": "evals/assets/ikea/bekv_m_40463852/10044407.glb",
+   "vertices": 5441,
+   "instances": 8,
+   "size_mm": [
+    15.0,
+    15.0,
+    62.7
+   ]
+  },
+  {
+   "stem": "101350",
+   "file": "evals/assets/ikea/bekv_m_40463852/101350.glb",
+   "vertices": 3424,
+   "instances": 2,
+   "size_mm": [
+    8.0,
+    8.0,
+    30.0
+   ]
+  },
+  {
+   "stem": "105111",
+   "file": "evals/assets/ikea/bekv_m_40463852/105111.glb",
+   "vertices": 27803,
+   "instances": 3,
+   "size_mm": [
+    14.5,
+    14.5,
+    47.5
+   ]
+  },
+  {
+   "stem": "BACK BOTTOM RAIL_72932_blk",
+   "file": "evals/assets/ikea/bekv_m_40463852/back_bottom_rail_72932_blk.glb",
+   "vertices": 372,
+   "instances": 1,
+   "size_mm": [
+    350.8,
+    22.0,
+    40.0
+   ]
+  },
+  {
+   "stem": "FRONT BOTTOM RAIL_72933_blk",
+   "file": "evals/assets/ikea/bekv_m_40463852/front_bottom_rail_72933_blk.glb",
+   "vertices": 720,
+   "instances": 1,
+   "size_mm": [
+    350.8,
+    22.0,
+    40.0
+   ]
+  },
+  {
+   "stem": "LEFT SIDE ASSEMBLY_blk",
+   "file": "evals/assets/ikea/bekv_m_40463852/left_side_assembly_blk.glb",
+   "vertices": 37284,
+   "instances": 1,
+   "size_mm": [
+    388.5,
+    22.0,
+    483.4
+   ]
+  },
+  {
+   "stem": "RIGHT SIDE ASSEMBLY_blk",
+   "file": "evals/assets/ikea/bekv_m_40463852/right_side_assembly_blk.glb",
+   "vertices": 37284,
+   "instances": 1,
+   "size_mm": [
+    388.5,
+    479.9,
+    63.9
+   ]
+  },
+  {
+   "stem": "STEP_00169922_blk",
+   "file": "evals/assets/ikea/bekv_m_40463852/step_00169922_blk.glb",
+   "vertices": 1644,
+   "instances": 1,
+   "size_mm": [
+    407.0,
+    18.0,
+    130.0
+   ]
+  },
+  {
+   "stem": "TOP RAIL_72934_blk",
+   "file": "evals/assets/ikea/bekv_m_40463852/top_rail_72934_blk.glb",
+   "vertices": 720,
+   "instances": 1,
+   "size_mm": [
+    307.0,
+    22.0,
+    40.0
+   ]
+  },
+  {
+   "stem": "TOP RAIL_72935_blk",
+   "file": "evals/assets/ikea/bekv_m_40463852/top_rail_72935_blk.glb",
+   "vertices": 720,
+   "instances": 1,
+   "size_mm": [
+    307.0,
+    22.0,
+    40.0
+   ]
+  },
+  {
+   "stem": "TOP_72174_blk",
+   "file": "evals/assets/ikea/bekv_m_40463852/top_72174_blk.glb",
+   "vertices": 3192,
+   "instances": 1,
+   "size_mm": [
+    362.0,
+    18.0,
+    242.0
+   ]
+  }
+ ],
+ "uninstanced_geometries": []
+}

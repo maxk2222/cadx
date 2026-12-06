@@ -1,0 +1,131 @@
+{
+ "name": "kiara_ikea_eket2",
+ "project": "eval:kiara-ikea-eket2",
+ "difficulty": 5,
+ "description": "External corpus (IKEA3DassemblyDataset): EKET cabinet 70x35x35 with TWO drawers, real IKEA manual (AA-1914748-7, 32 pp), 35 part types / 105 instances — cam-lock corpus, drawer sub-assemblies, slide rails L/R, wall-mount option. Hardest corpus case.",
+ "stages": [
+  {
+   "id": "guide",
+   "type": "guide",
+   "timeout_s": 10800,
+   "pdf": "evals/assets/ikea/eket_00333947/manual.pdf",
+   "cad_parts": [
+    "evals/assets/ikea/eket_00333947/100349.glb",
+    "evals/assets/ikea/eket_00333947/109041.glb",
+    "evals/assets/ikea/eket_00333947/110519.glb",
+    "evals/assets/ikea/eket_00333947/120161.glb",
+    "evals/assets/ikea/eket_00333947/120162.glb",
+    "evals/assets/ikea/eket_00333947/128918.glb",
+    "evals/assets/ikea/eket_00333947/139434.glb",
+    "evals/assets/ikea/eket_00333947/139435.glb",
+    "evals/assets/ikea/eket_00333947/141413.glb",
+    "evals/assets/ikea/eket_00333947/141414.glb",
+    "evals/assets/ikea/eket_00333947/145568.glb",
+    "evals/assets/ikea/eket_00333947/145569.glb",
+    "evals/assets/ikea/eket_00333947/145572.glb",
+    "evals/assets/ikea/eket_00333947/147219.glb",
+    "evals/assets/ikea/eket_00333947/147221.glb",
+    "evals/assets/ikea/eket_00333947/147222.glb",
+    "evals/assets/ikea/eket_00333947/150594.glb",
+    "evals/assets/ikea/eket_00333947/152650.glb",
+    "evals/assets/ikea/eket_00333947/152651.glb",
+    "evals/assets/ikea/eket_00333947/drawer_back_cs_652x110x12.glb",
+    "evals/assets/ikea/eket_00333947/drawer_side_r_cs_278_5x110x12.glb",
+    "evals/assets/ikea/eket_00333947/drawer_side_cs_l_278_5x110x12.glb",
+    "evals/assets/ikea/eket_00333947/drawer_slide_l_cabinet_01721866.glb",
+    "evals/assets/ikea/eket_00333947/drawer_slide_l_drawer_01721863.glb",
+    "evals/assets/ikea/eket_00333947/drawer_slide_l_middle_01721864.glb",
+    "evals/assets/ikea/eket_00333947/drawer_slide_r_cabinet_01721810.glb",
+    "evals/assets/ikea/eket_00333947/drawer_slide_r_middle_01721812.glb",
+    "evals/assets/ikea/eket_00333947/drawer_slide_r_drawer_01721809.glb",
+    "evals/assets/ikea/eket_00333947/back_panel_35x25_dr.glb",
+    "evals/assets/ikea/eket_00333947/bottom_panel_dr_ut_70x35.glb",
+    "evals/assets/ikea/eket_00333947/drawer_bottom_70x35.glb",
+    "evals/assets/ikea/eket_00333947/drawer_front_small_70x35.glb",
+    "evals/assets/ikea/eket_00333947/side_panel_left_dr_ut_70x35.glb",
+    "evals/assets/ikea/eket_00333947/side_panel_right_dr_ut_70x35.glb",
+    "evals/assets/ikea/eket_00333947/top_panel_dr_ut_70x35.glb"
+   ],
+   "prompt": "AR-Montageanleitung fuer den IKEA-EKET-Schrank (70x35x35, zwei Schubladen) aus der beigefuegten Original-PDF erstellen. Subassemblies (Korpus, 2 Schubladen, Auszugsschienen L/R) sollen als eigene Abschnitte gefuehrt werden; Beschlaginstanzen duerfen pro Schritt gruppiert werden.",
+   "answers": [
+    "Teilmengen laut Stueckliste (S.7/8): je 8x Schrauben 110519/109041/100349, 8x Exzenter 139434+139435, je 2x Wand-/Fussbeschlaege 141413/141414/152650/152651; Schubladen-Kleinteile S.8.",
+    "Warnseiten (1-4) und Wandmontage-Alternativen sind keine Haupt-Montageschritte; die Drill-Vorlage S.6 ist Kontext.",
+    "Nutze die PDF-Abbildungen als Referenz; bei Unsicherheit waehle die geometrisch konsistenteste Loesung und dokumentiere sie."
+   ],
+   "allow_generation": false,
+   "max_resumes": 3,
+   "gates": [
+    {
+     "type": "status",
+     "expect": [
+      "succeeded",
+      "needs_review"
+     ]
+    },
+    {
+     "type": "guide_steps",
+     "min": 8
+    },
+    {
+     "type": "guide_parts",
+     "min": 12,
+     "all": [
+      [
+       "panel",
+       "platte",
+       "seite"
+      ],
+      [
+       "back",
+       "rueck",
+       "rück"
+      ],
+      [
+       "drawer",
+       "schublad"
+      ],
+      [
+       "slide",
+       "schiene",
+       "auszug"
+      ],
+      [
+       "139434",
+       "139435",
+       "cam",
+       "exzenter"
+      ],
+      [
+       "100349",
+       "109041",
+       "110519",
+       "screw",
+       "schraub"
+      ],
+      [
+       "145572",
+       "pin",
+       "stift"
+      ],
+      [
+       "147222",
+       "clip"
+      ]
+     ]
+    },
+    {
+     "type": "guide_placed",
+     "min": 30
+    },
+    {
+     "type": "guide_connected"
+    },
+    {
+     "type": "guide_mate_quality",
+     "max_gap_mm": 25.0,
+     "min_normal_dot": -0.95
+    }
+   ]
+  }
+ ]
+}
