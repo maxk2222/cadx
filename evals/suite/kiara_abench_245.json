@@ -44,25 +44,24 @@
      "min": 8,
      "all": [
       [
-       "lock"
+       "end",
+       "block"
       ],
       [
-       "atch",
-       "nsert"
+       "latch",
+       "insert"
       ],
       [
-       "ase",
-       "trip"
+       "base",
+       "strip"
       ],
       [
-       "over",
-       "late"
+       "cover",
+       "plate"
       ],
       [
-       "upport"
-      ],
-      [
-       "upport"
+       "support",
+       "pad"
       ]
      ]
     },

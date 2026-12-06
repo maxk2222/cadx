@@ -41,25 +41,23 @@
      "min": 5,
      "all": [
       [
-       "oint",
-       "ody"
+       "joint",
+       "body"
       ],
       [
-       "rip",
-       "ing"
+       "grip",
+       "wing"
       ],
       [
-       "upport"
+       "support",
+       "rod"
       ],
       [
-       "upport"
+       "handle",
+       "loop"
       ],
       [
-       "andle",
-       "oop"
-      ],
-      [
-       "outhpiece"
+       "mouthpiece"
       ]
      ]
     },

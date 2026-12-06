@@ -43,22 +43,16 @@
      "min": 7,
      "all": [
       [
-       "overs"
+       "covers"
       ],
       [
-       "overs"
+       "band"
       ],
       [
-       "overs"
+       "pins"
       ],
       [
-       "and"
-      ],
-      [
-       "ins"
-      ],
-      [
-       "ins"
+       "arms"
       ]
      ]
     },

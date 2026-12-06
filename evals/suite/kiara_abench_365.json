@@ -50,25 +50,27 @@
      "min": 14,
      "all": [
       [
-       "over",
-       "late"
+       "cover",
+       "plate"
       ],
       [
-       "tarter",
-       "lock"
+       "starter",
+       "block"
       ],
       [
-       "ivider"
+       "divider",
+       "arm"
       ],
       [
-       "eak"
+       "beak"
       ],
       [
-       "upport",
-       "urve"
+       "support",
+       "curve"
       ],
       [
-       "pacer"
+       "spacer",
+       "pin"
       ]
      ]
     },
