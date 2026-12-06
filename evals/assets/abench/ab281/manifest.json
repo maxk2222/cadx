@@ -1,0 +1,169 @@
+{
+ "source": "AssemblyWorld/assemblybench (HF) \u2014 MERL AssemblyBench",
+ "object_id": "281",
+ "n_parts": 6,
+ "n_steps": 6,
+ "units": "normalized * 1000 -> mm",
+ "parts": [
+  {
+   "part_id": "000",
+   "name": "Joint Body",
+   "file": "000.glb",
+   "instances": 1
+  },
+  {
+   "part_id": "001",
+   "name": "Grip Wing",
+   "file": "001.glb",
+   "instances": 1
+  },
+  {
+   "part_id": "002",
+   "name": "Support Rod",
+   "file": "002.glb",
+   "instances": 2
+  },
+  {
+   "part_id": "003",
+   "name": "Support Rod",
+   "file": "003.glb",
+   "instances": 2
+  },
+  {
+   "part_id": "004",
+   "name": "Handle Loop",
+   "file": "004.glb",
+   "instances": 1
+  },
+  {
+   "part_id": "005",
+   "name": "Mouthpiece",
+   "file": "005.glb",
+   "instances": 1
+  }
+ ],
+ "steps": [
+  {
+   "step_id": 0,
+   "text": "Place Joint Body in the center.",
+   "added": [
+    "000"
+   ]
+  },
+  {
+   "step_id": 1,
+   "text": "Slide the Support Rod from the left into the left-facing bore on the top-right boss of the Joint Body",
+   "added": [
+    "002"
+   ]
+  },
+  {
+   "step_id": 2,
+   "text": "Push the Mouthpiece straight onto the right side of the Joint Body flat face flush length horizontal open end right",
+   "added": [
+    "005"
+   ]
+  },
+  {
+   "step_id": 3,
+   "text": "Insert the Support Rod into the lower left socket of the Joint Body from the left angled up left",
+   "added": [
+    "003"
+   ]
+  },
+  {
+   "step_id": 4,
+   "text": "Face the loop open right and slide both legs onto the support rods right to left until the bend reaches the far left",
+   "added": [
+    "004"
+   ]
+  },
+  {
+   "step_id": 5,
+   "text": "Slide the Grip Wing under the lower Support Rod from the left and seat its front tab in the side socket behind the Mouthpiece",
+   "added": [
+    "001"
+   ]
+  }
+ ],
+ "final_poses": {
+  "000": {
+   "t": [
+    0.2200088512,
+    0.1337084628,
+    -0.0248549498
+   ],
+   "q": [
+    0.6146298647,
+    0.3766916692,
+    0.5664160252,
+    0.3993825912
+   ]
+  },
+  "001": {
+   "t": [
+    0.0879177557,
+    -0.1541235927,
+    0.0608242836
+   ],
+   "q": [
+    0.9870880246,
+    0.0127053242,
+    0.1296581179,
+    0.0931913927
+   ]
+  },
+  "002": {
+   "t": [
+    0.044552164,
+    0.2281030662,
+    0.0238135297
+   ],
+   "q": [
+    0.0003167027,
+    -0.0002418862,
+    0.5763323903,
+    0.8172152638
+   ]
+  },
+  "003": {
+   "t": [
+    0.0446050532,
+    0.0205837598,
+    0.0237701757
+   ],
+   "q": [
+    -6.10427e-05,
+    -8.79104e-05,
+    -0.2732031941,
+    0.9619563222
+   ]
+  },
+  "004": {
+   "t": [
+    -0.1487324325,
+    0.1251517354,
+    0.0245272219
+   ],
+   "q": [
+    -0.0003407564,
+    0.9999996424,
+    -0.0007613064,
+    0.0002151616
+   ]
+  },
+  "005": {
+   "t": [
+    0.3004709206,
+    0.2293240622,
+    0.0243166633
+   ],
+   "q": [
+    0.9975437522,
+    0.0700441524,
+    0.0002985479,
+    0.0003675671
+   ]
+  }
+ }
+}

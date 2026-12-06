@@ -1,0 +1,247 @@
+{
+ "source": "AssemblyWorld/assemblybench (HF) \u2014 MERL AssemblyBench",
+ "object_id": "245",
+ "n_parts": 9,
+ "n_steps": 9,
+ "units": "normalized * 1000 -> mm",
+ "parts": [
+  {
+   "part_id": "000",
+   "name": "End Block",
+   "file": "000.glb",
+   "instances": 1
+  },
+  {
+   "part_id": "001",
+   "name": "Latch Insert",
+   "file": "001.glb",
+   "instances": 1
+  },
+  {
+   "part_id": "002",
+   "name": "Base Strip",
+   "file": "002.glb",
+   "instances": 1
+  },
+  {
+   "part_id": "003",
+   "name": "Cover Plate",
+   "file": "003.glb",
+   "instances": 1
+  },
+  {
+   "part_id": "004",
+   "name": "Support Pad",
+   "file": "004.glb",
+   "instances": 5
+  },
+  {
+   "part_id": "005",
+   "name": "Support Pad",
+   "file": "005.glb",
+   "instances": 5
+  },
+  {
+   "part_id": "006",
+   "name": "Support Pad",
+   "file": "006.glb",
+   "instances": 5
+  },
+  {
+   "part_id": "007",
+   "name": "Support Pad",
+   "file": "007.glb",
+   "instances": 5
+  },
+  {
+   "part_id": "008",
+   "name": "Support Pad",
+   "file": "008.glb",
+   "instances": 5
+  }
+ ],
+ "steps": [
+  {
+   "step_id": 0,
+   "text": "Place Support Pad in the center.",
+   "added": [
+    "005"
+   ]
+  },
+  {
+   "step_id": 1,
+   "text": "Place the Cover Plate flat on top long edges left\u2013right small hole near back-right align corner holes and side notches",
+   "added": [
+    "003"
+   ]
+  },
+  {
+   "step_id": 2,
+   "text": "Insert one Support Pad post down into the front-left hole on the Cover Plate and press to seat",
+   "added": [
+    "004"
+   ]
+  },
+  {
+   "step_id": 3,
+   "text": "Fill all recesses under the Cover Plate along both long edges and the right short edge with End Blocks flat tops against underside sides parallel to edges and outer faces flush",
+   "added": [
+    "000"
+   ]
+  },
+  {
+   "step_id": 4,
+   "text": "Slide the Latch Insert in from the left under the Cover Plate until flush with tabs facing inward",
+   "added": [
+    "001"
+   ]
+  },
+  {
+   "step_id": 5,
+   "text": "From the top of the Cover Plate press the Support Pad into the centered counterbore pilot down until flush",
+   "added": [
+    "007"
+   ]
+  },
+  {
+   "step_id": 6,
+   "text": "Insert a Support Pad into the front-right hole of the Cover Plate with the post down and the head flush",
+   "added": [
+    "006"
+   ]
+  },
+  {
+   "step_id": 7,
+   "text": "Seat the Base Strip in the left pocket of the Cover Plate aligned to the left edge top flush and hole toward upper left",
+   "added": [
+    "002"
+   ]
+  },
+  {
+   "step_id": 8,
+   "text": "Seat the Support Pad in the front left circular recess on the Cover Plate top face flat face up post down",
+   "added": [
+    "008"
+   ]
+  }
+ ],
+ "final_poses": {
+  "000": {
+   "t": [
+    0.1369141424,
+    -0.0014443462,
+    -0.0047982547
+   ],
+   "q": [
+    0.7071503401,
+    -0.0066535939,
+    -0.0067587178,
+    0.7069995999
+   ]
+  },
+  "001": {
+   "t": [
+    -0.0055526916,
+    0.0003199807,
+    -0.004915181
+   ],
+   "q": [
+    0.7072107196,
+    -0.0002150138,
+    0.0001788732,
+    -0.707002759
+   ]
+  },
+  "002": {
+   "t": [
+    -0.1464793034,
+    -0.0012658515,
+    -0.0048987963
+   ],
+   "q": [
+    0.7070183754,
+    -0.002049681,
+    0.0020429532,
+    -0.7071892619
+   ]
+  },
+  "003": {
+   "t": [
+    -0.006090906,
+    -0.0003624637,
+    0.0112559316
+   ],
+   "q": [
+    4.08119e-05,
+    0.7069760561,
+    0.7072374821,
+    3.12914e-05
+   ]
+  },
+  "004": {
+   "t": [
+    0.1256696029,
+    -0.3981313458,
+    0.0208278736
+   ],
+   "q": [
+    0.0004701146,
+    0.3438491821,
+    0.9390246868,
+    0.0003412817
+   ]
+  },
+  "005": {
+   "t": [
+    -0.1398163962,
+    0.3985298375,
+    0.020810531
+   ],
+   "q": [
+    -0.0002727293,
+    0.889667213,
+    -0.4566094577,
+    -0.0001189863
+   ]
+  },
+  "006": {
+   "t": [
+    0.1257349781,
+    0.3985167574,
+    0.0207856734
+   ],
+   "q": [
+    0.8116574883,
+    0.0003538858,
+    -0.0005766863,
+    -0.5841332674
+   ]
+  },
+  "007": {
+   "t": [
+    -0.006982391,
+    0.0001961722,
+    0.0208117488
+   ],
+   "q": [
+    -0.0011554287,
+    0.7310778499,
+    0.6822929382,
+    0.0004133307
+   ]
+  },
+  "008": {
+   "t": [
+    -0.1398297465,
+    -0.3981180345,
+    0.0208041914
+   ],
+   "q": [
+    0.0006678297,
+    0.3823977113,
+    0.9239975214,
+    -0.0002945928
+   ]
+  }
+ }
+}

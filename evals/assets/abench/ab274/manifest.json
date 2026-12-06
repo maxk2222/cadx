@@ -1,0 +1,143 @@
+{
+ "source": "AssemblyWorld/assemblybench (HF) \u2014 MERL AssemblyBench",
+ "object_id": "274",
+ "n_parts": 5,
+ "n_steps": 5,
+ "units": "normalized * 1000 -> mm",
+ "parts": [
+  {
+   "part_id": "000",
+   "name": "Base Frame",
+   "file": "000.glb",
+   "instances": 1
+  },
+  {
+   "part_id": "001",
+   "name": "Caps",
+   "file": "001.glb",
+   "instances": 4
+  },
+  {
+   "part_id": "002",
+   "name": "Caps",
+   "file": "002.glb",
+   "instances": 4
+  },
+  {
+   "part_id": "003",
+   "name": "Caps",
+   "file": "003.glb",
+   "instances": 4
+  },
+  {
+   "part_id": "004",
+   "name": "Caps",
+   "file": "004.glb",
+   "instances": 4
+  }
+ ],
+ "steps": [
+  {
+   "step_id": 0,
+   "text": "Place base frame in the center.",
+   "added": [
+    "000"
+   ]
+  },
+  {
+   "step_id": 1,
+   "text": "Seat the Cap into the left side port until flush",
+   "added": [
+    "003"
+   ]
+  },
+  {
+   "step_id": 2,
+   "text": "Press the Cap onto the upper-right arm\u2019s circular tip until flush",
+   "added": [
+    "002"
+   ]
+  },
+  {
+   "step_id": 3,
+   "text": "Press the Cap onto the inner corner post where the left arm meets the upright until flush",
+   "added": [
+    "004"
+   ]
+  },
+  {
+   "step_id": 4,
+   "text": "Push the Cap onto the right-facing peg on the Base Frame\u2019s upper right arm until flush",
+   "added": [
+    "001"
+   ]
+  }
+ ],
+ "final_poses": {
+  "000": {
+   "t": [
+    -0.0500182631,
+    -0.0002615601,
+    0.0089265853
+   ],
+   "q": [
+    0.7069662809,
+    0.0001166025,
+    -0.7072472572,
+    -7.62234e-05
+   ]
+  },
+  "001": {
+   "t": [
+    0.0500061726,
+    0.2358985104,
+    0.0281553351
+   ],
+   "q": [
+    0.6669961214,
+    0.2480350286,
+    0.6581257582,
+    0.2458968759
+   ]
+  },
+  "002": {
+   "t": [
+    1.6273e-05,
+    0.2359406523,
+    0.0280567351
+   ],
+   "q": [
+    0.4962345362,
+    0.5085601807,
+    -0.4923309088,
+    -0.5027207136
+   ]
+  },
+  "003": {
+   "t": [
+    -8.2953e-06,
+    -0.2359333371,
+    0.0280458139
+   ],
+   "q": [
+    0.509038806,
+    0.4721924961,
+    0.5360044837,
+    0.4802217782
+   ]
+  },
+  "004": {
+   "t": [
+    0.0499820292,
+    -0.2360278619,
+    0.028111087
+   ],
+   "q": [
+    0.7133606672,
+    -0.0468241423,
+    -0.6971459389,
+    0.0539590009
+   ]
+  }
+ }
+}

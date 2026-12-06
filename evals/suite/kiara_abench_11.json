@@ -1,0 +1,80 @@
+{
+ "name": "kiara_abench_11",
+ "project": "eval:kiara-abench-11",
+ "difficulty": 5,
+ "description": "External corpus (AssemblyBench/MERL, obj 11): industrial assembly, 8 parts / 8 steps, synthetic manual composed to PDF (per-step diagram+arrow), pose-level ground truth.",
+ "stages": [
+  {
+   "id": "guide",
+   "type": "guide",
+   "timeout_s": 7200,
+   "pdf": "evals/assets/abench/ab11/manual.pdf",
+   "cad_parts": [
+    "evals/assets/abench/ab11/000.glb",
+    "evals/assets/abench/ab11/001.glb",
+    "evals/assets/abench/ab11/002.glb",
+    "evals/assets/abench/ab11/003.glb",
+    "evals/assets/abench/ab11/004.glb",
+    "evals/assets/abench/ab11/005.glb",
+    "evals/assets/abench/ab11/006.glb",
+    "evals/assets/abench/ab11/007.glb"
+   ],
+   "prompt": "AR-Montageanleitung fuer die industrielle Baugruppe aus der beigefuegten PDF erstellen. Jede Teilinstanz soll einzeln gefuehrt werden.",
+   "answers": [
+    "Die Baugruppe hat 8 Teile in 8 Montageschritten laut PDF.",
+    "Nutze die PDF-Abbildungen als Referenz; bei Unsicherheit waehle die geometrisch konsistenteste Loesung und dokumentiere sie."
+   ],
+   "allow_generation": false,
+   "max_resumes": 3,
+   "gates": [
+    {
+     "type": "status",
+     "expect": [
+      "succeeded",
+      "needs_review"
+     ]
+    },
+    {
+     "type": "guide_steps",
+     "min": 7
+    },
+    {
+     "type": "guide_parts",
+     "min": 7,
+     "all": [
+      [
+       "overs"
+      ],
+      [
+       "overs"
+      ],
+      [
+       "overs"
+      ],
+      [
+       "and"
+      ],
+      [
+       "ins"
+      ],
+      [
+       "ins"
+      ]
+     ]
+    },
+    {
+     "type": "guide_placed",
+     "min": 8
+    },
+    {
+     "type": "guide_connected"
+    },
+    {
+     "type": "guide_mate_quality",
+     "max_gap_mm": 25.0,
+     "min_normal_dot": -0.95
+    }
+   ]
+  }
+ ]
+}

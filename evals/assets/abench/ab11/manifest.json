@@ -1,0 +1,221 @@
+{
+ "source": "AssemblyWorld/assemblybench (HF) \u2014 MERL AssemblyBench",
+ "object_id": "11",
+ "n_parts": 8,
+ "n_steps": 8,
+ "units": "normalized * 1000 -> mm",
+ "parts": [
+  {
+   "part_id": "000",
+   "name": "Covers",
+   "file": "000.glb",
+   "instances": 4
+  },
+  {
+   "part_id": "001",
+   "name": "Covers",
+   "file": "001.glb",
+   "instances": 4
+  },
+  {
+   "part_id": "002",
+   "name": "Covers",
+   "file": "002.glb",
+   "instances": 4
+  },
+  {
+   "part_id": "003",
+   "name": "Band",
+   "file": "003.glb",
+   "instances": 1
+  },
+  {
+   "part_id": "004",
+   "name": "Pins",
+   "file": "004.glb",
+   "instances": 2
+  },
+  {
+   "part_id": "005",
+   "name": "Pins",
+   "file": "005.glb",
+   "instances": 2
+  },
+  {
+   "part_id": "006",
+   "name": "Covers",
+   "file": "006.glb",
+   "instances": 4
+  },
+  {
+   "part_id": "007",
+   "name": "Arms",
+   "file": "007.glb",
+   "instances": 1
+  }
+ ],
+ "steps": [
+  {
+   "step_id": 0,
+   "text": "Place covers in the center.",
+   "added": [
+    "001"
+   ]
+  },
+  {
+   "step_id": 1,
+   "text": "Set the cover flat on the rim centered and flush to cap the top opening",
+   "added": [
+    "002"
+   ]
+  },
+  {
+   "step_id": 2,
+   "text": "Set the cover flat over the cylinder opening centered between the arms and flush with the rim",
+   "added": [
+    "007"
+   ]
+  },
+  {
+   "step_id": 3,
+   "text": "Insert the Pin straight down through the right upper hinge with the head on top",
+   "added": [
+    "005"
+   ]
+  },
+  {
+   "step_id": 4,
+   "text": "From above lower the Band straight down over the top opening until it seats around the upper rim centered evenly",
+   "added": [
+    "003"
+   ]
+  },
+  {
+   "step_id": 5,
+   "text": "Insert a Pin from the outside of each Arm through the upper hole into the Band so the head stays outside and the shaft forms the side pivots",
+   "added": [
+    "004"
+   ]
+  },
+  {
+   "step_id": 6,
+   "text": "Lower the Cover straight down over the microphone until its rim seats evenly on the upper circular edge",
+   "added": [
+    "006"
+   ]
+  },
+  {
+   "step_id": 7,
+   "text": "Cap the microphone with the domed Cover top post centered upright and seat the rim evenly on the Band",
+   "added": [
+    "000"
+   ]
+  }
+ ],
+ "final_poses": {
+  "000": {
+   "t": [
+    -0.0002938692,
+    5.87784e-05,
+    0.302982803
+   ],
+   "q": [
+    0.004284278,
+    -0.4413971901,
+    0.8972854614,
+    -0.0053876811
+   ]
+  },
+  "001": {
+   "t": [
+    0.0001767955,
+    -0.0002913711,
+    0.01491899
+   ],
+   "q": [
+    0.0104704769,
+    0.7498916984,
+    0.6614761949,
+    -0.0014258439
+   ]
+  },
+  "002": {
+   "t": [
+    0.000295892,
+    -0.0001008481,
+    0.0132105339
+   ],
+   "q": [
+    0.2932589948,
+    0.0077926689,
+    7.93288e-05,
+    0.9560012817
+   ]
+  },
+  "003": {
+   "t": [
+    -0.0003023806,
+    6.27454e-05,
+    0.1573388223
+   ],
+   "q": [
+    0.0003943155,
+    -0.5037302375,
+    0.8638609052,
+    0.0001171017
+   ]
+  },
+  "004": {
+   "t": [
+    -2.82488e-05,
+    -0.1647194865,
+    0.1584291673
+   ],
+   "q": [
+    0.6961112022,
+    -0.7164549828,
+    0.0391786806,
+    0.0242163055
+   ]
+  },
+  "005": {
+   "t": [
+    -0.000103904,
+    0.164747209,
+    0.1585200229
+   ],
+   "q": [
+    0.699572444,
+    0.70662117,
+    0.0765069798,
+    -0.0736992881
+   ]
+  },
+  "006": {
+   "t": [
+    -0.0001389653,
+    -0.0001052183,
+    0.3022239699
+   ],
+   "q": [
+    0.4490765333,
+    -0.006266233,
+    0.0103256274,
+    0.8934116364
+   ]
+  },
+  "007": {
+   "t": [
+    -2.32275e-05,
+    0.0005852041,
+    -0.2567671423
+   ],
+   "q": [
+    0.0002981614,
+    0.7071130276,
+    0.0006371821,
+    0.707100153
+   ]
+  }
+ }
+}

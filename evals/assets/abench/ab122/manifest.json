@@ -1,0 +1,117 @@
+{
+ "source": "AssemblyWorld/assemblybench (HF) \u2014 MERL AssemblyBench",
+ "object_id": "122",
+ "n_parts": 4,
+ "n_steps": 4,
+ "units": "normalized * 1000 -> mm",
+ "parts": [
+  {
+   "part_id": "004",
+   "name": "Walls",
+   "file": "004.glb",
+   "instances": 4
+  },
+  {
+   "part_id": "006",
+   "name": "Walls",
+   "file": "006.glb",
+   "instances": 4
+  },
+  {
+   "part_id": "008",
+   "name": "Walls",
+   "file": "008.glb",
+   "instances": 4
+  },
+  {
+   "part_id": "009",
+   "name": "Walls",
+   "file": "009.glb",
+   "instances": 4
+  }
+ ],
+ "steps": [
+  {
+   "step_id": 0,
+   "text": "Place walls in the center.",
+   "added": [
+    "006"
+   ]
+  },
+  {
+   "step_id": 1,
+   "text": "Seat the Wall with notched edge down onto the top tabs to form the rear panel",
+   "added": [
+    "008"
+   ]
+  },
+  {
+   "step_id": 2,
+   "text": "Set the Wall vertical at the open right side align left-edge teeth with the adjacent walls and slide left to lock the corners",
+   "added": [
+    "009"
+   ]
+  },
+  {
+   "step_id": 3,
+   "text": "Place the Wall at the back with cutouts inward seat its bottom tabs in the base and engage the corner joints",
+   "added": [
+    "004"
+   ]
+  }
+ ],
+ "final_poses": {
+  "004": {
+   "t": [
+    0.00066785,
+    0.3379026974,
+    0.0012328824
+   ],
+   "q": [
+    -0.0003236455,
+    0.0003631253,
+    0.7069818974,
+    0.707231462
+   ]
+  },
+  "006": {
+   "t": [
+    -0.3369487284,
+    -0.0020556533,
+    0.0001098858
+   ],
+   "q": [
+    0.4999582469,
+    0.5001009107,
+    0.5000081062,
+    0.4999327064
+   ]
+  },
+  "008": {
+   "t": [
+    0.0009886982,
+    -0.3379104909,
+    0.0012052663
+   ],
+   "q": [
+    -0.0003660949,
+    0.0003470633,
+    0.7072194815,
+    0.7069939375
+   ]
+  },
+  "009": {
+   "t": [
+    0.3368700773,
+    0.0014038299,
+    -0.002627765
+   ],
+   "q": [
+    -0.4996378124,
+    0.5003510714,
+    -0.4996346831,
+    0.5003759265
+   ]
+  }
+ }
+}

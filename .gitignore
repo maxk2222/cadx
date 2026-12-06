@@ -28,3 +28,6 @@ evals/*.log
 # IKEA external eval corpus — regenerable binaries (evals/tools/ikea_corpus.py)
 evals/assets/ikea/**/*.glb
 evals/assets/ikea/**/manual.pdf
+# AssemblyBench external eval corpus — regenerable (evals/tools/assemblybench_corpus.py)
+evals/assets/abench/**/*.glb
+evals/assets/abench/**/manual.pdf
