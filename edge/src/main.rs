@@ -175,9 +175,26 @@ async fn models(State(st): State<Arc<AppState>>) -> Json<Value> {
             })
         })
         .collect();
+    // data[] carries the capability fields too, not just ids: kiara's
+    // caps prober reads the OpenAI shape FIRST (data or-short-circuits
+    // models), and the python reference implementation has always
+    // emitted context_len/max_model_len/supports_vision there. sparse
+    // data entries would blind the prober even though the management
+    // shape is complete — the tunnel integration test caught exactly
+    // this divergence
     let data: Vec<Value> = entries
         .iter()
-        .map(|e| json!({"id": e["id"], "object": "model", "owned_by": "kiara-edge"}))
+        .map(|e| {
+            json!({
+                "id": e["id"],
+                "object": "model",
+                "owned_by": "kiara-edge",
+                "context_len": e["context_len"],
+                "max_model_len": e["context_len"],
+                "supports_vision": e["supports_vision"],
+                "loaded": e["loaded"],
+            })
+        })
         .collect();
     let mut out = json!({ "models": entries, "data": data });
     out["machine"] = machine::machine_block();
