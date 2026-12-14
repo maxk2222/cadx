@@ -38,7 +38,42 @@ function subscribe(cb: () => void): () => void {
   };
 }
 
+/** server sync (ws-a.1): the preference follows the user across devices
+ *  once authenticated. loop-free by construction — applyServerMode writes
+ *  localStorage directly and never re-pushes; only the explicit user
+ *  toggle (setMode) pushes upstream. fire-and-forget upstream: the local
+ *  layer is fully functional offline, a failed sync is silently retried
+ *  at the next toggle rather than surfaced as noise. */
+export function applyServerMode(serverMode: string): void {
+  if (serverMode === "basic" || serverMode === "advanced") {
+    if (getUiMode() !== serverMode) {
+      try {
+        localStorage.setItem(KEY, serverMode);
+      } catch {
+        /* private mode — the event still propagates the change */
+      }
+      window.dispatchEvent(new Event(EVENT));
+    }
+  }
+}
+
+async function pushServerMode(mode: UiMode): Promise<void> {
+  try {
+    const { api } = await import("./api");
+    await api.setUiModePref(mode);
+  } catch {
+    /* logged-out or offline — localStorage already has it, next toggle retries */
+  }
+}
+
 export function useUiMode(): { mode: UiMode; isBasic: boolean; setMode: (m: UiMode) => void } {
   const mode = useSyncExternalStore(subscribe, getUiMode);
-  return { mode, isBasic: mode === "basic", setMode: setUiMode };
+  return {
+    mode,
+    isBasic: mode === "basic",
+    setMode: (m: UiMode) => {
+      setUiMode(m);
+      void pushServerMode(m);
+    },
+  };
 }

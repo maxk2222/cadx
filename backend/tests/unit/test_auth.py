@@ -217,3 +217,35 @@ async def test_instructions_surface_requires_login(client):
         "/api/auth/login", json={"username": "admin", "password": "admin-password"}
     )
     assert (await client.delete("/api/instructions/nonexistent-guide")).status_code == 404
+
+
+async def test_ui_mode_preference_roundtrip(client):
+    """per-user ui_mode (ws-a.1): empty by default, enum-validated,
+    follows the user in /auth/me."""
+    await _mkuser("admin", "pw", role="admin")
+    r = await client.post("/api/auth/login", json={"username": "admin", "password": "pw"})
+    assert r.status_code == 200
+
+    me = (await client.get("/api/auth/me")).json()
+    assert me["ui_mode"] == ""
+
+    # invalid values are rejected, never silently stored
+    r = await client.patch("/api/auth/me/ui-mode", json={"ui_mode": "expert"})
+    assert r.status_code == 422
+
+    r = await client.patch("/api/auth/me/ui-mode", json={"ui_mode": "basic"})
+    assert r.status_code == 200
+    assert r.json()["ui_mode"] == "basic"
+
+    me = (await client.get("/api/auth/me")).json()
+    assert me["ui_mode"] == "basic"
+
+    # clearing returns the browser to its own default
+    r = await client.patch("/api/auth/me/ui-mode", json={"ui_mode": ""})
+    assert r.json()["ui_mode"] == ""
+
+    # logged-out callers get nothing — it is a per-user preference,
+    # not a public surface
+    await client.post("/api/auth/logout")
+    r = await client.patch("/api/auth/me/ui-mode", json={"ui_mode": "basic"})
+    assert r.status_code == 401

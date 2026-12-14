@@ -28,7 +28,7 @@ import Logo from "./components/Logo";
 import { Spinner, ToastProvider } from "./components/ui";
 import { api } from "./lib/api";
 import { useJobsLive } from "./lib/useJobsLive";
-import { useUiMode } from "./lib/uiMode";
+import { useUiMode, applyServerMode} from "./lib/uiMode";
 import GuidesPage from "./pages/GuidesPage";
 import JobsPage from "./pages/JobsPage";
 import LoginPage from "./pages/LoginPage";
@@ -311,6 +311,16 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     window.addEventListener("kiara:unauthorized", on401);
     return () => window.removeEventListener("kiara:unauthorized", on401);
   }, [qc]);
+
+  // per-user ui_mode (ws-a.1): the server preference applies when the
+  // session identity arrives — a lay user on a new device lands in their
+  // mode without touching anything. empty means no preference recorded:
+  // whatever the browser already had wins
+  useEffect(() => {
+    if (me.data?.ui_mode) {
+      applyServerMode(me.data.ui_mode);
+    }
+  }, [me.data?.ui_mode]);
 
   if (!state.data) return <RouteFallback />;
   const enforced = state.data.login_required;

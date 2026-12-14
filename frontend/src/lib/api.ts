@@ -121,6 +121,7 @@ export const api = {
   // page itself needs it); everything else follows the session cookie
   authState: () => req<{ users_exist: boolean; login_required: boolean }>("/auth/state"),
   me: () => req<AuthUser>("/auth/me"),
+  setUiModePref: (ui_mode: string) => req<AuthUser>("/auth/me/ui-mode", patch({ ui_mode })),
   login: (username: string, password: string) =>
     req<AuthUser>("/auth/login", json({ username, password })),
   logout: () => req<{ ok: boolean }>("/auth/logout", json({})),

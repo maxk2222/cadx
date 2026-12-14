@@ -170,6 +170,10 @@ class User(SQLModel, table=True):
     password_hash: str = ""
     role: str = "user"  # "admin" | "user"
     disabled: bool = False
+    # per-user ui preference (ws-a.1) — "" = none recorded; the browser
+    # localStorage stays the pre-login layer, this syncs across devices
+    # once authenticated
+    ui_mode: str = ""
     created_at: datetime = SField(default_factory=utcnow)
 
 

@@ -36,10 +36,13 @@ class UserOut(BaseModel):
     username: str
     role: str
     disabled: bool
+    ui_mode: str = ""
 
 
 def _out(u: User) -> UserOut:
-    return UserOut(id=str(u.id), username=u.username, role=u.role, disabled=u.disabled)
+    return UserOut(
+        id=str(u.id), username=u.username, role=u.role, disabled=u.disabled, ui_mode=u.ui_mode
+    )
 
 
 @router.get("/me", response_model=UserOut)
@@ -102,6 +105,28 @@ async def logout(
 class PasswordChangeBody(BaseModel):
     old_password: str
     new_password: str
+
+
+class UiModeBody(BaseModel):
+    ui_mode: str  # "" clears the preference — browser default wins again
+
+
+@router.patch("/me/ui-mode", response_model=UserOut)
+async def set_ui_mode(
+    body: UiModeBody,
+    user: User | None = Depends(require_user),
+    db: AsyncSession = Depends(get_session),
+) -> UserOut:
+    """per-user basic/advanced preference (ws-a.1). validation is a plain
+    enum — anything else would silently desync the frontend's expectations."""
+    if user is None:
+        raise HTTPException(401, "login required")
+    if body.ui_mode not in ("", "basic", "advanced"):
+        raise HTTPException(422, "ui_mode must be '', 'basic' or 'advanced'")
+    user.ui_mode = body.ui_mode
+    db.add(user)
+    await db.commit()
+    return _out(user)
 
 
 @router.post("/password")

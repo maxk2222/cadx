@@ -73,6 +73,7 @@ export interface AuthUser {
   username: string;
   role: string;
   disabled: boolean;
+  ui_mode?: string;
 }
 
 export type GenMode = "auto" | "cad" | "mesh" | "hybrid" | "topopt";
