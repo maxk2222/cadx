@@ -1,1 +1,0 @@
-/Users/maxkoch/Documents/GitKraken/3d_model_agent/edge/target/debug/kiara-edge: /Users/maxkoch/Documents/GitKraken/3d_model_agent/edge/src/config.rs /Users/maxkoch/Documents/GitKraken/3d_model_agent/edge/src/machine.rs /Users/maxkoch/Documents/GitKraken/3d_model_agent/edge/src/main.rs /Users/maxkoch/Documents/GitKraken/3d_model_agent/edge/src/supervisor.rs
