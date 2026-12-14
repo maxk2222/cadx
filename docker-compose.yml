@@ -85,6 +85,11 @@ services:
       # trigger a full-stack update the api container can't perform itself
       KIARA_UPDATE_URL: ${KIARA_UPDATE_URL:-http://host.docker.internal:8766}
       KIARA_UPDATE_TOKEN: ${KIARA_UPDATE_TOKEN:-}
+      # reverse-connect edge links (ws-d3): when set, gpu workstations
+      # can dial OUT to /api/sidecar/link with this token and serve llm
+      # traffic through the tunnel — no open port on the workstation.
+      # unset keeps the feature closed wholesale (opt-in surface).
+      KIARA_EDGE_TOKEN: ${KIARA_EDGE_TOKEN:-}
       # keep the rembg u2net model (~170 MB, first bg-removal call) on the
       # data volume so container recreates don't re-download it
       U2NET_HOME: /data/rembg
