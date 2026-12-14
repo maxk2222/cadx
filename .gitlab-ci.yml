@@ -65,6 +65,9 @@ lint:frontend:
     key: uv-backend
     paths: [.cache/uv]
   before_script:
+    # libgl1: OCP (build123d's OCCT binding) links libGL.so.1 — the only
+    # system lib missing in the python image (ldd-verified; vtk is autark)
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libgl1
     - pip install "uv==${UV_VERSION}"
     - cd backend
     - uv sync --frozen

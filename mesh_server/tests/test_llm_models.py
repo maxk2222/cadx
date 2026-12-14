@@ -35,6 +35,13 @@ def test_builtin_catalog_shape():
         # Apple Silicon serves only the native mlx-lm variants
         assert backends == {"mlx-lm"}
         assert all(c.hf_repo for c in classes)
+    elif platform.system() == "Linux":
+        # linux: llama.cpp GGUF variants + the vLLM safetensors catalog,
+        # vllm first (catalog order is the auto-pick preference)
+        assert backends == {"llama.cpp", "vllm"}
+        assert classes[0].backend == "vllm"
+        gguf = next(c for c in classes if c.backend == "llama.cpp")
+        assert gguf.gguf_files and gguf.hf_repo
     else:
         # everywhere else: llama.cpp GGUF variants only
         assert backends == {"llama.cpp"}
