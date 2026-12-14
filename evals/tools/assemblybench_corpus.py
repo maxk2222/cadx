@@ -60,32 +60,41 @@ def _page_png(page: Image.Image) -> Image.Image:
 
 
 def _render_pdf(out: Path, title: str, bom_rows: list[tuple[str, str]], steps: list[dict]) -> None:
-    pages: list[Image.Image] = []
+    """Compose the manual with pymupdf — text as a REAL embedded text layer.
 
-    # title + parts list
-    img = Image.new("RGB", _PAGE, "white")
-    d = ImageDraw.Draw(img)
-    d.text((60, 60), title, fill="black")
-    d.text((60, 110), "Parts list / Stueckliste", fill="black")
+    The first version rasterised everything through PIL: zero extractable
+    text, so the doc mission could only read pages visually. Real digitally
+    produced manuals carry a text layer; the corpus must not silently test
+    a scanned-document scenario it never declared."""
+    import pymupdf
+
+    doc = pymupdf.open()
+    w, h = _PAGE
+
+    def _text_page() -> "pymupdf.Page":
+        page = doc.new_page(width=w, height=h)
+        return page
+
+    page = _text_page()
+    page.insert_text((60, 60), title, fontsize=16)
+    page.insert_text((60, 110), "Parts list / Stueckliste", fontsize=13)
     y = 150
     for pid, name in bom_rows:
-        d.text((80, y), f"{pid}  {name}", fill="black")
+        page.insert_text((80, y), f"{pid}  {name}", fontsize=11)
         y += 22
-    pages.append(img)
 
     for st in steps:
-        img = Image.new("RGB", _PAGE, "white")
-        d = ImageDraw.Draw(img)
-        d.text((60, 50), f"Step {st['step_id'] + 1}", fill="black")
-        d.text((60, 90), st["text"], fill="black")
+        page = _text_page()
+        page.insert_text((60, 50), f"Step {st['step_id'] + 1}", fontsize=14)
+        page.insert_text((60, 90), st["text"], fontsize=11)
         x = 120
         for png in st["images"]:
-            p = Image.open(io.BytesIO(png)).convert("RGB").resize((448, 448))
-            img.paste(p, (x, 180))
+            rect = pymupdf.Rect(x, 180, x + 448, 180 + 448)
+            page.insert_image(rect, stream=png)
             x += 470
-        pages.append(img)
 
-    pages[0].save(out, save_all=True, append_images=pages[1:], resolution=96.0)
+    doc.save(out)
+    doc.close()
 
 
 def convert(row: dict, out_root: Path) -> dict:
