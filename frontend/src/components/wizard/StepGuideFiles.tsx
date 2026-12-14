@@ -133,7 +133,7 @@ function AssetRow({
           <Check className="h-3 w-3 text-white" />
         </span>
       )}
-      <IconBtn title={t("asset.delete")} danger className="h-5 w-5 opacity-0 transition-opacity group-hover:opacity-100" onClick={onDelete}>
+      <IconBtn title={t("common:asset.delete")} danger className="h-5 w-5 opacity-0 transition-opacity group-hover:opacity-100" onClick={onDelete}>
         <Trash2 className="h-3 w-3" />
       </IconBtn>
     </div>

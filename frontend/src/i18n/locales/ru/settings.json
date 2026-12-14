@@ -67,6 +67,7 @@
   "pick_model": "— выберите модель —",
   "vision": "зрение",
   "not_downloaded": "не загружена",
+  "not_runnable": "    ",
   "not_installed": "не установлена",
   "custom": "своя…",
   "per_role": "— по роли —",

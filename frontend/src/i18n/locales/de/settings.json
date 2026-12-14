@@ -63,6 +63,7 @@
   "pick_model": "— Modell wählen —",
   "vision": "Vision",
   "not_downloaded": "nicht geladen",
+  "not_runnable": "auf dieser Maschine nicht lauffähig",
   "not_installed": "nicht installiert",
   "custom": "eigene…",
   "per_role": "— pro Rolle —",

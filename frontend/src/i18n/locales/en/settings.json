@@ -63,6 +63,7 @@
   "pick_model": "— pick a model —",
   "vision": "vision",
   "not_downloaded": "not downloaded",
+  "not_runnable": "not runnable on this machine",
   "not_installed": "not installed",
   "custom": "custom…",
   "per_role": "— per role —",

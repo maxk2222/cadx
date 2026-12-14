@@ -63,6 +63,7 @@
   "pick_model": "— モデルを選択 —",
   "vision": "ビジョン",
   "not_downloaded": "未ダウンロード",
+  "not_runnable": "",
   "not_installed": "未インストール",
   "custom": "カスタム…",
   "per_role": "— ロール別 —",

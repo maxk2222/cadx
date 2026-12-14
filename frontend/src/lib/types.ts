@@ -1102,6 +1102,10 @@ export interface MeshModelInfo {
   est_mem_mb: number | null;
   supports_vision: boolean;
   supports_tools: boolean;
+  /** machine-capacity verdict computed server-side: false = this host
+      cannot serve the model (unavailable_reason says why), null = unknown */
+  runnable?: boolean | null;
+  unavailable_reason?: string | null;
   /** effective context window the llm adapter serves at (llm kind only) */
   context_len: number | null;
   /** pinned residents are never evicted by the sidecar queue */

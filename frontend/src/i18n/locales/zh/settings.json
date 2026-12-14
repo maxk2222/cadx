@@ -63,6 +63,7 @@
   "pick_model": "— 选择模型 —",
   "vision": "视觉",
   "not_downloaded": "未下载",
+  "not_runnable": "",
   "not_installed": "未安装",
   "custom": "自定义…",
   "per_role": "— 按角色 —",

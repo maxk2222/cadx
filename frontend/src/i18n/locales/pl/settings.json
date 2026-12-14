@@ -67,6 +67,7 @@
   "pick_model": "— wybierz model —",
   "vision": "wizja",
   "not_downloaded": "niepobrany",
+  "not_runnable": "nieuruchamialny na tej maszynie",
   "not_installed": "niezainstalowany",
   "custom": "niestandardowy…",
   "per_role": "— według roli —",

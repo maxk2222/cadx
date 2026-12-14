@@ -722,11 +722,18 @@ export default function SettingsPage() {
         >
           {spec.empty != null && <option value="">{spec.empty}</option>}
           {sidecarLlm.map((m) => (
-            <option key={m.id} value={m.id} disabled={!m.downloaded}>
+            <option
+              key={m.id}
+              value={m.id}
+              disabled={!m.downloaded || m.runnable === false}
+            >
               {m.name && m.name !== m.id ? `${m.name} — ${m.id}` : m.id}
               {m.supports_vision ? ` · 👁 ${t("vision")}` : ""}
               {m.context_len ? ` · ${fmtCtx(m.context_len)} ctx` : ""}
               {!m.downloaded ? ` · ${t("not_downloaded")}` : ""}
+              {m.runnable === false
+                ? ` · ⛔ ${m.unavailable_reason ?? t("not_runnable")}`
+                : ""}
             </option>
           ))}
           {val && !sidecarLlm.some((m) => m.id === val) && (
