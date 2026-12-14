@@ -1,0 +1,230 @@
+# Masterplan: KIARA Produktisierung — UI-Modi, Auth, Sidecar-Verteilung, Rust-Client
+
+Erstellt 2026-12-14. Auftragspaket: (1) Basic/Advanced-Layout, (2) AR-Sync
+Brille→Backend-Updates, (3) maschinenpassende Modellauswahl + README,
+(4) Backend-Auswahl sidecar vs. externe API für Mesh/Image, (5) Login/Multi-User
+(admin/user), (6) Rust-Client für ausgelagerten Sidecar (neue Branch),
+(7) README-Überarbeitung (Forschungsprojekt, Team, Quickstart, Default-Passwörter).
+
+**User-Entscheide (2026-12-14):** Rust-Client unterstützt **beide** Verbindungsmodi
+(reverse-connect outbound + server inbound). Multi-User = **Login + Rollen, Daten
+geteilt** (kein Project-Ownership). Alles in einem Plan.
+
+## 0. Ausgangslage (verifiziert)
+
+- Frontend: 10 Pages (Start, Chat, Projects, Project, Version, Edit, Jobs,
+  Library, Stats, Settings), React/Vite/TS-strict, TanStack Query, Tailwind,
+  `t()`-Pflicht mit 9 Locales (`frontend/src/i18n/`), SettingsPage 1618 Zeilen
+  in Sections (provider/agent/mesh/image/fem/hf/system…). **Kein** UI-Modus-
+  Mechanismus vorhanden.
+- Backend: **keinerlei Auth/User-Modell** — alle Endpunkte offen (paritätisch
+  zur alten Suite). Secrets sind Fernet-verschlüsselt (`secrets_crypto.py`),
+  mesh_server hat BearerAuth (`MESH_API_KEY`) — das Haupt-API nichts.
+- Settings-Infrastruktur ist stark: DB-gestützte `runtime_config.py` mit Typen,
+  `PUT /api/settings` partial-safe, Worker liest zur Laufzeit. `mesh_backend:
+  Literal["sidecar","tripo"]` und `image_backend: Literal["sidecar","openai"]`
+  **existieren bereits** — Requirement 4 ist teilweise Verdrahtungs-/UI-Arbeit,
+  keine Neuerfindung.
+- mesh_server (Python/FastAPI): Registry mit Adapter-Klassen, `memory.py` mit
+  Host-RAM-Ledger + Live-VRAM-Probe, BearerAuth, `/v1/config` runtime-mutable,
+  OpenAI-kompatible Oberfläche, Job-Queue mit Admission-Control, LAN-Modus
+  (`--lan`, `MESH_API_KEY` Pflicht bei non-loopback).
+- AR-Sync: Vertrag vollständig implementiert (CAS push/pull, conflict-copy,
+  upload-attempts); seit 2026-12-14 eval-bereinigt + geschützt; Ports 3000/8000
+  bedienen den Vertrag auf kiara-dev. **Die Brille kann heute schon Guides
+  zurückspielen** — was fehlt ist Verifikation + das Verwaltungs-UI.
+
+## 1. Workstream-Architektur
+
+```
+WS-A  UI-Modi (basic/advanced)            — frontend-only, kein Backend-Zwang
+WS-B  Auth: Login + Rollen                — tiefste Backend-Änderung, Gate für WS-C/D
+WS-C  Modell-&Backend-Auswahl + README    — Settings/Sidecar-Verdrahtung, klein
+WS-D  Rust-Sidecar-Client (neue Branch)   — größtes Einzelprojekt, isoliert
+WS-E  AR-Sync Verifikation + Store-UI     — baut auf bereinigtem Stand auf
+```
+
+Abhängigkeiten: WS-B vor WS-A-Persistenz (Modus pro User) und vor Härtung der
+verteilten Sidecar-Topologie (WS-D). WS-C/D unabhängig voneinander. Reihenfolge-
+Empfehlung: WS-C (schnelle Wins) → WS-B (Architektur) → WS-A (UX) → WS-E → WS-D
+(größtes Risiko, klar abgegrenzt). Phasen innerhalb der Workstreams sind so
+geschnitten, dass jede einzeln mergebar ist.
+
+## 2. WS-C — Modellverfügbarkeit + Backend-Auswahl + README-Basics (klein, zuerst)
+
+1. **Modell-Verfügbarkeitsfilter**: Sidecar `/v1/models` meldet bereits Modelle
+   mit Metadaten. Neu: Server-seitige `machine`-Sektion in `/v1/models` oder
+   `/v1/config` — arch (cuda/rocm/mlx/cpu), VRAM total/frei, RAM frei
+   (memory.py hat die Hälfte schon). Backend-Settings-UI: Modell-Dropdowns
+   (vision/code/llm_sidecar_model) listen nur Modelle, die (a) der Sidecar
+   meldet UND (b) in die freie VRAM passen — mit t()-Hint "nicht verfügbar:
+   braucht X GB". Externe-API-Modus: Freitext wie bisher.
+2. **Backend-Auswahl verdrahten**: prüfen wie weit `mesh_backend`/`image_backend`
+   heute greifen (tripo/openai-Pfade existieren im Worker?) — Lücken schließen,
+   SettingsPage-Sektionen mesh/image um klaren Umschalter "lokaler Sidecar ↔
+   externe API" mit je eigenem Feldblock (base_url, key, model) ergänzen.
+3. **README-Basics**: Default-Systemrequirements dokumentieren (daisyrose-27b
+   NVFP4 bzw. qwen3.8-27b: VRAM-Bedarf je Quantisierung, empfohlene GPU-Klasse,
+   RAM, Disk) — Grundlage: `docs/mesh-server-api.md` + host_detect.sh Werte.
+
+## 3. WS-B — Login + Rollen, Daten geteilt
+
+Design (kleinstes ehrliches Inkrement, OWASP-sauber):
+
+1. **User-Modell**: `User(id, username unique, password_hash, role[admin|user],
+   created_at, disabled)` — Passwort-Hash Argon2id (oder bcrypt falls bereits
+   im Dep-Baum; sonst argon2-cffi als neue Dependency, Version ≥7 Tage alt).
+2. **Session**: signiertes httpOnly-Cookie (itsdangerous-Starlette-Session-
+   Middleware) oder DB-Session-Tabelle mit Expiry; Cookie-Secret aus
+   `KIARA_SETTINGS_KEY`-Ableitung, nicht neu. Kein JWT-Zoo nötig (single-host).
+3. **Bootstrap**: beim ersten Start ohne User wird ein admin angelegt —
+   Passwort aus `.env` (`KIARA_ADMIN_PASSWORD`, default dokumentiert im README,
+   mit erzwungenem Hinweis-Banner "bitte ändern" bis geändert). README-Quickstart
+   dokumentiert die Default-Credentials explizit (Anforderung 7).
+4. **Enforcement**: FastAPI-Dependency `require_user`/`require_admin` als
+   Router-Level-Dependencies. Ausnahmen (öffentlich): `/api/sync/*` + `/api/app/*`
+   (Brille! nativer Client ohne Cookiesession — eigenes Token-Modell: statischer
+   `KIARA_SYNC_TOKEN` aus .env als Bearer, default leer = offen wie bisher,
+   dokumentiert), `/api/health`, Login-Endpoint selbst. SSE-/WS-Endpunkte
+   explizit durchdenken (Cookie läuft mit, EventSource kann keine Header —
+   Cookie ist hier richtig).
+5. **Rollen**: admin = Settings/User-Verwaltung/System-Update/Backup;
+   user = alles Fachliche (Projekte, Guides, Jobs). `require_admin` auf
+   settings/system/users-Routern.
+6. **Login-UI**: `/login`-Route, Redirect-Gate im App-Router (TanStack Query
+   `GET /api/auth/me`), User-Verwaltung im Settings (admin: User anlegen/
+   deaktivieren/Passwort-Reset), eigener Account: Passwort ändern.
+7. **Migration**: bestehende Daten bleiben gemeinsam sichtbar (geteilte Daten
+   per Entscheid). System-User für arq-Worker intern irrelevant (Worker liest
+   DB direkt, keine Auth nötig intern).
+8. Tests: Login-Flow, Rollen-Matrix (403/401 je Endpoint-Gruppe), Cookie-
+   Attribute, Brillen-Endpunkte ohne Login erreichbar.
+
+## 4. WS-A — Basic/Advanced-Layout
+
+1. **Setting**: `ui_mode: "basic"|"advanced"` — global als Runtime-Setting
+   (advanced default), perspektivisch pro User sobald WS-B steht. Switch
+   prominent in Settings (basic: als einziges sichtbares Setting oben) +
+   kleiner Toggle im Header für advanced.
+2. **Basic = Laien-Guide-Erstellung**: StartPage-reduziert (großer "PDF/
+   Anleitung hochladen"-Flow), Projektliste simpel, Guide-Fortschritt als
+   Schritte-Anzeige, fertige Guides mit AR-/Export-Aktionen. Ausgeblendet in
+   basic: JobsPage, LibraryPage, StatsPage, FEM/TopOpt-Panels, CodeView,
+   DfmPanel, FeatureEdit, Mesh-Gen/Compare/Anchors, Versionsbaum-Details,
+   Experten-Settings. Implementierung: zentraler `useUiMode()`-Hook +
+   `mode`-Prop/Conditional an Nav (`App.tsx` RoutedViews) und Panel-Ebenen —
+   NICHT Seiten löschen, nur nicht verlinken + Panels kollabieren;
+   direkte URL auf Advanced-Page in basic → Hinweis+Redirect.
+3. **i18n**: alle neuen Strings in allen 9 Locales (Pflicht, i18nParity-Test
+   existiert — nutzt ihn als Gate).
+4. E2E-fähig: der Laien-Flow PDF→Guide→AR muss in basic vollständig
+   selbst-erklärend sein (Texte aus den Guide-Editor-Texte-Plänen nutzen).
+
+## 5. WS-E — AR-Sync-Verifikation + minimales Store-UI
+
+1. **Verifikationspfad** (P7 aus dem Parity-Plan): Edit an akzeptierter
+   Version → contentHash/version++ → Pull aktualisiert — als Integrationstest
+   gegen die Sync-Ops, nicht manuell.
+2. **Guide-Liste im Web** (basic-tauglich!): neue Guide-Seite oder
+   Projekt-Tab: Liste aus `/api/instructions` (Backend: ungefiltert +
+   `arVisible`-Badge wie im Dec-1-Plan vorgesehen — Endpoint heute gefiltert,
+   kleine Änderung), Titel/Sprache/Version/updatedAt, Löschen (admin),
+   CAS-Konflikt-Anzeige. Das ist die Antwort auf "glasses update guides on
+   web backend" sichtbar machen: von der Brille gepushte Updates erscheinen
+   hier mit Versionshistorie.
+3. Kein vollständiger Suite-Editor-Nachbau (Nicht-Ziel bestätigt im
+   Parity-Plan) — Anzeige + Verwaltung, nicht Placement-Editing.
+
+## 6. WS-D — Rust-Sidecar-Client (neue Branch `rust-sidecar`)
+
+Größtes Projekt; in Phasen mit klarer Vertragsgrenze. **Der Vertrag ist die
+OpenAI-kompatible Surface, die kiara heute nutzt** — der Rust-Client muss sie
+bit-gleich bedienen (Server-Modus) bzw. den Job-Transport spiegeln
+(Reverse-Modus).
+
+Phase D1 — Vertrag einfrieren (halber Tag, VOR jeder Rust-Zeile):
+- `docs/sidecar-contract.md`: exakte Endpunkte/Felder die kiara konsumiert
+  (`/v1/chat/completions` inkl. streaming/multimodal-parts/tool-calls/
+  reasoning-effort-Dialekt, `/v1/models` dual-shape + `context_len`,
+  `/v1/images/generations|edits`, `/v1/config` get/put, `/v1/health`,
+  `/v1/queue`?, Bearer-Auth, 503-Admission mit retry_after_s) — aus
+  backend/kiara/llm/client.py + mesh-Zugriffen abgeleitet, mit
+  Beispiel-Payloads. Golden-Test: pytest-Suite, die den Vertrag gegen den
+  Python-Sidecar pinnt (läuft heute gegen fake), damit Rust dagegen
+  verifiziert werden kann.
+
+Phase D2 — Rust-Core `kiara-edge` (Cargo-Binary, ein Crate):
+- llama.cpp-Binding: NICHT selbst nachbauen — `llama-server` Binary als
+  Child-Prozess steuern (wie der Python-Adapter!) mit Auto-Load/Unload,
+  KV/parallel-Flags, probing. Das ist der ehrliche 80%-Pfad; vLLM bleibt
+  Python-Sidecar-exklusiv (CUDA-NVFP4-Sonderfall).
+- Job-Queue: tokio-basiert, Admission wie memory.py (VRAM-Ledger),
+  Model-Registry aus server_config.json-äquivalenter YAML/JSON.
+- HTTP: axum, SSE-streaming, bearer-auth, OpenAI-Shape.
+- Server-Modus = drop-in Ersatz für mesh_server (Port 8765, gleiche Env-
+  Namen wo sinnvoll).
+
+Phase D3 — Reverse-Connect-Modus:
+- Client verbindet outbound (wss) zum Backend; Backend bekommt dafür einen
+  neuen Endpunkt `/api/sidecar/link` (admin-token-registriert). Backend
+  proxied LLM/Mesh/Image-Calls durch den Tunnel (Request/Response-Framing,
+  Binary-Streams für Images). Vorteil: kein API-Key/Port auf der GPU-Machine,
+  NAT-tauglich, "docker run / binary starten und fertig".
+- Backend-Seite: Sidecar-Registry (mehrere Edges gleichzeitig, health,
+  capabilities), Routing `mesh_backend=edge:<name>` — Settings-UI zeigt
+  verbundene Edges.
+
+Phase D4 — Härtung: TLS/Token, Reconnect-Backoff, Backpressure, Tests mit
+Golden-Suite aus D1, Install-Skripte (systemd/launchd), Doku.
+
+Begründung Rust: kleine statische Binary für fremde GPU-Workstations,
+kein Python-Setup, Prozessaufsicht + Speicherdisziplin. **Keine**
+Reimplementierung der Mesh-Gen-Pipeline in Rust — Mesh-Gen bleibt vorerst
+Python-Sidecar (Rust-Client kann ihn als Child hosten oder als remote
+deklarieren); Rust deckt zuerst LLM + Image ab, Mesh optional via
+Python-Child-Bridge.
+
+## 7. README + Doku (Requirement 7)
+
+- Forschungsprojekt-Beschreibung (KIARA-Kontext, SHK/Pfleffi-Linie,
+  Paper-Bezug), Mitglieder/Entwickler-Sektion (vom User zu befüllende
+  Platzhalter klar markieren!), Quickstart: docker compose up + erste
+  Anleitung in 5 Schritten, Default-Credentials-Tabelle (admin-Passwort-
+  Herkunft, MESH_API_KEY, update-token) mit "sofort ändern"-Hinweisen,
+  Hardware-Matrix (aus WS-C.3), Ports-Topologie-Diagramm inkl. 3000/8000/80,
+  Verweis auf docs/* für Vertiefung. EN+DE? — Entscheid: README bleibt EN
+  mit deutschem Abstract (Projektkonvention prüfen).
+
+## 8. Subagent-Paketierung (bis zu 3 parallel)
+
+Workstreams sind so geschnitten, dass sie auf getrennten Filesets arbeiten:
+- Agent 1: WS-C (settings/mesh_server/docs) — klein, zuerst
+- Agent 2: WS-B (backend auth + login UI) — nach WS-C
+- Agent 3: WS-A (frontend-only) — parallel zu WS-B möglich, Konfliktfreiheit
+  durch File-Trennung (A: components/pages, B: backend + eigene Login-Files)
+- WS-D: eigene Branch, sequentiell nach D1-Vertrag, idealerweise ein Agent
+  pro Phase
+- WS-E: klein, kann ich direkt
+
+Jede Phase endet mit: Tests grün (make test + i18nParity + neue), ruff/
+tsc sauber, Commit als maxk2222 ohne Attribution, Update dieses Plans.
+
+## 9. Explizite Nicht-Ziele
+
+- Kein Project-Ownership/Mandanten (User-Entscheid: geteilte Daten)
+- Kein Suite-Editor-Nachbau im Web (Parity-Plan-Nicht-Ziel)
+- Keine Mesh-Gen-Reimplementierung in Rust (Python-Bridge stattdessen)
+- Keine Änderung am AR-Wire-Schema (Brillen-Kompatibilität ist sakrosankt)
+
+## 10. Offene Fragen an den User (nicht blockierend für WS-C/B-Start)
+
+1. Mitglieder/Entwickler-Namen für README + Forschungsprojekt-Blurb
+   (Kurztext oder Verweis)?
+2. Default-Admin-Passwort: fest dokumentiert (z. B. kiara-admin) oder
+   generiert-beim-ersten-Start (sicherer, aber README sagt dann "siehe
+   Log/data/.initial-admin")?
+3. Rust-Client Zielplattformen: Linux-only oder auch Windows-Workstations
+   (beeinflusst Packaging)?
+4. Soll die Brillen-Sync-Token-Pflicht (WS-B.4) auf kiara-dev aktiviert
+   werden — dann muss die App den Token mitschicken (App-Update nötig?) —
+   oder bleibt die Brille im LAN offen wie bisher?
