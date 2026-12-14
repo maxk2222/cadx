@@ -271,13 +271,37 @@ tsc sauber, Commit als maxk2222 ohne Attribution, Update dieses Plans.
 - **Paper-Track VERWORFEN** (User-Entscheidung) — evals/results bleibt
   liegen, keine weitere Auswertung
 
-### Nächste Schritte (Session 3+)
-1. Volle Backend-Suite-Verifikation des Auth-Commits abschließen, dann
-   Push + kiara-dev redeploy (Reboot war in Arbeit — NVML/GPU zuerst prüfen)
-2. WS-B Rest: README-Credentials-Doku (mit WS-G/Readme-Überarbeitung),
-   ggf. Login-Polish
-3. WS-A Basic/Advanced-Layout (useUiMode + bedingte Nav/Panels)
-4. WS-E AR-Sync Verifikation + Guide-Liste im Web
-5. WS-D Rust-Client kiara-edge (Branch rust-sidecar)
-6. README Gesamtüberarbeitung, dann gründliches Gesamt-Review
+### 2026-12-15 — Session 3
+- **kiara-dev Reboot verifiziert**: GPU zurück (RTX 5090, NVML ok),
+  mesh-server läuft mit neuem WS-C-Code — machine-Telemetrie live
+  (12.5/34GB VRAM frei, 60GB RAM); deploy abgeschlossen, Auth aktiv
+  (admin/kiara-admin verifiziert), sync public, UI auf :3000/:8080
+  (host-nginx besetzt :80 — sudo-Aktion offen beim User)
+- **WS-A KERN FERTIG** (`1cfda0d4` mit WS-E): useUiMode() localStorage-hook,
+  Nav-Filterung (jobs/stats/library advanced-only), RequireAdvanced-Guards,
+  Mode-Toggle in Nav + Settings-Card, StepGoal basic=guide-only,
+  VersionPage Expert-Tabs in basic versteckt; 183/183 Frontend-Tests grün
+- **WS-E FERTIG** (`1cfda0d4`): Verifikations-Integrationstest (web-edit →
+  version++/hash → pull aktualisiert — beim ersten Lauf grün, Kette war
+  bereits korrekt, jetzt festgepinnt); /api/instructions ungefiltert +
+  arVisible-Flag; GuidesPage mit Store-Liste + admin-delete; guides-
+  Namespace in 9 Locales, Parity 10/10
+- **WS-D D1 FERTIG** (`rust-sidecar`-Branch): docs/sidecar-contract.md
+  friert die Consumer-Sicht ein (dual-shape models, reasoning-dialekt,
+  usage-Kalibrierung, 503-admission, fail-closed-auth, auto-load-invariant);
+  Golden-Tests 4/5 grün (live-variant skippt ohne SIDECAR_LIVE_URL)
+- **WS-D D2 ANGEFANGEN**: edge/-Crate (axum+reqwest) — config env-kompatibel,
+  machine-telemetrie (sysinfo+nvidia-smi), llama-server-supervisor mit
+  auto-load-swap, streaming-proxy; compile-verifikation läuft
+
+### Nächste Schritte (Session 4+)
+1. WS-D D2 abschließen: compile + smoke gegen echten llama-server,
+   v1/config, images/embeddings-pfade prüfen; dann D3 reverse-connect
+2. WS-B/Polish-Rest: autostart auf kiara-dev (mesh-server+watchdog
+   überlebten reboot nicht — systemd-user oder host-nginx-deaktivierung
+   durch User), host-nginx :80 sudo-Aktion
+3. README Gesamtüberarbeitung (Forschungsprojekt, Team, Quickstart,
+   Default-Credentials admin/kiara-admin, Hardware-Matrix ist bereits drin)
+4. WS-A Vertiefung falls nötig (ProjectPage/ProjectsPage basic-Polish)
+5. Gründliches Gesamt-Review aller Arbeitspakete
 
