@@ -23,7 +23,9 @@
 #   EDGE_VLLM_BIN=$HOME/.venv-vllm/bin/vllm
 # optional vllm knobs: MESH_LLM_VLLM_GPU_UTIL (default 0.90),
 # MESH_LLM_VLLM_KV_DTYPE=fp8, MESH_LLM_VLLM_ENFORCE_EAGER=1,
-# EDGE_VLLM_TOOL_PARSER=qwen3, EDGE_VLLM_EXTRA_ARGS="--trust-remote-code …"
+# EDGE_VLLM_EXTRA_ARGS="--trust-remote-code …". the tool-call parser
+# auto-probes vllm's registry (qwen3_xml > qwen3_coder > hermes) —
+# EDGE_VLLM_TOOL_PARSER only overrides that probe.
 #
 # Boot persistence without login needs lingering once:
 #   loginctl enable-linger "$USER"     # may need sudo depending on polkit
@@ -53,7 +55,7 @@ EDGE_LLAMA_BIN=/usr/local/bin/llama-server
 # vllm lane (safetensors checkpoint dirs in EDGE_MODEL_DIR) — uncomment
 # when the venv exists: python3 -m venv ~/.venv-vllm && pip install vllm
 #EDGE_VLLM_BIN=$HOME/.venv-vllm/bin/vllm
-#EDGE_VLLM_TOOL_PARSER=qwen3
+#EDGE_VLLM_TOOL_PARSER=hermes   # rare override — auto-probed by default
 EDGE_LINK_URL=
 EDGE_LINK_TOKEN=
 EDGE_NAME=

@@ -65,6 +65,41 @@ struct State {
     loaded_model: Option<String>,
 }
 
+
+/// vllm tool-call parser preference — mirrors the python mesh adapter:
+/// qwen3_xml is what the Qwen3.8 field reports settled on, hermes covers
+/// the older qwen/llama family. Probed against `vllm serve --help` output
+/// (>=0.34 hides flags behind --help=all) because valid parser names are a
+/// registry keyed by vllm version — hardcoding one breaks upgrades.
+const VLLM_TOOL_PARSER_PREFERENCE: &[&str] = &["qwen3_xml", "qwen3_coder", "hermes"];
+
+fn probe_vllm_tool_parser(bin: &std::path::Path) -> Option<String> {
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<Option<String>> = OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            // --help=all first (vllm >=0.34 group-summarizes plain --help),
+            // plain --help as fallback for old versions
+            for args in [["serve", "--help=all"], ["serve", "--help"]] {
+                let out = std::process::Command::new(bin)
+                    .args(args)
+                    .stdin(Stdio::null())
+                    .stderr(Stdio::null())
+                    .output();
+                if let Ok(o) = out {
+                    let text = String::from_utf8_lossy(&o.stdout);
+                    for parser in VLLM_TOOL_PARSER_PREFERENCE {
+                        if text.contains(parser) {
+                            return Some((*parser).to_string());
+                        }
+                    }
+                }
+            }
+            None
+        })
+        .clone()
+}
+
 impl Supervisor {
     pub fn new(cfg: Config, rtcfg: StdArc<RuntimeCfg>) -> Arc<Self> {
         Arc::new(Self {
@@ -265,6 +300,14 @@ impl Supervisor {
             }
             Backend::Vllm => {
                 let bin = self.cfg.vllm_bin.clone().expect("vllm presence checked above");
+                // explicit env override wins; otherwise probe the binary's
+                // parser registry like the python adapter does — valid parser
+                // names are versioned so hardcoding one breaks other installs
+                let tool_parser = if !self.cfg.vllm_tool_parser.is_empty() {
+                    Some(self.cfg.vllm_tool_parser.clone())
+                } else {
+                    probe_vllm_tool_parser(&bin)
+                };
                 let mut cmd = Command::new(bin);
                 cmd.arg("serve")
                     .arg(&entry.path)
@@ -294,10 +337,10 @@ impl Supervisor {
                 if self.cfg.vllm_enforce_eager {
                     cmd.arg("--enforce-eager");
                 }
-                if !self.cfg.vllm_tool_parser.is_empty() {
+                if let Some(parser) = tool_parser {
                     cmd.arg("--enable-auto-tool-choice")
                         .arg("--tool-call-parser")
-                        .arg(&self.cfg.vllm_tool_parser);
+                        .arg(parser);
                 }
                 for extra in &self.cfg.vllm_extra_args {
                     cmd.arg(extra);
