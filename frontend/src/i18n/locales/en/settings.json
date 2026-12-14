@@ -369,5 +369,11 @@
     "current_password": "Current password",
     "change_btn": "Change",
     "changed": "Password changed"
+  },
+  "uimode": {
+    "title": "Interface mode",
+    "hint": "Basic hides expert panels and focuses on automatic guide creation.",
+    "basic": "Basic",
+    "advanced": "Advanced"
   }
 }

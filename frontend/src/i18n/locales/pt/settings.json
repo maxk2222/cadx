@@ -371,5 +371,11 @@
     "current_password": "Palavra-passe atual",
     "change_btn": "Alterar",
     "changed": "Palavra-passe alterada"
+  },
+  "uimode": {
+    "title": "Modo de interface",
+    "hint": "Básico oculta os painéis de especialista e centra-se na criação automática de guias.",
+    "basic": "Básico",
+    "advanced": "Avançado"
   }
 }

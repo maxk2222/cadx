@@ -8,6 +8,7 @@ import {
   Library,
   LogOut,
   MessagesSquare,
+  Wrench,
   Settings,
   Sparkles,
   type LucideIcon,
@@ -15,6 +16,7 @@ import {
 import {
   BrowserRouter,
   Link,
+  Navigate,
   Route,
   Routes,
   useLocation,
@@ -25,6 +27,7 @@ import Logo from "./components/Logo";
 import { Spinner, ToastProvider } from "./components/ui";
 import { api } from "./lib/api";
 import { useJobsLive } from "./lib/useJobsLive";
+import { useUiMode } from "./lib/uiMode";
 import JobsPage from "./pages/JobsPage";
 import LoginPage from "./pages/LoginPage";
 import LibraryPage from "./pages/LibraryPage";
@@ -124,12 +127,43 @@ function LogoutButton() {
   );
 }
 
+/** basic/advanced switch — always visible since it is the single control
+ *  a lay user may ever need. Deliberately subtle: one small button that
+ *  flips the whole shell. */
+function UiModeToggle() {
+  const { t } = useTranslation();
+  const { mode, setMode } = useUiMode();
+  const next = mode === "basic" ? "advanced" : "basic";
+  return (
+    <button
+      onClick={() => setMode(next)}
+      title={t("nav:uimode.hint", { mode: t(`nav:uimode.${next}`) })}
+      className="mx-2 flex items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-xs text-faint transition-colors hover:bg-panel hover:text-fg md:justify-start"
+    >
+      <Wrench className="h-3.5 w-3.5 shrink-0" />
+      <span className="hidden truncate md:inline">
+        {t("nav:uimode.label")}: {t(`nav:uimode.${mode}`)}
+      </span>
+    </button>
+  );
+}
+
+/** route guard — advanced-only pages redirect home in basic mode; the
+ *  pages still exist untouched, basic just never deep-links into expert
+ *  surfaces. */
+function RequireAdvanced({ children }: { children: React.ReactNode }) {
+  const { isBasic } = useUiMode();
+  if (isBasic) return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
 function SideNav({ jobsLive }: { jobsLive: boolean }) {
   const { t } = useTranslation();
   const loc = useLocation();
   // settings/users surfaces are admin-only backend-side — hide the entry
   // for plain users rather than letting them hit a 403 wall
   const me = useQuery({ queryKey: ["auth", "me"], queryFn: api.me, retry: false });
+  const { isBasic } = useUiMode();
   // the lifecycle stream pushes the active list — the HTTP query is only the
   // pre-snapshot fill; it polls solely while the stream is down (degraded)
   const activeJobs = useQuery({
@@ -183,26 +217,30 @@ function SideNav({ jobsLive }: { jobsLive: boolean }) {
           label={t("nav:projects")}
           active={loc.pathname === "/projects"}
         />
-        <NavItem
-          to="/jobs"
-          icon={Activity}
-          label={t("nav:jobs")}
-          active={loc.pathname === "/jobs"}
-          badge={activeJobs.data?.length}
-          badgeWarn={waiting}
-        />
-        <NavItem
-          to="/stats"
-          icon={BarChart3}
-          label={t("nav:stats")}
-          active={loc.pathname === "/stats"}
-        />
-        <NavItem
-          to="/library"
-          icon={Library}
-          label={t("nav:library")}
-          active={loc.pathname === "/library"}
-        />
+        {!isBasic && (
+          <>
+            <NavItem
+              to="/jobs"
+              icon={Activity}
+              label={t("nav:jobs")}
+              active={loc.pathname === "/jobs"}
+              badge={activeJobs.data?.length}
+              badgeWarn={waiting}
+            />
+            <NavItem
+              to="/stats"
+              icon={BarChart3}
+              label={t("nav:stats")}
+              active={loc.pathname === "/stats"}
+            />
+            <NavItem
+              to="/library"
+              icon={Library}
+              label={t("nav:library")}
+              active={loc.pathname === "/library"}
+            />
+          </>
+        )}
         {(!me.data || me.data.role === "admin") && (
         <NavItem
           to="/settings"
@@ -219,6 +257,7 @@ function SideNav({ jobsLive }: { jobsLive: boolean }) {
         )}
       </nav>
       <div className="mt-auto flex flex-col items-center gap-1 border-t border-edge/80 py-2 md:items-stretch md:px-2">
+        <UiModeToggle />
         <LanguageSwitcher />
         <LogoutButton />
         <div className="flex justify-center md:justify-start md:px-1">
@@ -312,9 +351,30 @@ function RoutedViews() {
           <Route path="/chat/:chatId" element={<ChatPage />} />
           <Route path="/versions/:id" element={<VersionPage />} />
           <Route path="/versions/:id/edit" element={<EditPage />} />
-          <Route path="/jobs" element={<JobsPage />} />
-          <Route path="/stats" element={<StatsPage />} />
-          <Route path="/library" element={<LibraryPage />} />
+          <Route
+            path="/jobs"
+            element={
+              <RequireAdvanced>
+                <JobsPage />
+              </RequireAdvanced>
+            }
+          />
+          <Route
+            path="/stats"
+            element={
+              <RequireAdvanced>
+                <StatsPage />
+              </RequireAdvanced>
+            }
+          />
+          <Route
+            path="/library"
+            element={
+              <RequireAdvanced>
+                <LibraryPage />
+              </RequireAdvanced>
+            }
+          />
           <Route path="/settings" element={<SettingsPage />} />
         </Routes>
       </Suspense>

@@ -14,5 +14,11 @@
     "updates_other": "{{count}} atualizações disponíveis",
     "updates_many": "{{count}} atualizações disponíveis"
   },
-  "language": "Idioma"
+  "language": "Idioma",
+  "uimode": {
+    "label": "Modo",
+    "basic": "Básico",
+    "advanced": "Avançado",
+    "hint": "Mudar para o modo {{mode}}"
+  }
 }

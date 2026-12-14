@@ -1,5 +1,6 @@
 import { ArrowRight, BookOpenCheck, Box } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useUiMode } from "../../lib/uiMode";
 import type { WizardGoal } from "../../lib/types";
 import { Spinner } from "../ui";
 
@@ -21,12 +22,16 @@ export default function StepGoal({
   onPick: (g: WizardGoal) => void;
 }) {
   const { t } = useTranslation("wizard");
+  const { isBasic } = useUiMode();
+  // basic mode is the lay guide-creation flow — part generation is an
+  // expert feature and stays one mode-switch away, not one click away
+  const cards = isBasic ? CARDS.filter((c) => c.id === "guide") : CARDS;
   return (
     <div>
       <h2 className="text-lg font-semibold">{t("goal_title")}</h2>
       <p className="mt-1 text-sm text-faint">{t("goal_hint")}</p>
-      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {CARDS.map((c) => {
+      <div className={`mt-4 grid grid-cols-1 gap-2 ${cards.length > 1 ? "sm:grid-cols-2" : ""}`}>
+        {cards.map((c) => {
           const Icon = c.icon;
           return (
             <button

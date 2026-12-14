@@ -13,5 +13,11 @@
     "updates_one": "{{count}} 件の更新があります",
     "updates_other": "{{count}} 件の更新があります"
   },
-  "language": "言語"
+  "language": "言語",
+  "uimode": {
+    "label": "モード",
+    "basic": "簡易",
+    "advanced": "高度",
+    "hint": "{{mode}}モードに切り替え"
+  }
 }

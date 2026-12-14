@@ -15,5 +15,11 @@
     "updates_many": "доступно {{count}} обновлений",
     "updates_other": "доступно {{count}} обновления"
   },
-  "language": "Язык"
+  "language": "Язык",
+  "uimode": {
+    "label": "Режим",
+    "basic": "Простой",
+    "advanced": "Расширенный",
+    "hint": "Перейти в режим {{mode}}"
+  }
 }

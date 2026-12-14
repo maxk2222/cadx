@@ -369,5 +369,11 @@
     "current_password": "Aktuelles Passwort",
     "change_btn": "Ändern",
     "changed": "Passwort geändert"
+  },
+  "uimode": {
+    "title": "Oberflächen-Modus",
+    "hint": "Einfach blendet Experten-Panels aus und fokussiert die automatische Anleitungserstellung.",
+    "basic": "Einfach",
+    "advanced": "Erweitert"
   }
 }

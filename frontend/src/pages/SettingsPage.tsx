@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import ModelsTab from "../components/ModelsTab";
 import UpdateCard from "../components/UpdateCard";
 import UsersTab from "../components/UsersTab";
+import { useUiMode } from "../lib/uiMode";
 import {
   Btn,
   Card,
@@ -287,6 +288,7 @@ function SidecarQueueCard() {
 }
 
 export default function SettingsPage() {
+  const { mode, setMode } = useUiMode();
   const { t } = useTranslation("settings");
   useTitle(t("title"));
   const qc = useQueryClient();
@@ -827,6 +829,28 @@ export default function SettingsPage() {
           meshHealth.data?.error ?? undefined,
         )}
       </div>
+
+      {/* ui mode — the one setting a lay user may ever touch; deliberately
+          outside the expert tabs below so it is visible in every tab */}
+      <Card className="mb-4 flex flex-wrap items-center gap-3 p-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-medium text-fg">{t("uimode.title")}</div>
+          <div className="text-xs text-muted">{t("uimode.hint")}</div>
+        </div>
+        <div className="flex gap-1 rounded-lg border border-edge bg-panel/80 p-1">
+          {(["basic", "advanced"] as const).map((m) => (
+            <button
+              key={m}
+              onClick={() => setMode(m)}
+              className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
+                mode === m ? "bg-edge2 font-medium text-fg" : "text-muted hover:bg-panel2 hover:text-fg"
+              }`}
+            >
+              {t(`uimode.${m}`)}
+            </button>
+          ))}
+        </div>
+      </Card>
 
       {/* tabs: scrollable strip on narrow screens, sticky sidebar from lg up */}
       <div className="lg:flex lg:items-start lg:gap-5">

@@ -371,5 +371,11 @@
     "current_password": "Mot de passe actuel",
     "change_btn": "Changer",
     "changed": "Mot de passe modifié"
+  },
+  "uimode": {
+    "title": "Mode d'interface",
+    "hint": "Simple masque les panneaux experts et se concentre sur la création automatique de guides.",
+    "basic": "Simple",
+    "advanced": "Avancé"
   }
 }

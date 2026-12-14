@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import ArtifactsTable from "../components/ArtifactsTable";
 import CodeView from "../components/CodeView";
+import { useUiMode } from "../lib/uiMode";
 import { defaultCompareTarget } from "../components/ComparePanel";
 import OrganicEditor from "../components/OrganicEditor";
 import PlanPanel from "../components/PlanPanel";
@@ -34,12 +35,18 @@ type Tab = "overview" | "spec" | "code" | "quality" | "guide" | "files";
 
 export default function VersionPage() {
   const { t } = useTranslation("version");
+  const { isBasic } = useUiMode();
   const { id = "" } = useParams<{ id: string }>();
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>("overview");
+  // expert tabs vanish in basic — a user mid-spec tab when flipping the
+  // mode must not strand on invisible content
+  useEffect(() => {
+    if (isBasic && ["spec", "code", "quality"].includes(tab)) setTab("overview");
+  }, [isBasic, tab]);
   const [jobId, setJobId] = useState<string | null>(sp.get("job"));
   const [editPrompt, setEditPrompt] = useState("");
   const [editAssets, setEditAssets] = useState<Set<string>>(new Set());
@@ -360,7 +367,7 @@ export default function VersionPage() {
             { id: "overview", label: t("tab_model") },
             // guide versions carry no generated code/spec — spec and quality
             // panels (DFM/FEM) would render meaningless empty states
-            ...(v.kind !== "guide"
+            ...(v.kind !== "guide" && !isBasic
               ? [
                   { id: "spec" as Tab, label: t("tab_spec") },
                   ...(v.code != null

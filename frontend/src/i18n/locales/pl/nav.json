@@ -15,5 +15,11 @@
     "updates_many": "dostępnych {{count}} aktualizacji",
     "updates_other": "dostępnych {{count}} aktualizacji"
   },
-  "language": "Język"
+  "language": "Język",
+  "uimode": {
+    "label": "Tryb",
+    "basic": "Podstawowy",
+    "advanced": "Zaawansowany",
+    "hint": "Przełącz na tryb {{mode}}"
+  }
 }

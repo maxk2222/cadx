@@ -373,5 +373,11 @@
     "current_password": "Aktualne hasło",
     "change_btn": "Zmień",
     "changed": "Hasło zmienione"
+  },
+  "uimode": {
+    "title": "Tryb interfejsu",
+    "hint": "Podstawowy ukrywa panele eksperckie i skupia się na automatycznym tworzeniu instrukcji.",
+    "basic": "Podstawowy",
+    "advanced": "Zaawansowany"
   }
 }

@@ -371,5 +371,11 @@
     "current_password": "Contraseña actual",
     "change_btn": "Cambiar",
     "changed": "Contraseña cambiada"
+  },
+  "uimode": {
+    "title": "Modo de interfaz",
+    "hint": "Básico oculta los paneles de experto y se centra en la creación automática de guías.",
+    "basic": "Básico",
+    "advanced": "Avanzado"
   }
 }

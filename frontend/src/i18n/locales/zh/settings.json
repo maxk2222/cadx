@@ -369,5 +369,11 @@
     "current_password": "当前密码",
     "change_btn": "修改",
     "changed": "密码已修改"
+  },
+  "uimode": {
+    "title": "界面模式",
+    "hint": "简单模式隐藏专业面板，专注于自动创建指南。",
+    "basic": "简单",
+    "advanced": "高级"
   }
 }

@@ -13,5 +13,11 @@
     "updates_one": "{{count}} 个可用更新",
     "updates_other": "{{count}} 个可用更新"
   },
-  "language": "语言"
+  "language": "语言",
+  "uimode": {
+    "label": "模式",
+    "basic": "简单",
+    "advanced": "高级",
+    "hint": "切换到{{mode}}模式"
+  }
 }
