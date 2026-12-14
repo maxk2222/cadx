@@ -155,7 +155,6 @@ async fn health(State(st): State<Arc<AppState>>) -> Json<Value> {
 /// (ctx_size // parallel), never the pool total.
 async fn models(State(st): State<Arc<AppState>>) -> Json<Value> {
     let loaded = st.sup.loaded_model().await;
-    let mmproj_vision = st.sup.scan_mmproj().is_some();
     let ctx = st.rtcfg.effective_ctx();
     let parallel = st.rtcfg.effective_parallel().max(1);
     let entries: Vec<Value> = st
@@ -178,7 +177,10 @@ async fn models(State(st): State<Arc<AppState>>) -> Json<Value> {
             // vision tower must never be claimed (config scan shared with
             // the management shape so neither lane overclaims)
             let vision = match e.backend {
-                supervisor::Backend::Llama => mmproj_vision,
+                // per-model pairing — a dir-global yes/no both overclaims
+                // on text models and misrepresents the spawn, which uses
+                // the same scan_mmproj_for decision
+                supervisor::Backend::Llama => st.sup.scan_mmproj_for(&e).is_some(),
                 supervisor::Backend::Vllm => supervisor::checkpoint_has_vision(&e.path),
             };
             json!({

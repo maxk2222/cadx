@@ -234,29 +234,91 @@ impl Supervisor {
     }
 
     /// the multimodal projector paired with this model dir, if exactly
-    /// one exists — llama.cpp vision serving needs --mmproj at spawn and
-    /// there is no honest auto-pairing for multiple projectors (operator
-    /// discretion required there; zero or many means none)
-    pub fn scan_mmproj(&self) -> Option<PathBuf> {
-        let mut found: Vec<PathBuf> = vec![];
+    /// pair the mmproj companion for ONE specific model — llama.cpp vision
+    /// serving needs --mmproj at spawn, and a wrong projector is worse than
+    /// none: observed in production, a dir-global "exactly one exists" rule
+    /// attached the 27B vision tower's mmproj to a text-only 0.6b, and
+    /// llama-server died on every load ("failed to load multimodal model").
+    ///
+    /// pairing rules, in order:
+    /// 1. name affinity — strip the mmproj marker, separators and dtype
+    ///    tokens (bf16/f16/f32/q8_0 …): if the remaining significant stem
+    ///    is non-empty and appears in the model stem (or the model stem in
+    ///    it), the projector belongs to this model family. unambiguous
+    ///    even in multi-model dirs.
+    /// 2. singleton fallback — exactly one mmproj AND exactly one gguf
+    ///    model in the whole dir: the 1:1 case needs no name evidence.
+    /// 3. anything else (generic projector like `mmproj-BF16.gguf` in a
+    ///    multi-model dir, or several candidates) pairs NOTHING — honest
+    ///    degradation beats a broken spawn.
+    pub fn scan_mmproj_for(&self, model: &ModelEntry) -> Option<PathBuf> {
+        let mut projs: Vec<PathBuf> = vec![];
+        let mut gguf_models = 0usize;
         if let Ok(rd) = std::fs::read_dir(&self.cfg.model_dir) {
             for ent in rd.flatten() {
                 let p = ent.path();
-                let is_proj = p
+                if !p.extension().is_some_and(|e| e == "gguf") {
+                    continue;
+                }
+                let stem = p
                     .file_stem()
                     .and_then(|s| s.to_str())
-                    .is_some_and(|s| s.to_lowercase().starts_with("mmproj"))
-                    && p.extension().is_some_and(|e| e == "gguf");
-                if is_proj {
-                    found.push(p);
+                    .unwrap_or("")
+                    .to_lowercase();
+                if stem.starts_with("mmproj") {
+                    projs.push(p);
+                } else {
+                    gguf_models += 1;
                 }
             }
         }
-        if found.len() == 1 {
-            found.pop()
-        } else {
-            None
+        if projs.is_empty() {
+            return None;
         }
+        // rule 1: name affinity. dtype markers carry no model evidence —
+        // a projector named mmproj-BF16 pairs with nothing by itself
+        let dtype_tokens = ["bf16", "f16", "f32", "q8", "q8_0", "q4", "q4_0", "q4k", "iq4"];
+        let model_stem = model.id.to_lowercase();
+        let mut affinity: Vec<PathBuf> = vec![];
+        for p in &projs {
+            let stem = p
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_lowercase();
+            let stripped = stem
+                .trim_start_matches("mmproj")
+                .trim_start_matches(['-', '_', '.'])
+                .to_string();
+            let mut significant = stripped.clone();
+            for tok in &dtype_tokens {
+                significant = significant
+                    .replace(&format!("-{tok}"), "")
+                    .replace(&format!("_{tok}"), "")
+                    .replace(&format!(".{tok}"), "");
+                // bare dtype-only stem (e.g. exactly "bf16") must go empty
+                if significant.trim_start_matches(['-', '_', '.']) == *tok {
+                    significant = String::new();
+                }
+            }
+            let significant = significant.trim_matches(['-', '_', '.']).to_string();
+            if significant.len() >= 3
+                && (model_stem.contains(&significant) || significant.contains(&model_stem))
+            {
+                affinity.push(p.clone());
+            }
+        }
+        if affinity.len() == 1 {
+            return affinity.pop();
+        }
+        if affinity.len() > 1 {
+            return None; // ambiguous evidence — operator must name or remove
+        }
+        // rule 2: the 1:1 dir needs no name evidence
+        if projs.len() == 1 && gguf_models == 1 {
+            return projs.pop();
+        }
+        None
     }
 
     /// guarantee: returns with the requested model loaded and the child
@@ -319,7 +381,7 @@ impl Supervisor {
                 // vision: when the model dir pairs exactly one projector, the
                 // child serves multimodal — the capability bit in /v1/models
                 // reads the same scan so the surface never overclaims
-                if let Some(mmproj) = self.scan_mmproj() {
+                if let Some(mmproj) = self.scan_mmproj_for(&entry) {
                     cmd.arg("--mmproj").arg(mmproj);
                 }
                 cmd
@@ -562,6 +624,80 @@ mod tests {
         }
         let _ = std::fs::remove_file("/tmp/kiara-edge-test-grandchild.pid");
         assert!(reaped, "grandchild must die with the group, not orphan");
+    }
+
+
+    fn write_file(dir: &std::path::Path, name: &str) {
+        std::fs::write(dir.join(name), b"x").unwrap();
+    }
+
+    fn model_entry(id: &str, dir: &std::path::Path) -> ModelEntry {
+        ModelEntry {
+            id: id.to_string(),
+            path: dir.join(format!("{id}.gguf")),
+            backend: Backend::Llama,
+        }
+    }
+
+    /// the exact production failure shape from the 2026-12-14 audit:
+    /// mmproj-BF16.gguf (the 27B vision tower's projector, dtype-only name)
+    /// sitting next to a TEXT-ONLY model must pair NOTHING — before the fix
+    /// it attached to every model and llama-server died on every spawn.
+    #[test]
+    fn mmproj_dtype_only_name_pairs_nothing_in_multimodel_dir() {
+        let dir = fixture_dir();
+        write_file(&dir, "qwen3-0.6b-q8.gguf");
+        write_file(&dir, "Qwen3.8-27B-UD-Q4_K_M.gguf");
+        write_file(&dir, "mmproj-BF16.gguf");
+        let rt = crate::rtcfg::RuntimeCfg::load(&dir, 4096, 1, -1).unwrap();
+        let sup = Supervisor::new(cfg_with(&dir), std::sync::Arc::new(rt));
+        for id in ["qwen3-0.6b-q8", "Qwen3.8-27B-UD-Q4_K_M"] {
+            let entry = model_entry(id, &dir);
+            assert!(
+                sup.scan_mmproj_for(&entry).is_none(),
+                "generic dtype-only projector must never attach to {id}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mmproj_name_affinity_pairs_in_multimodel_dir() {
+        let dir = fixture_dir();
+        write_file(&dir, "qwen3-0.6b-q8.gguf");
+        write_file(&dir, "qwen3vl-8b-q8.gguf");
+        // community naming: mmproj-<model>-<dtype>.gguf — affinity by stem
+        write_file(&dir, "mmproj-qwen3vl-8b-f16.gguf");
+        write_file(&dir, "mmproj-BF16.gguf"); // noise: must not disturb
+        let rt = crate::rtcfg::RuntimeCfg::load(&dir, 4096, 1, -1).unwrap();
+        let sup = Supervisor::new(cfg_with(&dir), std::sync::Arc::new(rt));
+        let vl = model_entry("qwen3vl-8b-q8", &dir);
+        let text = model_entry("qwen3-0.6b-q8", &dir);
+        let paired = sup.scan_mmproj_for(&vl);
+        assert!(
+            paired.is_some_and(|p| p.ends_with("mmproj-qwen3vl-8b-f16.gguf")),
+            "affinity pairs the matching projector"
+        );
+        assert!(
+            sup.scan_mmproj_for(&text).is_none(),
+            "text model stays clean even with projectors present"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mmproj_singleton_dir_pairs_without_name_evidence() {
+        let dir = fixture_dir();
+        write_file(&dir, "onevisionmodel.gguf");
+        write_file(&dir, "mmproj-BF16.gguf");
+        let rt = crate::rtcfg::RuntimeCfg::load(&dir, 4096, 1, -1).unwrap();
+        let sup = Supervisor::new(cfg_with(&dir), std::sync::Arc::new(rt));
+        let entry = model_entry("onevisionmodel", &dir);
+        assert!(
+            sup.scan_mmproj_for(&entry).is_some(),
+            "1:1 dir is unambiguous — pairing needs no name match"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
 }
