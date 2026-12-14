@@ -100,6 +100,33 @@ fn probe_vllm_tool_parser(bin: &std::path::Path) -> Option<String> {
         .clone()
 }
 
+
+/// Kill the child's whole process group, then reap the direct child.
+/// `child.kill()` alone only reaches the frontend process — vllm's
+/// EngineCore worker is a grandchild (spawned via multiprocessing, then
+/// reparented to init when the frontend dies) and keeps its CUDA context
+/// alive: observed live on kiara-dev as gigabytes of orphan VRAM after a
+/// SIGTERMed edge. The grandchild does NOT call setsid, so it stays in the
+/// child's process group and killpg reaches it. Best-effort everywhere:
+/// the reap-after-kill still runs on any error.
+#[cfg(unix)]
+async fn kill_child_tree(child: &mut tokio::process::Child) {
+    if let Some(pid) = child.id() {
+        // negative pid = the process group the child leads (process_group(0)
+        // at spawn); SIGKILL because a graceful SIGTERM of a cuda process
+        // tree regularly wedges in driver cleanup
+        unsafe { libc::killpg(pid as libc::pid_t, libc::SIGKILL) };
+    }
+    let _ = child.kill().await;
+    let _ = child.wait().await;
+}
+
+#[cfg(not(unix))]
+async fn kill_child_tree(child: &mut tokio::process::Child) {
+    let _ = child.kill().await;
+    let _ = child.wait().await;
+}
+
 impl Supervisor {
     pub fn new(cfg: Config, rtcfg: StdArc<RuntimeCfg>) -> Arc<Self> {
         Arc::new(Self {
@@ -261,8 +288,7 @@ impl Supervisor {
         // its full VRAM share up front, two residents never coexist
         if let Some(mut child) = st.child.take() {
             info!(old = ?st.loaded_model, "unloading resident model");
-            let _ = child.kill().await;
-            let _ = child.wait().await;
+            kill_child_tree(&mut child).await;
         }
         st.loaded_model = None;
 
@@ -352,9 +378,12 @@ impl Supervisor {
             .stdin(Stdio::null())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
+            // own process group: vllm's EngineCore is a grandchild (reparented
+            // on parent death but NOT setsid — it stays in the group) so only
+            // group-level kills reap the whole tree; see kill_child_tree
+            .process_group(0)
             // the child must not outlive the edge — dropping the supervisor
-            // takes the whole process group with it (unix: killpg lands in
-            // a later hardening pass; v0 relies on child.kill on swap/exit)
+            // takes the whole process group with it
             .kill_on_drop(true);
         let child = cmd.spawn().context("spawning llm server child failed")?;
         st.child = Some(child);
@@ -388,7 +417,7 @@ impl Supervisor {
     pub async fn shutdown(&self) {
         let mut st = self.inner.lock().await;
         if let Some(mut child) = st.child.take() {
-            let _ = child.kill().await;
+            kill_child_tree(&mut child).await;
         }
         st.loaded_model = None;
     }
@@ -485,4 +514,54 @@ mod tests {
         assert!(!checkpoint_has_vision(&dir.join("nonexistent")));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn kill_child_tree_reaches_grandchildren() {
+        // the vllm failure shape live on kiara-dev: the direct child (here a
+        // shell) forks a grandchild that survives the child's own death —
+        // only a process-GROUP kill reaps it. spawn mirrors production:
+        // process_group(0) makes the child a group leader.
+        let mut child = tokio::process::Command::new("sh")
+            .arg("-c")
+            .arg("sleep 3000 & echo $! > /tmp/kiara-edge-test-grandchild.pid; wait")
+            .process_group(0)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn sh");
+        // let the shell fork the grandchild + write its pid
+        for _ in 0..50 {
+            if std::path::Path::new("/tmp/kiara-edge-test-grandchild.pid").exists() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        }
+        let grandchild_pid: i32 = std::fs::read_to_string("/tmp/kiara-edge-test-grandchild.pid")
+            .expect("grandchild pid file")
+            .trim()
+            .parse()
+            .expect("numeric pid");
+        let alive = |pid: i32| unsafe { libc::kill(pid, 0) } == 0;
+        assert!(alive(grandchild_pid), "grandchild running before kill");
+
+        kill_child_tree(&mut child).await;
+
+        // reap timing is async on the kernel side — poll briefly
+        let mut reaped = false;
+        for _ in 0..50 {
+            // kill(pid,0) succeeds for zombies too — the grandchild is a
+            // zombie-or-dead either way once init reaps it; both prove the
+            // signal landed. ESRCH means fully gone.
+            if !alive(grandchild_pid) {
+                reaped = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        }
+        let _ = std::fs::remove_file("/tmp/kiara-edge-test-grandchild.pid");
+        assert!(reaped, "grandchild must die with the group, not orphan");
+    }
+
 }

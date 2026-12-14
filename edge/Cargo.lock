@@ -640,6 +640,7 @@ dependencies = [
  "futures-channel",
  "futures-util",
  "hostname",
+ "libc",
  "reqwest",
  "serde",
  "serde_json",
