@@ -7,7 +7,8 @@
     "mesh": "Mesh & Bild",
     "fem": "FEM / TopOpt",
     "system": "System",
-    "users": "Benutzer"
+    "users": "Benutzer",
+    "edges": "Edges"
   },
   "st": {
     "online": "online",
@@ -375,5 +376,13 @@
     "hint": "Einfach blendet Experten-Panels aus und fokussiert die automatische Anleitungserstellung.",
     "basic": "Einfach",
     "advanced": "Erweitert"
+  },
+  "edges": {
+    "title": "Verbundene Edges",
+    "hint": "GPU-Workstations mit kiara-edge verbinden sich ausgehend mit diesem Server — kein offener Port nötig. LLM-Basis-URL auf /api/edge zeigen, um Generierung durch den Tunnel zu routen.",
+    "empty": "Keine Edge verbunden. kiara-edge auf einer Workstation mit EDGE_LINK_URL und EDGE_LINK_TOKEN starten.",
+    "connected": "verbunden seit",
+    "device": "Gerät",
+    "baseurl": "Reverse-Basis-URL"
   }
 }

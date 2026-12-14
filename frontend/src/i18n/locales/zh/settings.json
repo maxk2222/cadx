@@ -7,7 +7,8 @@
     "mesh": "网格与图像",
     "fem": "FEM / 拓扑优化",
     "system": "系统",
-    "users": "用户"
+    "users": "用户",
+    "edges": "边缘节点"
   },
   "st": {
     "online": "在线",
@@ -375,5 +376,13 @@
     "hint": "简单模式隐藏专业面板，专注于自动创建指南。",
     "basic": "简单",
     "advanced": "高级"
+  },
+  "edges": {
+    "title": "Connected edges",
+    "hint": "GPU workstations running kiara-edge connect outbound to this server — no open port needed on their side. Point the LLM base url at /api/edge to route generation through the tunnel.",
+    "empty": "No edge connected. Start kiara-edge on a workstation with EDGE_LINK_URL and EDGE_LINK_TOKEN.",
+    "connected": "connected since",
+    "device": "device",
+    "baseurl": "reverse base url"
   }
 }

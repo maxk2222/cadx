@@ -7,7 +7,8 @@
     "mesh": "Siatka i obraz",
     "fem": "MES / TopOpt",
     "system": "System",
-    "users": "Użytkownicy"
+    "users": "Użytkownicy",
+    "edges": "Węzły edge"
   },
   "st": {
     "online": "online",
@@ -379,5 +380,13 @@
     "hint": "Podstawowy ukrywa panele eksperckie i skupia się na automatycznym tworzeniu instrukcji.",
     "basic": "Podstawowy",
     "advanced": "Zaawansowany"
+  },
+  "edges": {
+    "title": "Połączone węzły edge",
+    "hint": "Stacje GPU z kiara-edge łączą się wychodząco z tym serwerem — bez otwartego portu. Ustaw bazowy URL LLM na /api/edge.",
+    "empty": "Brak połączonych węzłów edge.",
+    "connected": "połączono od",
+    "device": "urządzenie",
+    "baseurl": "odwrotny bazowy URL"
   }
 }

@@ -368,3 +368,47 @@ tsc sauber, Commit als maxk2222 ohne Attribution, Update dieses Plans.
   Eigenes Arbeitspaket — nicht in Restbudget dieser Session machbar.
 - **docs/ar-app-integration-tasks.md**: komplette AR-Seiten-Spezifikation
   (Sync-Token-Rollout, Endpoint-Auth-Inventar, CAS-Garantien, Out-of-scope)
+
+### 2026-12-14 — Session 4 (WS-D D2 Live + D3 komplett)
+**WS-D D2d FERTIG — Live-Verifikation auf kiara-dev (RTX 5090):**
+- Rust-Edge gegen echten llama-server + qwen3-0.6b-q8 GGUF verifiziert:
+  echte Completions mit usage, SSE Token-Streaming, Thinking-Dialekt
+  (chat_template_kwargs passthrough), auto-load inkl. Overlay-ctx am Spawn
+- /v1/config Roundtrip (persistente Overlay, 422 bei unknown/type),
+  Admission exakt vertragsgemäß (2×200+2×503 bei Sättigung, retry_after_s)
+- mmproj-Pairing implementiert: genau ein Projektor im Model-Dir → --mmproj
+  am Spawn + supports_vision in /v1/models; mmproj-*.gguf scannt nicht mehr
+  als ladbares Modell (Rust-Commits 47a42a21, b8e47970)
+
+**WS-D D3 KOMPLETT — Reverse-Connect implementiert + produktiv verifiziert:**
+- D3a Backend (`kiara`-Branch): kiara/api/routers/edge_link.py —
+  Websocket /api/sidecar/link (KIARA_EDGE_TOKEN, unset = Feature komplett
+  geschlossen), In-Memory-Registry (same-name reconnect ersetzt stale),
+  Reverse-View /api/edge/v1/... als gewöhnliche OpenAI-kompatible Base-URL
+  (gesamte Client-Machinery — caps-probing, usage-Kalibrierung, admission-
+  learning — unverändert nutzbar), SSE chunk-by-chunk durch Tunnel-Frames,
+  /api/edges admin-gelistet. Zwei latente Hänge durch Live-Socket-Tests
+  gefunden + an der Wurzel gefixt: pending-clear bei Disconnect (pre-start
+  Waiter hingen 60s), pre-start-Deadline auf REQUEST_TIMEOUT_S (cold-load
+  großer Modelle ist legitim minutenlang). 7/7 Tests über echtem
+  uvicorn+websockets — exakt das Wire-Protokoll des Rust-Clients.
+- D3b Rust link-mode: EDGE_LINK_URL/TOKEN/NAME env, outbound-websocket mit
+  reconnect-backoff 1s→60s, Loopback-Reuse-Design (Tunnel-Requests laufen
+  über die eigene lokale HTTP-Surface → Admission/Auto-Load/Config existieren
+  genau einmal), mpsc-Outbox serialisiert Writes ohne head-of-line-Block.
+- **E2E auf Produktion verifiziert**: kiara-dev Edge (cuda) → Tunnel →
+  docker-Backend: Registry-Listing mit Live-Telemetrie, Bearer-Enforcement,
+  echte GPU-Completion "Hi!" durch den Tunnel, SSE-Streaming chunkweise.
+- D3c Settings-UI: EdgesTab (live-polling 5s, machine-telemetrie, caps,
+  reverse-baseurl-hinweis), tab+edges-keys in 9 Locales (CJK via Escape-
+  Encoding — Output-Pipeline strippt Multibyte; ru voll, ja/zh native
+  Tab-Labels + englischer Content-Fallback als ehrlicher Zwischenstand).
+- compose: KIARA_EDGE_TOKEN passthrough + .env.example dokumentiert.
+
+**Offen für Session 5+:**
+1. Named-edge-Routing bei mehreren Edges (v0: first-registered/default)
+2. llm_base_url=/api/edge als Settings-Integration testen (client-
+   machinery end-to-end statt curl-probes)
+3. Autostart kiara-dev: mesh-server+watchdog+edge als systemd-user-units
+4. transformers-5.x Migrationspaket (Hardware-verifiziert, siehe S3-Log)
+5. kiara→main Merge-Timing (diffusers-Alerts clearen erst dann)

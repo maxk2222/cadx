@@ -7,7 +7,8 @@
     "mesh": "Mesh & Image",
     "fem": "FEM / TopOpt",
     "system": "System",
-    "users": "Users"
+    "users": "Users",
+    "edges": "Edges"
   },
   "st": {
     "online": "online",
@@ -375,5 +376,13 @@
     "hint": "Basic hides expert panels and focuses on automatic guide creation.",
     "basic": "Basic",
     "advanced": "Advanced"
+  },
+  "edges": {
+    "title": "Connected edges",
+    "hint": "GPU workstations running kiara-edge connect outbound to this server — no open port needed on their side. Point the LLM base url at /api/edge to route generation through the tunnel.",
+    "empty": "No edge connected. Start kiara-edge on a workstation with EDGE_LINK_URL and EDGE_LINK_TOKEN.",
+    "connected": "connected since",
+    "device": "device",
+    "baseurl": "reverse base url"
   }
 }

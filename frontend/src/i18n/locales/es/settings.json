@@ -7,7 +7,8 @@
     "mesh": "Mesh e Imagen",
     "fem": "FEM / TopOpt",
     "system": "Sistema",
-    "users": "Usuarios"
+    "users": "Usuarios",
+    "edges": "Edges"
   },
   "st": {
     "online": "en línea",
@@ -377,5 +378,13 @@
     "hint": "Básico oculta los paneles de experto y se centra en la creación automática de guías.",
     "basic": "Básico",
     "advanced": "Avanzado"
+  },
+  "edges": {
+    "title": "Edges conectados",
+    "hint": "Las estaciones GPU con kiara-edge se conectan hacia este servidor — sin puerto abierto. Apunta la url base del LLM a /api/edge.",
+    "empty": "Ningún edge conectado.",
+    "connected": "conectado desde",
+    "device": "dispositivo",
+    "baseurl": "url base reversa"
   }
 }

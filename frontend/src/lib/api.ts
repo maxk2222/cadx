@@ -133,6 +133,10 @@ export const api = {
   deleteInstruction: (guideId: string, expectedBaseVersion?: number) =>
     req<void>(`/instructions/${guideId}${expectedBaseVersion != null ? `?expectedBaseVersion=${expectedBaseVersion}` : ""}`, { method: "DELETE" }),
 
+  listEdges: () =>
+    req<{ name: string; connected_at: number; caps: Record<string, boolean>; machine: Record<string, unknown> }[]>(
+      "/edges",
+    ),
   listUsers: () => req<AuthUser[]>("/auth/users"),
   createUser: (username: string, password: string, role: string) =>
     req<AuthUser>("/auth/users", json({ username, password, role })),
