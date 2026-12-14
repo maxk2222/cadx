@@ -1,0 +1,145 @@
+# kiara web_suite CI
+#
+# Mirrors the repo's own verification commands (see AGENTS.md / Makefile):
+#   lint:  ruff check + ruff format --check + tsc --noEmit + i18n parity
+#   test:  backend pytest shards, mesh_server pytest, frontend vitest, edge cargo
+# plus the GitLab security scanning templates (SAST + secret detection).
+#
+# Backend tests are self-contained (sqlite in tmpdir, no redis/postgres
+# needed) and shard by tests/ subdirectory for wall-clock parallelism.
+
+stages:
+  - lint
+  - test
+  - secret-detection
+
+include:
+  - template: Security/SAST.gitlab-ci.yml
+  - template: Security/Secret-Detection.gitlab-ci.yml
+
+secret_detection:
+  stage: secret-detection
+
+variables:
+  UV_VERSION: "0.13.0"
+  RUFF_VERSION: "0.17.0" # pinned to backend/uv.lock
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+# ---------------------------------------------------------------- lint ----
+
+lint:backend:
+  stage: lint
+  image: python:3.12-slim
+  cache:
+    key: pip-ruff
+    paths: [.cache/pip]
+  before_script:
+    - pip install --cache-dir .cache/pip "ruff==${RUFF_VERSION}"
+  script:
+    - cd backend
+    - ruff check .
+    - ruff format --check .
+
+lint:frontend:
+  stage: lint
+  image: node:20-slim
+  cache:
+    key: npm-frontend
+    paths: [frontend/node_modules]
+  before_script:
+    - cd frontend && npm ci --no-audit --no-fund
+  script:
+    - npx tsc --noEmit
+    - npx eslint src --max-warnings 0
+    - node scripts/check_i18n.mjs
+
+# ---------------------------------------------------------------- test ----
+
+.backend-base: &backend-base
+  stage: test
+  image: python:3.12
+  timeout: 2h
+  variables:
+    UV_CACHE_DIR: .cache/uv
+  cache:
+    key: uv-backend
+    paths: [.cache/uv]
+  before_script:
+    - pip install "uv==${UV_VERSION}"
+    - cd backend
+    - uv sync --frozen
+
+test:backend:unit:
+  <<: *backend-base
+  script:
+    - uv run pytest tests/unit -q -m "not verify"
+
+test:backend:cad:
+  <<: *backend-base
+  script:
+    - uv run pytest tests/cad -q -m "not verify"
+
+test:backend:agent-guide:
+  <<: *backend-base
+  script:
+    - uv run pytest tests/agent tests/guide -q -m "not verify"
+
+test:backend:rest:
+  <<: *backend-base
+  script:
+    - uv run pytest tests/evalkit tests/native tests/contract -q -m "not verify"
+
+test:backend:femverify:
+  <<: *backend-base
+  script:
+    - uv run pytest tests/femverify -q
+
+test:mesh-server:
+  stage: test
+  image: python:3.12
+  variables:
+    UV_CACHE_DIR: .cache/uv
+  cache:
+    key: uv-mesh
+    paths: [.cache/uv]
+  before_script:
+    - pip install "uv==${UV_VERSION}"
+    - cd mesh_server
+    - uv sync --frozen
+  script:
+    - uv run pytest
+
+test:frontend:
+  stage: test
+  image: node:20-slim
+  cache:
+    key: npm-frontend
+    paths: [frontend/node_modules]
+  before_script:
+    - cd frontend && npm ci --no-audit --no-fund
+  script:
+    - npm run test
+
+build:frontend:
+  stage: test
+  image: node:20-slim
+  cache:
+    key: npm-frontend
+    paths: [frontend/node_modules]
+  before_script:
+    - cd frontend && npm ci --no-audit --no-fund
+  script:
+    - npm run build
+
+test:edge:
+  stage: test
+  image: rust:1-slim
+  variables:
+    CARGO_HOME: .cache/cargo
+  cache:
+    key: cargo-edge
+    paths: [.cache/cargo, edge/target]
+  before_script:
+    - cd edge
+  script:
+    - cargo test --locked

@@ -217,7 +217,7 @@ function SidecarQueueCard() {
     mutationFn: api.updateMeshConfig,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["meshConfig"] }),
   });
-  const vals = cfg.data?.config ?? {};
+  const vals = useMemo(() => cfg.data?.config ?? {}, [cfg.data]);
   useEffect(() => {
     if (seeded || !cfg.data?.config) return;
     setPrioInt(String(vals.llm_prio_internal?.value ?? 0));
