@@ -1,0 +1,135 @@
+# AR-app integration tasks — what the headset side must implement
+
+Audience: KIARA AR-app (Unity, Magic Leap 2 / Meta Quest 3) maintainers.
+This document is the exact contract surface the web suite server exposes
+**today** and the concrete tasks on the AR side, in priority order.
+Server-side state referenced here: branch `kiara`, December 2026.
+
+---
+
+## 1. Server token for the sync surface (priority: high)
+
+### Why
+
+The sync surface (`/sync`, `/api/sync`, media assets) is unauthenticated
+by default because the headsets send no credentials — any device on the
+LAN can read, overwrite and delete the whole guide store. The web suite
+now ships the server half of the migration path: when the environment
+variable `KIARA_SYNC_TOKEN` is set, **every** sync request must carry
+
+```
+Authorization: Bearer <token>
+```
+
+or it is rejected with `401 {"detail": "sync token required"}`.
+
+### What stays open even with a token configured
+
+Probe and update endpoints, so discovery and version checks keep working
+and a misconfigured headset fails visibly rather than silently:
+
+- `GET /sync/health` and `GET /api/sync/health`
+- `GET /api/app/latest` and `GET /api/app/download/<platform>`
+
+Everything else — guide pull/push, conflict checks, media upload and
+download, model store, model-changes feed — requires the header.
+
+### AR-side tasks
+
+1. **Connection settings: add a server-token field** (optional, stored
+   next to the server address). Empty token = current behavior, so old
+   servers and open deployments keep working unchanged.
+2. **Send the header on every sync request** when a token is configured:
+   `Authorization: Bearer <token>` — including media/asset downloads
+   (`UnityWebRequest` needs the header set explicitly; it is not added
+   automatically).
+3. **Handle 401 visibly**: if the server answers `401` on a sync request,
+   surface "server requires a token / token wrong" in the connection
+   settings — do not silently retry in a loop. A practical test: after
+   entering address + token, the app already probes `/sync/health`; that
+   probe deliberately stays open and therefore cannot validate the
+   token. Validate with one authenticated read instead (e.g.
+   `POST /sync/guides_from_db` or the model-changes feed) and show the
+   result.
+4. Token entry UX hint: the token is generated/configured by whoever
+   runs the server — treat it like a Wi-Fi password, not a per-user
+   credential. QR-code entry is a plausible later convenience but not
+   required.
+
+### Rollout order (no breaking step)
+
+1. Server runs without `KIARA_SYNC_TOKEN` — everything as today.
+2. App ships token support (field + header + 401 handling).
+3. Server operator sets `KIARA_SYNC_TOKEN` and distributes the token —
+   headsets without the update lose sync access with a visible 401,
+   which is the intended enforcement moment.
+
+---
+
+## 2. Endpoint inventory the app uses — auth status today
+
+| Endpoint group | Auth when token unset | Notes |
+|---|---|---|
+| `POST /sync/guide`, `/sync/guide/check_conflict` | open | CAS push/conflict protocol — unchanged |
+| `GET/POST/PUT/DELETE /sync/*` generally | open | full CRUD incl. media upload |
+| `GET /sync/assets/...` media download | open | |
+| `GET/POST/PUT/DELETE /sync/store*` model store | open | |
+| `GET /sync/model-changes` | open | |
+| `GET /sync/health`, `/api/app/*` | **always open** | probing/updates, even with token |
+| `/api/instructions` (incl. delete) | **login required** | the app must NOT depend on it — it is the web management surface since Dec 2026. Everything the app needs is under `/sync` |
+| `/mcp` | bearer token | not for the app at all (agent automation) |
+| all other `/api/*` | login required | web UI only |
+
+If any current app code path still calls `/instructions` or
+`/api/instructions` directly: migrate it to the equivalent `/sync` call —
+that surface now requires a browser session and will answer 401.
+
+---
+
+## 3. Server-side behaviors the app can rely on (verified Dec 2026)
+
+These are pinned by tests in the web suite — no app action needed, but
+they define what correct client behavior may assume:
+
+- **CAS contract**: push carries the client's base version; the server
+  answers 428/409 with a conflict body on mismatch and never silently
+  discards either side (conflict copies). Re-upload of unchanged content
+  is a cheap no-op.
+- **Pull freshness**: when a guide is edited on the web, its version
+  increments and the next pull selection returns the update. The inverse
+  direction (headset push → visible in the web store) works the same way.
+- **Deletion is total**: deleting a guide removes its media files
+  server-side (the old suite leaked them). Apps may mirror-delete local
+  caches without risking orphan accumulation on the server.
+- **Translations are separate guides**: never nest `translations.*`
+  inside a base document — the server treats each language as its own
+  guide entity.
+- **AR visibility gate**: pipeline-generated guides appear in pull
+  selection only after web review (accepted + passed). Headset-authored
+  guides are always visible. Apps cannot override this — it is a server
+  trust decision, not a client hint.
+
+---
+
+## 4. Deliberately out of scope / no action
+
+- **Global assets endpoints return 404** — intentional. Arrows/symbols
+  are app-side prefab builtins; do not implement download fallback.
+- **Multi-user accounts**: the web suite has admin/user logins now, but
+  the AR interaction model is unchanged — headsets authenticate via the
+  shared server token (section 1), not per-user credentials. Per-guide
+  ownership remains a roadmap item on both sides.
+- **Ports**: the server answers the sync surface on 8000 and the web UI
+  on 80/3000; keep the existing probe behavior (enter `host:8000`).
+
+---
+
+## 5. Open questions for the app maintainers
+
+- Does the app currently call `/instructions` anywhere (legacy code
+  path)? If yes: migration needed before the next server release —
+  see section 2.
+- Conflict-copy UX: when a conflict copy is created server-side, does
+  the app surface it distinguishably in the guide list (title suffix)?
+  Worth verifying once against the current server — the protocol is
+  unchanged, but the web store now shows copies explicitly.

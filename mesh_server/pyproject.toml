@@ -141,3 +141,10 @@ meshserver = "meshserver.cli:app"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+
+[tool.uv]
+# security floors for transitive deps (dependabot-driven): filelock<4.3.0
+# carries ~30 open advisories; the floor picks the newest release at least
+# 7 days old at pin time (4.5.x was days old — supply-chain hygiene).
+# Revisit on the next upgrade cycle.
+constraint-dependencies = ["filelock>=4.3.3,<4.4"]
