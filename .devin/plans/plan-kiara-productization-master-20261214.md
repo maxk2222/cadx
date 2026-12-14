@@ -474,3 +474,42 @@ Konstruktion. 8/8 auth-Tests, 183/183 Frontend-Tests.
 Verbleibend ausschließlich: User-Entscheide (Reboot-Timing, Tunnel-
 Produktivschaltung, kiara→main Merge, Admin-Passwort) + eigenständige
 Großpakete (transformers-5.x, vLLM-Edge) + Unity-seitige AR-Aufgaben.
+
+### 2026-12-14 — Session 7 (Produktivschaltung DaisyRose-vLLM + Reboot-Echttest)
+**Produktivschaltung externer Sidecar — ABGESCHLOSSEN**:
+- kiara lief bereits auf llm_backend=sidecar + daisyrose-27b-nvfp4 — aber der
+  vLLM-Pfad war nie verdrahtet: install_llm_vllm.sh hatte gedruckt statt
+  geschrieben, MESH_LLM_VLLM_BIN fehlte in run/mesh-server.env (ehrlicher
+  Fehler statt stiller Fallback — korrekt, aber nie gefixt)
+- Weights-Download war broken-symlink-ruine (11 MB statt 21 GB, seit Nov)
+- vLLM-Start-Kollision exakt wie in AGENTS.md dokumentiert: 131k braucht
+  5.19 GiB KV, verfügbar 4.15 (nach Orphan-Cleanup — ein verwaister
+  llama-server hielt 5 GB!). vllm_max_len=98304 gesetzt, persistiert im
+  Overlay — die in früherer Produktion bewiesene Konfiguration
+- **Throughput: ~118 tok/s** (NVFP4+MTP spec-decode) vs ~30-50 llama.cpp-GGUF
+
+**Echter Integrationsbug root-caused + gefixt** (`78bb4b9e`+2): qwen3.x-
+Templates öffnen den Think-Block im Prompt — Output startet mid-reasoning,
+nur </think> kommt je an. Der Proxy-Splitter wartete vergeblich auf das
+Öffnungs-Tag, CoT landete im sichtbaren Content — auf zwei Ebenen: die
+Split-Logik selbst UND der Byte-Prefilter davor. Adapter deklarieren jetzt
+implicit_think_open, enable_thinking=false escaped korrekt. Verifiziert
+live: stream+non-stream, on+off — content "42", reasoning sauber getrennt.
+
+**Reboot-Echttest kiara-dev — BESTANDEN** (letzter offener Masterplan-Punkt):
+- Kaltboot bis ssh: ~20 s (NVMe-Workstation)
+- t+40s: alle 7 Container oben (restart-policy), updater+edge active (linger),
+  ui:80 200, api 200
+- t+~90s: mesh-server vom Watchdog respawnt — ohne jedes Zutun
+- Erste LLM-Anfrage cold-loadet vLLM+DaisyRose: **47.55 s bis zur Antwort**
+  `reboot-chain-ok` — ehrlich gemessene Kaltstartlatenz, dokumentiert im
+  Register (Prewarming als Kandidat)
+- kiara-edge (rust) ebenfalls active+tunnelnd nach Boot
+
+**Produktionsverifikation durch die echte Kette**: login → chat → worker →
+LLMClient (ctx=98304 source=sidecar, thinking-dialect resolved) → mesh-proxy
+(think-split) → vLLM → DaisyRose: exakte Instruktionsbefolgung. Vision
+(T2), Tool-Calls (T3), 117 tok/s alles live verifiziert.
+
+**MASTERPLAN: alle Workstreams + alle Nachweispflichten erfüllt.** Übrig:
+nur User-Entscheide/externe Pakete wie im Register.

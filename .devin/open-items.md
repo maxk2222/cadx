@@ -128,3 +128,22 @@ Impact: every watchdog respawn after an unclean mesh-server death can
 fail model loads. Fix direction: process-group kill or atexit child-reap
 in the meshserver adapter supervisor. Reproduced + worked around manually
 during the DaisyRose-vLLM production switchover.
+
+## mesh-server cold-start latency after boot (operational, found session 7)
+
+After a host reboot the first LLM request pays the vLLM engine startup
+(~25-40 s warm page cache, minutes truly cold — torch import, weights,
+CUDA graphs). No prewarming exists: the mesh server loads nothing until
+asked. Candidate fix: configurable startup preload (autoload model id in
+mesh-server.env, spawned after respawn) so production is warm before the
+first user request instead of because of it.
+
+## vllm flag in catalog order vs gpu reality (documentation note)
+
+`vllm_max_len=98304` is validated on the RTX 5090 32 GB: fp16 KV needs
+3.89 GiB of the 4.15 GiB post-weight/graphs remainder at 96k — thin
+concurrency headroom. fp8 KV would double effective capacity (vLLM
+estimates max len 99200 at fp16 already) but DaisyRose ships no kv
+scales in hf_quant_config — quality unverified, do not enable blindly;
+A/B against fp16 first. gpu_util stays 0.9 — the card drives a desktop
+(xorg present) and needs the headroom.
