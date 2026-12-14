@@ -100,6 +100,23 @@ async def lifespan(app: FastAPI):
                 if using_default
                 else "password taken from KIARA_ADMIN_PASSWORD",
             )
+        # mcp token harmonization: with login enforced, the MCP endpoint must
+        # not stay default-open. env token wins; otherwise reuse the stored
+        # provisioned one or generate+persist it — then inject into the
+        # process-cached settings (the middleware resolves per request).
+        async with session_scope() as db:
+            from kiara.auth import ensure_mcp_token, provisioned_mcp_token
+
+            fresh = await ensure_mcp_token(db)
+            if fresh is not None:
+                log.warning(
+                    "mcp.token_generated",
+                    note="KIARA_MCP_TOKEN unset — generated token persisted; "
+                    "visible to admins in settings for client configuration",
+                )
+            token = fresh or await provisioned_mcp_token(db)
+        if token:
+            s.mcp_token = token
     # Guide-sync recovery sweeps (web-suite parity): drop stale upload attempts
     # left by a crash mid-upload and clear orphaned store staging dirs. Both are
     # bounded, idempotent and run off the event loop.

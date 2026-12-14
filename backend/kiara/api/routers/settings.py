@@ -48,11 +48,20 @@ async def _out(db: AsyncSession, settings: RuntimeSettings) -> SettingsOut:
         from kiara.cad.resources import detected as _local
 
         res = _local()
+    # the auto-provisioned MCP token is echoed for admins (client setup)
+    # only when provisioning produced it — an env-configured token is
+    # deployment state and stays invisible, matching every other secret
+    import os
+
+    from kiara.auth import provisioned_mcp_token
+
+    mcp_token = "" if os.environ.get("KIARA_MCP_TOKEN") else await provisioned_mcp_token(db)
     return SettingsOut(
         **settings.public_values(),
         data_dir=get_settings().data_dir,
         llm_detected=detected,
         resources_detected=res,
+        mcp_token=mcp_token,
     )
 
 
@@ -72,7 +81,7 @@ async def update_settings(
     handled = {k for name in _SECRET_KEYS for k in (name, f"clear_{name}", f"{name}_set")}
     # SettingsOut echo fields — read-only computed values; accepted by the
     # schema for round-tripping clients, never persisted
-    handled |= {"data_dir", "resources_detected", "llm_detected"}
+    handled |= {"data_dir", "resources_detected", "llm_detected", "mcp_token"}
     for key in body.model_fields_set - handled:
         v = getattr(body, key)
         if v is None or v == "":

@@ -112,3 +112,70 @@ async def test_sync_surface_stays_public(client):
     await _mkuser("admin", "admin-password", "admin")
     assert (await client.get("/api/sync/health")).status_code in (200, 503)
     assert (await client.get("/api/health")).status_code == 200
+
+
+async def test_mcp_token_provisioning(monkeypatch):
+    """users exist + no KIARA_MCP_TOKEN env → lifespan provisioning creates
+    a persistent token: stored encrypted, stable across re-provision, and
+    the MCP middleware accepts it while rejecting anonymous callers."""
+    import os
+
+    monkeypatch.delenv("KIARA_MCP_TOKEN", raising=False)
+    await create_all()
+    from kiara.auth import ensure_mcp_token, hash_password, provisioned_mcp_token
+    from kiara.db.models import AuthSession, User
+
+    # shared session-scoped sqlite — start from a clean auth surface like
+    # the client fixture does, including any provisioned mcp token row
+    from kiara.db.models import AppSetting
+
+    async with session_scope() as db:
+        for row in (await db.execute(select(AuthSession))).scalars().all():
+            await db.delete(row)
+        for row in (await db.execute(select(User))).scalars().all():
+            await db.delete(row)
+        for row in (await db.execute(select(AppSetting).where(AppSetting.key == "mcp_token"))).scalars().all():
+            await db.delete(row)
+        db.add(User(username="admin", password_hash=hash_password("admin-password"), role="admin"))
+        await db.commit()
+    # first provisioning generates
+    async with session_scope() as db:
+        token = await ensure_mcp_token(db)
+    assert token and len(token) > 20
+    # second provisioning is a no-op (stability across restarts)
+    async with session_scope() as db:
+        assert await ensure_mcp_token(db) is None
+        assert await provisioned_mcp_token(db) == token
+    # the middleware honors the injected settings token
+    from kiara.config import get_settings
+
+    get_settings().mcp_token = token
+    try:
+        from kiara.mcpserver.http import MCPAuthMiddleware
+
+        async def ok_app(scope, receive, send):
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"{}"})
+
+        mw = MCPAuthMiddleware(ok_app, "")
+        sent = []
+
+        async def send(m):
+            sent.append(m)
+
+        async def receive():
+            return {"type": "http.request", "body": b""}
+
+        # anonymous → 401
+        await mw({"type": "http", "headers": []}, receive, send)
+        assert any(m.get("status") == 401 for m in sent if m["type"] == "http.response.start")
+        # with the provisioned token → passes through
+        sent.clear()
+        await mw(
+            {"type": "http", "headers": [(b"authorization", f"Bearer {token}".encode())]},
+            receive,
+            send,
+        )
+        assert any(m.get("status") == 200 for m in sent if m["type"] == "http.response.start")
+    finally:
+        get_settings().mcp_token = ""

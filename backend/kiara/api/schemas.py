@@ -658,6 +658,10 @@ SettingsOut = create_model(
     # detected context windows per model id — read-only for the UI
     # (override via llm_context_tokens)
     llm_detected=(dict[str, int], Field(default_factory=dict)),
+    # auto-provisioned MCP token — admin-visible so clients (Blender etc.)
+    # can be configured; empty when the env token is set (deployment config,
+    # never echoed) or no token was provisioned
+    mcp_token=(str, ""),
 )
 SettingsUpdate = create_model(
     "SettingsUpdate",
@@ -672,6 +676,7 @@ SettingsUpdate = create_model(
     data_dir=(str | None, Field(default=None)),
     resources_detected=(dict[str, int] | None, Field(default=None)),
     llm_detected=(dict[str, int] | None, Field(default=None)),
+    mcp_token=(str | None, Field(default=None)),
 )
 
 

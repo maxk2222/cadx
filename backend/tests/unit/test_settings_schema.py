@@ -29,7 +29,7 @@ async def client():
 # SettingsOut-only fields a client may legitimately echo back on PUT —
 # declared on SettingsUpdate so extra="forbid" accepts them, ignored by
 # the router (read-only computed values, never persisted)
-_ECHO_FIELDS = {"data_dir", "resources_detected", "llm_detected"} | {
+_ECHO_FIELDS = {"data_dir", "resources_detected", "llm_detected", "mcp_token"} | {
     f"{n}_set" for n in _SECRET_FIELDS
 }
 
@@ -51,6 +51,7 @@ def test_out_schema_covers_runtime_fields():
         "data_dir",
         "resources_detected",
         "llm_detected",
+        "mcp_token",
     }
 
 

@@ -54,13 +54,26 @@ class MCPAuthMiddleware:
         self._app = app
         self._expected = f"Bearer {token}" if token else ""
 
+    def _expected_now(self) -> str:
+        """env-token at construction is the floor; the process-cached
+        settings may carry a token provisioned at lifespan time (generated
+        when login enforcement is active and no env token exists) — resolve
+        per request so both rotation and late provisioning apply."""
+        from kiara.config import get_settings
+
+        runtime = (get_settings().mcp_token or "").strip()
+        if runtime:
+            return f"Bearer {runtime}"
+        return self._expected
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope.get("type") != "http" or not self._expected:
+        expected = self._expected_now()
+        if scope.get("type") != "http" or not expected:
             await self._app(scope, receive, send)
             return
         headers = dict(scope.get("headers") or [])
         auth = headers.get(b"authorization", b"").decode("latin-1").strip()
-        if auth != self._expected:
+        if auth != expected:
             await _reject(send)
             return
         await self._app(scope, receive, send)

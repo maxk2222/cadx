@@ -153,3 +153,58 @@ async def ensure_bootstrap_admin(db: AsyncSession, password: str) -> User | None
     db.add(user)
     await db.commit()
     return user
+
+
+async def ensure_mcp_token(db: AsyncSession) -> str | None:
+    """KIARA_MCP_TOKEN unset + login enforced = the MCP endpoint would sit
+    open by default while everything else is gated. Generate a token once,
+    persist it encrypted in AppSetting (admin-visible for client config),
+    and return it so the caller can inject it into the cached process
+    settings. Returns None when the env token is set (explicit wins) or no
+    users exist yet (open mode — nothing to harmonize with)."""
+    import os
+    import secrets as _secrets
+
+    from sqlmodel import select as _select
+
+    from kiara.db.models import AppSetting
+    from kiara.secrets_crypto import encrypt_secret
+
+    if os.environ.get("KIARA_MCP_TOKEN"):
+        return None  # explicit env token wins — nothing to do
+    if await count_users(db) == 0:
+        return None  # open mode — auth not enforced anywhere yet
+    existing = await provisioned_mcp_token(db)
+    if existing:
+        return None  # already provisioned — lifespan injects it below
+    token = _secrets.token_urlsafe(32)
+    row = (
+        await db.execute(_select(AppSetting).where(AppSetting.key == "mcp_token"))
+    ).scalar_one_or_none()
+    payload = {"token": encrypt_secret(token)}
+    if row is None:
+        db.add(AppSetting(key="mcp_token", value=payload))
+    else:
+        row.value = payload
+        db.add(row)
+    await db.commit()
+    return token
+
+
+async def provisioned_mcp_token(db: AsyncSession) -> str:
+    """the stored auto-generated token, if any — read at startup so restarts
+    keep the same token (clients don't reconfigure)."""
+    from sqlmodel import select as _select
+
+    from kiara.db.models import AppSetting
+    from kiara.secrets_crypto import decrypt_secret
+
+    row = (
+        await db.execute(_select(AppSetting).where(AppSetting.key == "mcp_token"))
+    ).scalar_one_or_none()
+    if row is None or not isinstance(row.value, dict):
+        return ""
+    try:
+        return decrypt_secret(str(row.value.get("token") or "")) or ""
+    except Exception:
+        return ""
