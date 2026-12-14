@@ -66,6 +66,26 @@ struct State {
 }
 
 
+
+/// llama.cpp feature probe — flags churn across builds (the python sidecar
+/// probes the same way), so embedding support is detected from --help instead
+/// of assumed. failure to probe means do-not-pass: a spawn dying on an
+/// unknown flag would take the whole lane down for a capability kiara barely
+/// consumes. runs once per model load (~20ms for --help), no caching needed.
+fn probe_llama_flag(bin: &std::path::Path, flag: &str) -> bool {
+    std::process::Command::new(bin)
+        .arg("--help")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map(|o| {
+            let mut text = String::from_utf8_lossy(&o.stdout).into_owned();
+            text.push_str(&String::from_utf8_lossy(&o.stderr));
+            text.contains(flag)
+        })
+        .unwrap_or(false)
+}
+
 /// vllm tool-call parser preference — mirrors the python mesh adapter:
 /// qwen3_xml is what the Qwen3.8 field reports settled on, hermes covers
 /// the older qwen/llama family. Probed against `vllm serve --help` output
@@ -378,11 +398,19 @@ impl Supervisor {
                     .arg(parallel.to_string())
                     .arg("-ngl")
                     .arg(gpu_layers.to_string());
-                // vision: when the model dir pairs exactly one projector, the
-                // child serves multimodal — the capability bit in /v1/models
-                // reads the same scan so the surface never overclaims
+                // vision: the projector is paired per-model (name affinity
+                // or the unambiguous 1:1 dir) — see scan_mmproj_for; the
+                // capability bit in /v1/models reads the same decision so
+                // the surface never overclaims
                 if let Some(mmproj) = self.scan_mmproj_for(&entry) {
                     cmd.arg("--mmproj").arg(mmproj);
+                }
+                // embeddings: the caps surface claims them — pass the flag
+                // when the binary knows it rather than 501ing every call.
+                // generative models pool their hidden state, which is what
+                // the python sidecar serves too
+                if probe_llama_flag(&self.cfg.llama_bin, "--embeddings") {
+                    cmd.arg("--embeddings");
                 }
                 cmd
             }
