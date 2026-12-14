@@ -271,5 +271,13 @@
     "details": "technische Details",
     "inline": "dieser Bereich konnte nicht dargestellt werden",
     "reload": "App neu laden"
+  },
+  "login": {
+    "subtitle": "Anmelden um fortzufahren",
+    "username": "Benutzername",
+    "password": "Passwort",
+    "submit": "Anmelden",
+    "logout": "Abmelden",
+    "error": "Ungültige Zugangsdaten"
   }
 }

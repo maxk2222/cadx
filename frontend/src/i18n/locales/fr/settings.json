@@ -6,7 +6,8 @@
     "agent": "Agent",
     "mesh": "Mesh & image",
     "fem": "FEM / TopOpt",
-    "system": "Système"
+    "system": "Système",
+    "users": "Utilisateurs"
   },
   "st": {
     "online": "en ligne",
@@ -352,5 +353,23 @@
   "sidecar_queue_title": "File du sidecar",
   "sidecar_queue_hint": "Priorité globale des requêtes vers le sidecar (internes = backend KIARA/outils, externes = clients LAN). Les valeurs élevées sont servies en premier ; un cran vaut une fenêtre d'équité.",
   "machine_line_vram": "{{device}} · VRAM {{vramFree}}/{{vramTotal}} GB libres · RAM {{memFree}}/{{memTotal}} GB libres",
-  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB libres"
+  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB libres",
+  "users": {
+    "title": "Utilisateurs",
+    "role": "Rôle",
+    "status": "Statut",
+    "active": "Actif",
+    "disabled": "Désactivé",
+    "enable": "Activer",
+    "disable": "Désactiver",
+    "create": "Créer un utilisateur",
+    "create_btn": "Créer",
+    "new_password": "Mot de passe (min. 8 caractères)",
+    "role_user": "Utilisateur",
+    "role_admin": "Admin",
+    "change_password": "Changer son propre mot de passe",
+    "current_password": "Mot de passe actuel",
+    "change_btn": "Changer",
+    "changed": "Mot de passe modifié"
+  }
 }

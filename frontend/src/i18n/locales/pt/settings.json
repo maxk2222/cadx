@@ -6,7 +6,8 @@
     "agent": "Agente",
     "mesh": "Malha e imagem",
     "fem": "FEM / TopOpt",
-    "system": "Sistema"
+    "system": "Sistema",
+    "users": "Utilizadores"
   },
   "st": {
     "online": "online",
@@ -352,5 +353,23 @@
   "sidecar_queue_title": "Fila do sidecar",
   "sidecar_queue_hint": "Prioridade global dos pedidos ao sidecar (internos = backend KIARA/ferramentas, externos = clientes LAN). Valores maiores são atendidos primeiro; um passo equivale a uma janela de equidade.",
   "machine_line_vram": "{{device}} · VRAM {{vramFree}}/{{vramTotal}} GB livres · RAM {{memFree}}/{{memTotal}} GB livres",
-  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB livres"
+  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB livres",
+  "users": {
+    "title": "Utilizadores",
+    "role": "Função",
+    "status": "Estado",
+    "active": "Ativo",
+    "disabled": "Desativado",
+    "enable": "Ativar",
+    "disable": "Desativar",
+    "create": "Criar utilizador",
+    "create_btn": "Criar",
+    "new_password": "Palavra-passe (mín. 8 caracteres)",
+    "role_user": "Utilizador",
+    "role_admin": "Admin",
+    "change_password": "Alterar a própria palavra-passe",
+    "current_password": "Palavra-passe atual",
+    "change_btn": "Alterar",
+    "changed": "Palavra-passe alterada"
+  }
 }

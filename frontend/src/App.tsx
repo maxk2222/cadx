@@ -1,11 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
-import { Suspense, lazy } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Activity,
   BarChart3,
   FolderOpen,
   Library,
+  LogOut,
   MessagesSquare,
   Settings,
   Sparkles,
@@ -25,6 +26,7 @@ import { Spinner, ToastProvider } from "./components/ui";
 import { api } from "./lib/api";
 import { useJobsLive } from "./lib/useJobsLive";
 import JobsPage from "./pages/JobsPage";
+import LoginPage from "./pages/LoginPage";
 import LibraryPage from "./pages/LibraryPage";
 import ProjectPage from "./pages/ProjectPage";
 import ProjectsPage from "./pages/ProjectsPage";
@@ -97,9 +99,37 @@ function NavItem({
   );
 }
 
+/** Logout + current user — renders nothing in open mode (no users) or
+ *  while the probe hasn't resolved, since logout is meaningless there. */
+function LogoutButton() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const me = useQuery({ queryKey: ["auth", "me"], queryFn: api.me, retry: false });
+  if (!me.data) return null;
+  return (
+    <button
+      onClick={async () => {
+        await api.logout().catch(() => undefined);
+        qc.removeQueries({ queryKey: ["auth", "me"] });
+        window.dispatchEvent(new Event("kiara:unauthorized"));
+      }}
+      title={t("login.logout")}
+      className="mx-2 flex items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-xs text-faint transition-colors hover:bg-panel hover:text-fg md:justify-start"
+    >
+      <LogOut className="h-3.5 w-3.5 shrink-0" />
+      <span className="hidden truncate md:inline">
+        {me.data.username} — {t("login.logout")}
+      </span>
+    </button>
+  );
+}
+
 function SideNav({ jobsLive }: { jobsLive: boolean }) {
   const { t } = useTranslation();
   const loc = useLocation();
+  // settings/users surfaces are admin-only backend-side — hide the entry
+  // for plain users rather than letting them hit a 403 wall
+  const me = useQuery({ queryKey: ["auth", "me"], queryFn: api.me, retry: false });
   // the lifecycle stream pushes the active list — the HTTP query is only the
   // pre-snapshot fill; it polls solely while the stream is down (degraded)
   const activeJobs = useQuery({
@@ -173,6 +203,7 @@ function SideNav({ jobsLive }: { jobsLive: boolean }) {
           label={t("nav:library")}
           active={loc.pathname === "/library"}
         />
+        {(!me.data || me.data.role === "admin") && (
         <NavItem
           to="/settings"
           icon={Settings}
@@ -185,9 +216,11 @@ function SideNav({ jobsLive }: { jobsLive: boolean }) {
               : undefined
           }
         />
+        )}
       </nav>
       <div className="mt-auto flex flex-col items-center gap-1 border-t border-edge/80 py-2 md:items-stretch md:px-2">
         <LanguageSwitcher />
+        <LogoutButton />
         <div className="flex justify-center md:justify-start md:px-1">
           <HealthDots />
         </div>
@@ -201,16 +234,65 @@ function JobsLiveBridge() {
   return <SideNav jobsLive={connected} />;
 }
 
+/** Auth gate — decides once per mount whether the app shell renders at
+ *  all. Three states: loading probe, login screen (enforced + no valid
+ *  session), or the shell. First-boot systems with an empty user table
+ *  pass straight through (open mode). A 401 surfacing anywhere in the
+ *  app (expired/revoked session) flips back to the login screen. */
+function AuthGate({ children }: { children: React.ReactNode }) {
+  const qc = useQueryClient();
+  const [loggedOut, setLoggedOut] = useState(false);
+  const state = useQuery({
+    queryKey: ["auth", "state"],
+    queryFn: api.authState,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const me = useQuery({
+    queryKey: ["auth", "me"],
+    queryFn: api.me,
+    enabled: state.data?.login_required === true && !loggedOut,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+
+  useEffect(() => {
+    const on401 = () => {
+      qc.removeQueries({ queryKey: ["auth", "me"] });
+      setLoggedOut(true);
+    };
+    window.addEventListener("kiara:unauthorized", on401);
+    return () => window.removeEventListener("kiara:unauthorized", on401);
+  }, [qc]);
+
+  if (!state.data) return <RouteFallback />;
+  const enforced = state.data.login_required;
+  if (enforced && (loggedOut || me.isError)) {
+    return (
+      <LoginPage
+        onLogin={() => {
+          setLoggedOut(false);
+          void qc.invalidateQueries({ queryKey: ["auth"] });
+        }}
+      />
+    );
+  }
+  if (enforced && !me.data) return <RouteFallback />;
+  return <>{children}</>;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
       <ToastProvider>
-        <div className="flex min-h-screen">
-          <JobsLiveBridge />
-          <main className="min-w-0 flex-1">
-            <RoutedViews />
-          </main>
-        </div>
+        <AuthGate>
+          <div className="flex min-h-screen">
+            <JobsLiveBridge />
+            <main className="min-w-0 flex-1">
+              <RoutedViews />
+            </main>
+          </div>
+        </AuthGate>
       </ToastProvider>
     </BrowserRouter>
   );

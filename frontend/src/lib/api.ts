@@ -1,6 +1,7 @@
 import i18n from "../i18n";
 import type {
   AnchorsResult,
+  AuthUser,
   Asset,
   CatalogEntry,
   CatalogSearchHit,
@@ -81,7 +82,13 @@ async function errText(r: Response): Promise<string> {
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(BASE + path, init);
-  if (!r.ok) throw new Error(await errText(r));
+  if (!r.ok) {
+    // session expired or revoked mid-use — the auth gate listens for this
+    // and swaps the app for the login screen
+    if (r.status === 401 && !path.startsWith("/auth/"))
+      window.dispatchEvent(new Event("kiara:unauthorized"));
+    throw new Error(await errText(r));
+  }
   return r.json();
 }
 
@@ -108,6 +115,21 @@ export function errMsg(e: unknown): string {
 
 export const api = {
   health: () => req<{ ok: boolean; llm_configured: boolean }>("/health"),
+
+  // auth — /auth/state is deliberately reachable logged-out (the login
+  // page itself needs it); everything else follows the session cookie
+  authState: () => req<{ users_exist: boolean; login_required: boolean }>("/auth/state"),
+  me: () => req<AuthUser>("/auth/me"),
+  login: (username: string, password: string) =>
+    req<AuthUser>("/auth/login", json({ username, password })),
+  logout: () => req<{ ok: boolean }>("/auth/logout", json({})),
+  changePassword: (old_password: string, new_password: string) =>
+    req<{ ok: boolean }>("/auth/password", json({ old_password, new_password })),
+  listUsers: () => req<AuthUser[]>("/auth/users"),
+  createUser: (username: string, password: string, role: string) =>
+    req<AuthUser>("/auth/users", json({ username, password, role })),
+  patchUser: (id: string, body: { disabled?: boolean; role?: string; password?: string }) =>
+    req<AuthUser>(`/auth/users/${id}`, patch(body)),
 
   listProjects: () => req<Project[]>("/projects"),
   getProject: (id: string) => req<Project>(`/projects/${id}`),

@@ -276,5 +276,13 @@
     "details": "détails techniques",
     "inline": "cette section n'a pas pu s'afficher",
     "reload": "recharger l'application"
+  },
+  "login": {
+    "subtitle": "Connectez-vous pour continuer",
+    "username": "Nom d'utilisateur",
+    "password": "Mot de passe",
+    "submit": "Se connecter",
+    "logout": "Se déconnecter",
+    "error": "Identifiants invalides"
   }
 }

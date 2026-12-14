@@ -43,6 +43,7 @@ dependencies = [
     "pymupdf>=1.24",  # guide figure crops (extract_figures); degrades to pages-only when absent
     "nlopt>=2.7",
     "mcp>=2.2,<3",  # MCP server core — exposes deterministic kiara tools to external agents
+    "argon2-cffi>=23.1",
 ]
 
 [project.optional-dependencies]
@@ -104,6 +105,7 @@ max-complexity = 15
 
 [tool.ruff.lint.per-file-ignores]
 "kiara/api/routers/*.py" = ["B008"]
+"kiara/auth.py" = ["B008"]
 "kiara/cli.py" = ["B008"]
 "tests/fixtures/*.py" = ["F401", "F403", "F405", "PTH", "SIM117"]
 "alembic/**" = ["ALL"]

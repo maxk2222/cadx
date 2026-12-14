@@ -6,7 +6,8 @@
     "agent": "智能体",
     "mesh": "网格与图像",
     "fem": "FEM / 拓扑优化",
-    "system": "系统"
+    "system": "系统",
+    "users": "用户"
   },
   "st": {
     "online": "在线",
@@ -350,5 +351,23 @@
   "sidecar_queue_title": "Sidecar ",
   "sidecar_queue_hint": "Sidecar （ = KIARA /， = LAN ）。； —— 。",
   "machine_line_vram": "{{device}} · 显存 {{vramFree}}/{{vramTotal}} GB 可用 · 内存 {{memFree}}/{{memTotal}} GB 可用",
-  "machine_line_ram": "{{device}} · 内存 {{memFree}}/{{memTotal}} GB 可用"
+  "machine_line_ram": "{{device}} · 内存 {{memFree}}/{{memTotal}} GB 可用",
+  "users": {
+    "title": "用户",
+    "role": "角色",
+    "status": "状态",
+    "active": "活跃",
+    "disabled": "已禁用",
+    "enable": "启用",
+    "disable": "禁用",
+    "create": "创建用户",
+    "create_btn": "创建",
+    "new_password": "密码（至少 8 个字符）",
+    "role_user": "用户",
+    "role_admin": "管理员",
+    "change_password": "修改自己的密码",
+    "current_password": "当前密码",
+    "change_btn": "修改",
+    "changed": "密码已修改"
+  }
 }

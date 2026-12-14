@@ -276,5 +276,13 @@
     "details": "detalhes técnicos",
     "inline": "esta seção não pôde ser renderizada",
     "reload": "recarregar app"
+  },
+  "login": {
+    "subtitle": "Inicie sessão para continuar",
+    "username": "Utilizador",
+    "password": "Palavra-passe",
+    "submit": "Entrar",
+    "logout": "Sair",
+    "error": "Credenciais inválidas"
   }
 }

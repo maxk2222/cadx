@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -34,6 +35,8 @@ from kiara.api.routers import (
     system,
     versions,
 )
+from kiara.api.routers import auth as auth_router
+from kiara.auth import require_admin, require_user
 from kiara.config import get_settings
 from kiara.logging import configure_logging, get_logger
 from kiara.mcpserver.http import MCPDispatchMiddleware, mcp_asgi_app
@@ -64,6 +67,39 @@ async def lifespan(app: FastAPI):
     s.data_path.mkdir(parents=True, exist_ok=True)
     log.info("kiara.start", data_dir=s.data_dir)
     await _bootstrap_runtime_config()
+    # first-start admin bootstrap: only when the user table is empty —
+    # KIARA_ADMIN_PASSWORD wins, otherwise the documented appliance default
+    # (README quickstart) with a loud change-me warning. Login enforcement
+    # activates as soon as any user exists.
+    with contextlib.suppress(Exception):
+        import os
+
+        from kiara.auth import ensure_bootstrap_admin
+        from kiara.db.session import session_scope
+
+        # explicit off-switch: test harnesses and scratch evals must not
+        # silently gain an admin account mid-run (default password would
+        # flip enforcement on and 401 everything)
+        bootstrap_on = os.environ.get("KIARA_AUTH_BOOTSTRAP", "on").lower() not in (
+            "off",
+            "0",
+            "false",
+        )
+        admin_pw = (
+            os.environ.get("KIARA_ADMIN_PASSWORD", "") or "kiara-admin" if bootstrap_on else ""
+        )
+        async with session_scope() as db:
+            created = await ensure_bootstrap_admin(db, admin_pw)
+        if created is not None:
+            using_default = not os.environ.get("KIARA_ADMIN_PASSWORD")
+            log.warning(
+                "auth.bootstrap_admin_created",
+                username="admin",
+                default_password=using_default,
+                note="change the password immediately"
+                if using_default
+                else "password taken from KIARA_ADMIN_PASSWORD",
+            )
     # Guide-sync recovery sweeps (web-suite parity): drop stale upload attempts
     # left by a crash mid-upload and clear orphaned store staging dirs. Both are
     # bounded, idempotent and run off the event loop.
@@ -123,8 +159,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# authz matrix (multi-user v1 — data is shared, roles gate actions):
+# user-facing work routers need any login; settings/system carry machine
+# configuration + secrets-adjacent state and are admin-only. The AR sync
+# surface (sync/sync_assets/app_updates/instructions) and health stay
+# public: the glasses are native LAN clients without a browser session.
 for r in (
-    health.router,
     projects.router,
     assets.router,
     versions.router,
@@ -134,16 +174,17 @@ for r in (
     catalog.router,
     editor.router,
     library.router,
-    settings.router,
     mesh.router,
     images.router,
     sse.router,
     stats.router,
-    system.router,
     chat.router,
     guide.router,
 ):
-    app.include_router(r, prefix="/api")
+    app.include_router(r, prefix="/api", dependencies=[Depends(require_user)])
+for r in (settings.router, system.router):
+    app.include_router(r, prefix="/api", dependencies=[Depends(require_admin)])
+app.include_router(health.router, prefix="/api")
 
 
 # Headset-sync surface (KIARA Web Suite parity): bare route paths mounted at
@@ -157,7 +198,10 @@ app.include_router(guides.router, prefix="/instructions")
 app.include_router(guides.router, prefix="/api/instructions")
 # suite parity: the settings surface is dual-mounted bare + /api
 # (the router carries its own /settings prefix — mount it unprefixed here)
-app.include_router(settings.router)
+app.include_router(settings.router, dependencies=[Depends(require_admin)])
+
+# auth endpoints are public by definition (login must be reachable logged-out)
+app.include_router(auth_router.router, prefix="/api")
 
 
 # MCP server (Streamable HTTP) — ASGI dispatch instead of Mount (a Mount

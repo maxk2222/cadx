@@ -281,5 +281,13 @@
     "details": "szczegóły techniczne",
     "inline": "tej sekcji nie udało się wyrenderować",
     "reload": "przeładuj aplikację"
+  },
+  "login": {
+    "subtitle": "Zaloguj się, aby kontynuować",
+    "username": "Nazwa użytkownika",
+    "password": "Hasło",
+    "submit": "Zaloguj się",
+    "logout": "Wyloguj się",
+    "error": "Nieprawidłowe dane logowania"
   }
 }

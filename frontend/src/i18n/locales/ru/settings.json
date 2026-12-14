@@ -6,7 +6,8 @@
     "agent": "Агент",
     "mesh": "Меш и изображения",
     "fem": "МКЭ / ТопОпт",
-    "system": "Система"
+    "system": "Система",
+    "users": "Пользователи"
   },
   "st": {
     "online": "онлайн",
@@ -354,5 +355,23 @@
   "sidecar_queue_title": " sidecar",
   "sidecar_queue_hint": "    sidecar ( =  KIARA/,  = LAN-).    ;   =    —   .",
   "machine_line_vram": "{{device}} · VRAM свободно {{vramFree}}/{{vramTotal}} GB · RAM свободно {{memFree}}/{{memTotal}} GB",
-  "machine_line_ram": "{{device}} · RAM свободно {{memFree}}/{{memTotal}} GB"
+  "machine_line_ram": "{{device}} · RAM свободно {{memFree}}/{{memTotal}} GB",
+  "users": {
+    "title": "Пользователи",
+    "role": "Роль",
+    "status": "Статус",
+    "active": "Активен",
+    "disabled": "Отключён",
+    "enable": "Включить",
+    "disable": "Отключить",
+    "create": "Создать пользователя",
+    "create_btn": "Создать",
+    "new_password": "Пароль (мин. 8 символов)",
+    "role_user": "Пользователь",
+    "role_admin": "Админ",
+    "change_password": "Сменить свой пароль",
+    "current_password": "Текущий пароль",
+    "change_btn": "Сменить",
+    "changed": "Пароль изменён"
+  }
 }

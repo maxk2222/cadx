@@ -57,6 +57,39 @@ class HttpDriver:
         self.api = f"{self.base}/api"
         self.verbose = verbose
         self._client = httpx.AsyncClient(timeout=60.0)
+        self._login_attempted = False
+
+    async def _ensure_login(self) -> bool:
+        """Authenticate once when the server enforces login — evals drive
+        the production API, which 401s everything user-facing as soon as
+        any user exists. Credentials: KIARA_EVAL_USER/KIARA_EVAL_PASSWORD,
+        falling back to KIARA_ADMIN_PASSWORD and finally the documented
+        appliance default (same chain the bootstrap uses)."""
+        import os
+
+        if self._login_attempted:
+            return True  # a second 401 means the credentials themselves are wrong
+        self._login_attempted = True
+        try:
+            state = await self._client.get(f"{self.api}/auth/state")
+            if state.status_code != 200 or not state.json().get("login_required"):
+                return True  # open mode — nothing to do
+        except httpx.RequestError:
+            return True  # unreachable host surfaces its own error downstream
+        user = os.environ.get("KIARA_EVAL_USER") or "admin"
+        pw = (
+            os.environ.get("KIARA_EVAL_PASSWORD")
+            or os.environ.get("KIARA_ADMIN_PASSWORD")
+            or "kiara-admin"
+        )
+        r = await self._client.post(
+            f"{self.api}/auth/login", json={"username": user, "password": pw}
+        )
+        if r.status_code != 200:
+            log.warning("eval.http.login_failed", status=r.status_code, user=user)
+            return False
+        log.info("eval.http.logged_in", user=user)
+        return True
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -85,6 +118,14 @@ class HttpDriver:
                 raise
             if r.status_code < 400:
                 return r.json() if r.content else None
+            if (
+                r.status_code == 401
+                and not self._login_attempted
+                and await self._ensure_login()
+            ):
+                r = await self._client.request(method, f"{self.api}{path}", **kw)
+                if r.status_code < 400:
+                    return r.json() if r.content else None
             if r.status_code >= 500 and method in _IDEMPOTENT and attempt < _5XX_MAX_RETRIES:
                 log.warning(
                     "eval.http.transient_status",

@@ -271,5 +271,13 @@
     "details": "technical details",
     "inline": "this section failed to render",
     "reload": "reload app"
+  },
+  "login": {
+    "subtitle": "Sign in to continue",
+    "username": "Username",
+    "password": "Password",
+    "submit": "Sign in",
+    "logout": "Sign out",
+    "error": "Invalid credentials"
   }
 }

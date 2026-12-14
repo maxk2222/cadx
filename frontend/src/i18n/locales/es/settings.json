@@ -6,7 +6,8 @@
     "agent": "Agente",
     "mesh": "Mesh e Imagen",
     "fem": "FEM / TopOpt",
-    "system": "Sistema"
+    "system": "Sistema",
+    "users": "Usuarios"
   },
   "st": {
     "online": "en línea",
@@ -352,5 +353,23 @@
   "sidecar_queue_title": "Cola del sidecar",
   "sidecar_queue_hint": "Prioridad global para solicitudes al sidecar (internas = backend KIARA/herramientas, externas = clientes LAN). Los valores más altos se atienden primero; un paso equivale a una ventana de equidad.",
   "machine_line_vram": "{{device}} · VRAM {{vramFree}}/{{vramTotal}} GB libres · RAM {{memFree}}/{{memTotal}} GB libres",
-  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB libres"
+  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB libres",
+  "users": {
+    "title": "Usuarios",
+    "role": "Rol",
+    "status": "Estado",
+    "active": "Activo",
+    "disabled": "Desactivado",
+    "enable": "Activar",
+    "disable": "Desactivar",
+    "create": "Crear usuario",
+    "create_btn": "Crear",
+    "new_password": "Contraseña (mín. 8 caracteres)",
+    "role_user": "Usuario",
+    "role_admin": "Admin",
+    "change_password": "Cambiar contraseña propia",
+    "current_password": "Contraseña actual",
+    "change_btn": "Cambiar",
+    "changed": "Contraseña cambiada"
+  }
 }

@@ -271,5 +271,13 @@
     "details": "",
     "inline": "",
     "reload": ""
+  },
+  "login": {
+    "subtitle": "登录以继续",
+    "username": "用户名",
+    "password": "密码",
+    "submit": "登录",
+    "logout": "退出",
+    "error": "凭据无效"
   }
 }

@@ -6,7 +6,8 @@
     "agent": "Agent",
     "mesh": "Mesh & Image",
     "fem": "FEM / TopOpt",
-    "system": "System"
+    "system": "System",
+    "users": "Users"
   },
   "st": {
     "online": "online",
@@ -350,5 +351,23 @@
   "sidecar_queue_title": "Sidecar queue",
   "sidecar_queue_hint": "Global priority for sidecar requests (internal = KIARA backend/tools, external = LAN clients). Higher values are served first; one step equals one fairness window — long waiters catch up.",
   "machine_line_vram": "{{device}} · VRAM {{vramFree}}/{{vramTotal}} GB free · RAM {{memFree}}/{{memTotal}} GB free",
-  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB free"
+  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB free",
+  "users": {
+    "title": "Users",
+    "role": "Role",
+    "status": "Status",
+    "active": "Active",
+    "disabled": "Disabled",
+    "enable": "Enable",
+    "disable": "Disable",
+    "create": "Create user",
+    "create_btn": "Create",
+    "new_password": "Password (min. 8 chars)",
+    "role_user": "User",
+    "role_admin": "Admin",
+    "change_password": "Change own password",
+    "current_password": "Current password",
+    "change_btn": "Change",
+    "changed": "Password changed"
+  }
 }

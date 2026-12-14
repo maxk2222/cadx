@@ -271,5 +271,13 @@
     "details": "な",
     "inline": "このセクションをできませんでした",
     "reload": "アプリをみみ"
+  },
+  "login": {
+    "subtitle": "続けるにはログイン",
+    "username": "ユーザー名",
+    "password": "パスワード",
+    "submit": "ログイン",
+    "logout": "ログアウト",
+    "error": "認証情報が無効です"
   }
 }

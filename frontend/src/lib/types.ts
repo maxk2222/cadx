@@ -52,6 +52,13 @@ export type VersionStatus =
   | "failed"
   | "cancelled";
 
+export interface AuthUser {
+  id: string;
+  username: string;
+  role: string;
+  disabled: boolean;
+}
+
 export type GenMode = "auto" | "cad" | "mesh" | "hybrid" | "topopt";
 
 /** Start-wizard goal: parametric 3D part vs. interactive assembly guide. */

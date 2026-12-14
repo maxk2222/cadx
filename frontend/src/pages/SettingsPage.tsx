@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import ModelsTab from "../components/ModelsTab";
 import UpdateCard from "../components/UpdateCard";
+import UsersTab from "../components/UsersTab";
 import {
   Btn,
   Card,
@@ -175,8 +176,8 @@ const FIELD_BOUNDS: Record<
   audit_parallel_runs: { min: 0, max: 8, int: true },
 };
 
-type TabId = "provider" | "models" | "agent" | "mesh" | "fem" | "system";
-const TAB_IDS_LIST: TabId[] = ["provider", "models", "agent", "mesh", "fem", "system"];
+type TabId = "provider" | "models" | "agent" | "mesh" | "fem" | "system" | "users";
+const TAB_IDS_LIST: TabId[] = ["provider", "models", "agent", "mesh", "fem", "system", "users"];
 
 const TAB_IDS = new Set<string>(TAB_IDS_LIST);
 
@@ -1610,6 +1611,7 @@ export default function SettingsPage() {
           <UpdateCard />
         </div>
       )}
+      {tab === "users" && <UsersTab />}
       </div>
       </div>
 

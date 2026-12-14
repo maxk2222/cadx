@@ -160,6 +160,31 @@ def project_meta_is_eval(name: Any, settings: Any) -> bool:
     return str(name or "").strip().lower().startswith(EVAL_PROJECT_PREFIX)
 
 
+class User(SQLModel, table=True):
+    """Login identity — roles are deliberately coarse (admin/user): admins
+    manage users/settings/system, users do everything project-shaped. All
+    data is shared across users (multi-user v1 decision)."""
+
+    id: uuid.UUID = SField(default_factory=uuid.uuid4, primary_key=True)
+    username: str = SField(unique=True, index=True)
+    password_hash: str = ""
+    role: str = "user"  # "admin" | "user"
+    disabled: bool = False
+    created_at: datetime = SField(default_factory=utcnow)
+
+
+class AuthSession(SQLModel, table=True):
+    """Server-side session — revocable (unlike signed cookies), which a
+    disable/role-change must be able to kill. The cookie carries the raw
+    token; only its sha256 lives here."""
+
+    id: uuid.UUID = SField(default_factory=uuid.uuid4, primary_key=True)
+    token_hash: str = SField(unique=True, index=True)
+    user_id: uuid.UUID = SField(foreign_key="user.id", index=True)
+    created_at: datetime = SField(default_factory=utcnow)
+    expires_at: datetime
+
+
 class Project(SQLModel, table=True):
     id: uuid.UUID = SField(default_factory=uuid.uuid4, primary_key=True)
     name: str

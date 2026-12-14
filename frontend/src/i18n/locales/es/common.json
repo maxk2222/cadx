@@ -276,5 +276,13 @@
     "details": "detalles técnicos",
     "inline": "esta sección no pudo renderizarse",
     "reload": "recargar aplicación"
+  },
+  "login": {
+    "subtitle": "Inicia sesión para continuar",
+    "username": "Usuario",
+    "password": "Contraseña",
+    "submit": "Iniciar sesión",
+    "logout": "Cerrar sesión",
+    "error": "Credenciales inválidas"
   }
 }

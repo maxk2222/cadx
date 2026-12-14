@@ -6,7 +6,8 @@
     "agent": "エージェント",
     "mesh": "メッシュと画像",
     "fem": "FEM / トポロジー最適化",
-    "system": "システム"
+    "system": "システム",
+    "users": "ユーザー"
   },
   "st": {
     "online": "オンライン",
@@ -350,5 +351,23 @@
   "sidecar_queue_title": "サイドカーキュー",
   "sidecar_queue_hint": "サイドカーへのリクエストのグローバル（ = KIARAバックエンド/ツール、 = LANクライアント）。がきいほどにされます。1 = フェアネスウィンドウ1つで、はいつきます。",
   "machine_line_vram": "{{device}} · VRAM {{vramFree}}/{{vramTotal}} GB 空き · RAM {{memFree}}/{{memTotal}} GB 空き",
-  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB 空き"
+  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB 空き",
+  "users": {
+    "title": "ユーザー",
+    "role": "ロール",
+    "status": "ステータス",
+    "active": "有効",
+    "disabled": "無効",
+    "enable": "有効化",
+    "disable": "無効化",
+    "create": "ユーザーを作成",
+    "create_btn": "作成",
+    "new_password": "パスワード（8文字以上）",
+    "role_user": "ユーザー",
+    "role_admin": "管理者",
+    "change_password": "自分のパスワードを変更",
+    "current_password": "現在のパスワード",
+    "change_btn": "変更",
+    "changed": "パスワードを変更しました"
+  }
 }
