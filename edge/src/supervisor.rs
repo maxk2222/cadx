@@ -411,6 +411,13 @@ impl Supervisor {
                 // the python sidecar serves too
                 if probe_llama_flag(&self.cfg.llama_bin, "--embeddings") {
                     cmd.arg("--embeddings");
+                    // causal-lm weights default pooling to 'none', which
+                    // llama.cpp rejects as not-OAI-compatible — `last` is the
+                    // standard final-hidden-state pooling for generative
+                    // models and harmless for the rare true embedding model
+                    if probe_llama_flag(&self.cfg.llama_bin, "--pooling") {
+                        cmd.arg("--pooling").arg("last");
+                    }
                 }
                 cmd
             }
