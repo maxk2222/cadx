@@ -19,6 +19,7 @@ import re
 import signal
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -224,6 +225,37 @@ def _module_importable(python: str, module: str) -> bool:
     return ok
 
 
+
+def _orphan_guard_preexec() -> Any:
+    """preexec_fn for the server child: on Linux arm PR_SET_PDEATHSIG so the
+    kernel SIGKILLs the child when the parent process dies — even when the
+    parent itself is SIGKILLed and no atexit/finally ever runs. Without this
+    a dead meshserver leaves llama-server/vllm holding gigabytes of VRAM and
+    the next load collides with the zombie (observed in production: 5 GiB
+    pinned by an orphan, vLLM KV pool starved to 0.26 GiB). The child is in
+    its own process group already (start_new_session) — the signal hits the
+    direct child, and well-behaved servers (vllm engine cores watch their
+    control pipe, llama.cpp has no children) cascade on their own. SIGKILL
+    not SIGTERM: the parent is already gone, nothing waits for grace, and
+    the driver reclaims device memory on process death either way. Inert on
+    non-Linux — macOS dev lanes keep the theoretical orphan risk, but the
+    VRAM-pinning backends (cuda vllm/gguf) are linux lanes."""
+    if not sys.platform.startswith("linux"):
+        return None
+
+    def _arm() -> None:
+        import ctypes
+
+        try:
+            libc = ctypes.CDLL("libc.so.6", use_errno=True)
+            PR_SET_PDEATHSIG = 1
+            libc.prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0)
+        except Exception:
+            # never let a guard failure abort the actual spawn
+            pass
+
+    return _arm
+
 class LlmAdapter(ABC):
     """One local LLM backend. Instances hold a managed server subprocess."""
 
@@ -386,6 +418,7 @@ class LlmAdapter(ABC):
                 stderr=subprocess.STDOUT,
                 env={**os.environ, **self.server_env()},
                 start_new_session=True,  # own process group → killpg on unload
+                preexec_fn=_orphan_guard_preexec(),
             )
         except Exception:
             with contextlib.suppress(Exception):

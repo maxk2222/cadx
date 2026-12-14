@@ -11,6 +11,7 @@ accidentally."""
 from __future__ import annotations
 
 import asyncio
+import time
 import contextlib
 import json
 import os
@@ -100,6 +101,54 @@ def create_app(cfg: ServerConfig | None = None) -> FastAPI:
                         manager.llm_models_in_use(),
                     )
 
+        autoload = str(cfg.effective("llm_autoload") or "").strip()
+        warm_task = None
+        if autoload:
+            async def _warm() -> None:
+                """Prewarm the production model through the REAL request path
+                (admission, single-flight load, engine warmup) — a synthetic
+                one-token chat against ourselves. riding the production path
+                means concurrent user traffic converges on the same load via
+                single-flight instead of racing a second mechanism; failure
+                is logged, never fatal — the server serves other models
+                regardless."""
+                try:
+                    import httpx
+
+                    key = cfg.api_keys[0] if cfg.api_keys else ""
+                    headers = {"content-type": "application/json"}
+                    if key:
+                        headers["authorization"] = f"Bearer {key}"
+                    # loopback regardless of bind — the warmup must not
+                    # depend on the lan interface being up yet
+                    url = f"http://127.0.0.1:{cfg.port}/v1/chat/completions"
+                    payload = {
+                        "model": autoload,
+                        "messages": [{"role": "user", "content": "warmup"}],
+                        "max_tokens": 1,
+                    }
+                    t0 = time.monotonic()
+                    log.info("meshserver.autoload.start", model=autoload)
+                    async with httpx.AsyncClient(
+                        timeout=httpx.Timeout(900.0, connect=5.0)
+                    ) as client:
+                        r = await client.post(url, json=payload, headers=headers)
+                    log.info(
+                        "meshserver.autoload.done",
+                        model=autoload,
+                        status=r.status_code,
+                        elapsed_s=round(time.monotonic() - t0, 1),
+                    )
+                except Exception as e:  # never take the server down over prewarm
+                    log.warning("meshserver.autoload.failed", model=autoload, error=str(e))
+
+            # small delay — let the bind/listen finish before self-dialing
+            async def _warm_deferred() -> None:
+                await asyncio.sleep(0.5)
+                await _warm()
+
+            warm_task = asyncio.create_task(_warm_deferred())
+
         sweep_task = asyncio.create_task(_idle_sweep())
         log.info(
             "meshserver.start",
@@ -109,6 +158,8 @@ def create_app(cfg: ServerConfig | None = None) -> FastAPI:
         )
         yield
         sweep_task.cancel()
+        if warm_task is not None:
+            warm_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await sweep_task
         await manager.stop()

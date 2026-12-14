@@ -377,3 +377,29 @@ def test_unload_idempotent(tmp_path: Any):
     inst = _StubLlm(_cfg(tmp_path))
     inst.unload()  # never loaded — must not raise
     assert not inst.loaded
+
+
+
+def test_orphan_guard_platform_behavior(monkeypatch):
+    """linux arms PR_SET_PDEATHSIG (SIGKILL on parent death), other platforms
+    stay inert — never a spawn-blocking failure either way."""
+    from meshserver.adapters import llm_base
+
+    monkeypatch.setattr("sys.platform", "darwin")
+    assert llm_base._orphan_guard_preexec() is None
+    monkeypatch.setattr("sys.platform", "linux")
+    fn = llm_base._orphan_guard_preexec()
+    assert callable(fn)
+    fn()  # must not raise even if libc invocation differs in a test env
+
+
+def test_autoload_config_env_and_overlay(monkeypatch):
+    """MESH_LLM_AUTOLOAD seeds the field; the overlay can carry it
+    persistently so a reboot prewarms without operator intervention."""
+    from meshserver.config import ServerConfig
+
+    monkeypatch.setenv("MESH_LLM_AUTOLOAD", "daisyrose-27b-nvfp4")
+    cfg = ServerConfig()
+    assert cfg.llm_autoload == "daisyrose-27b-nvfp4"
+    monkeypatch.delenv("MESH_LLM_AUTOLOAD")
+    assert ServerConfig().llm_autoload == ""

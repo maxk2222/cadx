@@ -86,6 +86,9 @@ RUNTIME_MUTABLE: dict[str, tuple[type, str]] = {
     "llm_kv_scheme": (str, "next_model_load"),
     # vLLM backend suite (managed `vllm serve` subprocess — feature-probed)
     "vllm_bin": (str, "immediate"),
+    # acts at process start only — mutability just means the overlay
+    # can carry it persistently across restarts
+    "llm_autoload": (str, "immediate"),
     "vllm_gpu_util": (float, "next_model_load"),
     "vllm_enforce_eager": (bool, "next_model_load"),
     "vllm_kv_dtype": (str, "next_model_load"),
@@ -402,6 +405,16 @@ class ServerConfig:
     # vllm CLI path override — install_llm_vllm.sh creates the dedicated
     # mesh_server/.venv-vllm (torch/triton/flashinfer stay out of the
     # shared venv); empty = vllm on PATH, then import-probe fallback
+    # autoload/prewarm: model id loaded in the background right after
+    # startup — production boxes want their serving model warm BEFORE the
+    # first user request instead of because of it (measured: 47.55 s
+    # cold-start latency through the whole chain on a fresh boot). empty =
+    # off. the load rides the normal admission/single-flight machinery via
+    # a synthetic warmup request, so concurrent real traffic converges on
+    # the same load instead of racing it
+    llm_autoload: str = field(
+        default_factory=lambda: os.environ.get("MESH_LLM_AUTOLOAD", "")
+    )
     vllm_bin: str = field(
         default_factory=lambda: os.environ.get("MESH_LLM_VLLM_BIN", "")
     )
