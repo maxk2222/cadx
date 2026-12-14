@@ -13,18 +13,20 @@ Legende: 🔴 sicherheitsrelevant · 🟡 Funktionslücke · 🔵 Polish/Prozess
 - Query wird aus der geloggten URL gestrippt; auf kiara-dev verifiziert
   (kein token= mehr im connect-log).
 
-### 🟡 llama-server-Crash wird nicht erkannt/rust-edge
-- Supervisor startet den Child, aber es gibt keinen Health-Loop, der einen
-  abgestürzten Child erkennt und neu startet. `kill_on_drop` deckt nur den
-  Edge-Shutdown ab; Kommentar im Code verweist auf "killpg hardening pass".
-- **Fix**: Child-Watch (try_wait im Supervisor) + respawn mit backoff;
-  killpg-Prozessgruppe für unix.
+### ~~llama-server-Crash-Detection~~ — ERLEDIGT (Session 6, `19af4e72`)
+- Stellte sich teilweise als Fehldiagnose heraus: ensure_loaded erkannte
+  Crashs bereits per try_wait beim nächsten Request. Die echten Lücken
+  waren: loaded_model() meldete Leichen als resident (jetzt liveness-
+  honest) und der ensure→request-Fenster-Crash gab spurious 502 (jetzt
+  einmaliges auto-heal-retry). Mit kill -9 end-to-end verifiziert.
+- killpg bleibt offen, aber niedrig-prio: llama-server ist single-process,
+  kill_on_drop deckt den Edge-Shutdown.
 
-### 🟡 rust-sidecar Branch nie gemergt
-- Das `edge/`-Crate lebt nur auf Branch `rust-sidecar`; kiara-dev läuft mit
-  manuell kopiertem Build. Kein Merge-Pfad nach kiara/main definiert.
-- **Entscheidung nötig**: Crate in Hauptbranch überführen (monorepo) +
-  Build/Deploy-Prozess (vorkompiliertes Binary? remote-build-Skript?).
+### ~~rust-sidecar Branch nie gemergt~~ — ERLEDIGT (Session 6)
+- Alle 8 Edge-Commits per Cherry-Pick auf kiara überführt (true-merge war
+  riskant: Branch hatte ältere Versionen geteilter Dateien). Crate
+  kompiliert auf kiara, gepusht. rust-sidecar kann retired werden.
+- Deployment-Tooling: `edge/install_service.sh` (build+unit+env-file).
 
 ### ~~kiara-dev Autostart~~ — ERLEDIGT (Session 5)
 - `kiara-updater.service` + `kiara-edge.service` als systemd-user-Units
@@ -50,9 +52,10 @@ Legende: 🔴 sicherheitsrelevant · 🟡 Funktionslücke · 🔵 Polish/Prozess
   CUDA-Workstations.
 - **Einordnen**: Roadmap-Entscheidung, kein Bug.
 
-### 🔵 Named-Edge-Routing
-- Bei mehreren Edges routed die Reverse-View immer zur ersten (default()).
-  Settings-UI zeigt alle, aber keine Auswahl. Im Plan (Session-5+-Punkt 1).
+### ~~Named-Edge-Routing~~ — ERLEDIGT (Session 6, `b139c98d`)
+- `/api/edge/{name}/v1/...` pro Edge, unknown → 404, unnamed = default.
+  Per-Edge-Base-URL im EdgesTab. Live auf kiara-dev verifiziert
+  (named-tunnel 200, unknown 404).
 
 ### 🔵 i18n ja/zh Content-Fallback
 - EdgesTab: russisch vollständig, ja/zh nur native Tab-Labels + englischer

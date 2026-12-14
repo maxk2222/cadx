@@ -445,3 +445,32 @@ bewiesen: unverändert gegen Python UND Rust.
    Settings — machinery ist dafür verifiziert bereit)
 3. Edge-Deployment-Tooling: build+install+unit als Paket statt manuell
 4. Named-edge-routing bei mehreren Edges
+
+### 2026-12-14 — Session 6 (Hardening + Routing + Plan-Restschulden)
+**Rust-Edge Hardening** (`19af4e72` cherry-picked):
+- Crash-Recovery: loaded_model() liveness-honest (Leichen nicht mehr als
+  resident gemeldet), einmaliges auto-heal-retry bei ensure→request-
+  Fenster-Crash. Mit kill -9 end-to-end verifiziert: loaded=false nach
+  Tod, nächster Request heilt zu 200, Zustand konsistent
+- Fehldiagnose-Korrektur: ensure_loaded erkannte Crashs bereits per
+  try_wait — die echten Lücken waren Observability + das Race-Fenster
+
+**Named-Edge-Routing** (`b139c98d`): /api/edge/{name}/v1/... pro Edge,
+unknown→404, unnamed=first-registered-default. Per-Edge-Base-URL im
+EdgesTab. Live auf kiara-dev: named-tunnel 200, unknown 404.
+
+**rust-sidecar Branch integriert + retired**: alle 8 Edge-Commits per
+Cherry-Pick auf kiara (true-merge riskant — divergente Shared-Files).
+Crate kompiliert auf kiara-Branch. edge/README ehrlich aktualisiert,
+edge/install_service.sh (build+systemd-user-unit+env-file) schließt die
+Deployment-Tooling-Lücke.
+
+**WS-A.1 Plan-Restschuld geschlossen** (`a0701e23`): per-user ui_mode.
+Layered: localStorage bleibt pre-login-layer, Server-Präferenz synct
+bei Session über Devices. Migration+Endpoint+Frontend, loop-frei per
+Konstruktion. 8/8 auth-Tests, 183/183 Frontend-Tests.
+
+**Masterplan-Status danach: alle Workstreams substanziell abgeschlossen.**
+Verbleibend ausschließlich: User-Entscheide (Reboot-Timing, Tunnel-
+Produktivschaltung, kiara→main Merge, Admin-Passwort) + eigenständige
+Großpakete (transformers-5.x, vLLM-Edge) + Unity-seitige AR-Aufgaben.
