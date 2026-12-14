@@ -525,3 +525,56 @@ def test_reasoning_stream_partial_tag_across_chunks():
     )
     assert reasoning == "r"
     assert content == "v"
+
+
+def test_split_reasoning_text_implicit_open():
+    """template pre-opened think block (qwen3.x hybrid): output starts
+    mid-reasoning, only the closing tag ever appears."""
+    from meshserver.llm_proxy import split_reasoning_text
+
+    assert split_reasoning_text("let me think</think>the answer") == (
+        "let me think",
+        "the answer",
+    )
+    # empty reasoning (model skipped thinking) → no reasoning at all
+    assert split_reasoning_text("</think>plain") == (None, "plain")
+    # no tags at all → untouched, never a false positive
+    assert split_reasoning_text("plain content") == (None, "plain content")
+
+
+def test_reasoning_stream_implicit_open():
+    """implicit-open streams route position-0 text into reasoning_content
+    and flip to visible content at the lone closing tag."""
+    from meshserver.llm_proxy import _ReasoningStream
+
+    rs = _ReasoningStream(implicit_open=True)
+    outs = []
+    for frag in ("thinking here", "</think>", "visible answer"):
+        ev = f'data: {{"choices":[{{"delta":{{"content":{json.dumps(frag)}}}}}]}}'.encode()
+        outs += rs.feed_event(ev)
+    text = b"".join(outs).decode()
+    reasoning = "".join(
+        json.loads(l[5:])["choices"][0]["delta"].get("reasoning_content", "")
+        for l in text.split("\n\n")
+        if l.startswith("data: {")
+    )
+    visible = "".join(
+        json.loads(l[5:])["choices"][0]["delta"].get("content", "")
+        for l in text.split("\n\n")
+        if l.startswith("data: {")
+    )
+    assert reasoning == "thinking here"
+    assert visible == "visible answer"
+
+
+def test_reasoning_stream_explicit_still_default():
+    """without implicit_open the machine stays explicit-only — position-0
+    text is visible content until an opening tag arrives (no regression
+    for non-thinking models and llama.cpp server-side splits)."""
+    from meshserver.llm_proxy import _ReasoningStream
+
+    rs = _ReasoningStream()
+    ev = b'data: {"choices":[{"delta":{"content":"plain"}}]}'
+    out = b"".join(rs.feed_event(ev)).decode()
+    assert '"content":"plain"' in out or '"content": "plain"' in out.replace("  ", " ")
+    assert "reasoning_content" not in out

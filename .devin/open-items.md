@@ -118,3 +118,13 @@ Legende: 🔴 sicherheitsrelevant · 🟡 Funktionslücke · 🔵 Polish/Prozess
 - ~~Delete-Guide orphaned media~~ — Kaskade implementiert.
 - ~~npm vulnerabilities~~ — 0 vulnerabilities verifiziert.
 - ~~filelock (30 Alerts)~~ — 4.3.3.
+
+## mesh-server child-orphans on parent death (found 2026-12-14 session 7)
+
+`pkill meshserver` orphans the llama-server/vllm children — they keep VRAM
+pinned (measured: 5170 MiB zombie llama-server blocked the vLLM KV pool
+down to 0.26 GiB available). Same bug class as the Rust-edge killpg gap.
+Impact: every watchdog respawn after an unclean mesh-server death can
+fail model loads. Fix direction: process-group kill or atexit child-reap
+in the meshserver adapter supervisor. Reproduced + worked around manually
+during the DaisyRose-vLLM production switchover.

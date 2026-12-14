@@ -343,6 +343,7 @@ def make_vllm_adapter(
     mtp: bool = False,
     kv_bytes_per_token: int = 0,
     audio: bool = False,
+    implicit_think_open: bool = False,
 ) -> type[LlmAdapter]:
     """Factory: an adapter class serving `repo` (safetensors) via vLLM."""
     return type(
@@ -355,6 +356,7 @@ def make_vllm_adapter(
             "supports_vision": bool(vision),
             "supports_audio": bool(audio),
             "supports_tools": bool(tools),
+            "implicit_think_open": bool(implicit_think_open),
             "context_len": int(ctx),
             "est_mem_mb": est_mb,
             "custom": bool(custom),

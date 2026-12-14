@@ -169,6 +169,7 @@ def _builtin_vllm() -> list[type[LlmAdapter]]:
             quant="nvfp4",
             mamba_align=True,  # Qwen3.8 hybrid: 48/64 linear-attention layers
             mtp=True,  # in-checkpoint MTP draft head → free spec-decode
+            implicit_think_open=True,  # qwen3.8 template pre-opens <think>
             kv_bytes_per_token=262144,  # fp16-equiv; vram fallback halves for fp8
         ),
     ]

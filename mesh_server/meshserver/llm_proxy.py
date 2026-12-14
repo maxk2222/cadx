@@ -662,7 +662,15 @@ _THINK_CLOSE = "</think>"
 def split_reasoning_text(text: str) -> tuple[str | None, str]:
     """Non-stream variant: parse every <think>…</think> block out of a
     completion string → (reasoning, visible_content). An unterminated
-    block counts as reasoning to the end."""
+    block counts as reasoning to the end. Also handles the implicit-open
+    convention: templates that pre-open the think block in the prompt
+    (qwen3.x hybrid family) yield output that STARTS mid-reasoning — no
+    opening tag, only the closing one; everything before the first lone
+    </think> is reasoning then."""
+    if _THINK_OPEN not in text and _THINK_CLOSE in text:
+        head, _, tail = text.partition(_THINK_CLOSE)
+        reasoning = head.strip()
+        return (reasoning or None), tail.strip()
     reasoning_parts: list[str] = []
     visible_parts: list[str] = []
     rest = text
@@ -694,7 +702,9 @@ def transform_reasoning_json(obj: Any) -> bool:
         if not isinstance(msg, dict):
             continue
         content = msg.get("content")
-        if not isinstance(content, str) or _THINK_OPEN not in content:
+        if not isinstance(content, str):
+            continue
+        if _THINK_OPEN not in content and _THINK_CLOSE not in content:
             continue
         reasoning, visible = split_reasoning_text(content)
         if reasoning is None:
@@ -733,8 +743,15 @@ class _ReasoningStream:
     `delta.content` into `delta.reasoning_content` across arbitrary
     chunk boundaries (a tag may be split mid-token by the upstream)."""
 
-    def __init__(self) -> None:
-        self.in_think = False
+    def __init__(self, implicit_open: bool = False) -> None:
+        # implicit_open: the model's template pre-opened the think block —
+        # the stream starts inside reasoning and only the closing tag
+        # ever arrives. correct-by-construction for that template family
+        # when thinking is on; the caller must NOT set it when the request
+        # disabled thinking (enable_thinking=false pre-CLOSES the block in
+        # the prompt — output carries no tags at all and everything is
+        # visible content)
+        self.in_think = implicit_open
         self._tail = ""  # held-back partial tag prefix
         self._last_id = "chatcmpl-mesh"
         self._last_model = "mesh"
@@ -942,7 +959,12 @@ async def _chat_stream(
             # every client sees the OpenAI wire format — llama.cpp's own
             # server-side split passes through untouched (no tags left)
             rp = effective("llm_reasoning_parse") if effective else None
-            reasoner = _ReasoningStream() if (rp is None or rp) else None
+            implicit = bool(getattr(adapter, "implicit_think_open", False)) and not (
+                (payload.get("chat_template_kwargs") or {}).get("enable_thinking") is False
+            )
+            reasoner = (
+                _ReasoningStream(implicit_open=implicit) if (rp is None or rp) else None
+            )
             sse = _SseEvents()
             aiter = upstream.aiter_raw()
             while True:

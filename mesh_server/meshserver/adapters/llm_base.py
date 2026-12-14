@@ -238,6 +238,12 @@ class LlmAdapter(ABC):
     gguf_mmproj: str | None = None  # llama.cpp: vision projector file in hf_repo
     supports_vision: bool = False
     supports_tools: bool = True
+    # chat template pre-opens the think block in the generation prompt —
+    # output then STARTS mid-reasoning and only the closing </think> tag
+    # ever appears (qwen3.x hybrid family). the reasoning splitter must
+    # treat stream position 0 as inside-think instead of waiting for an
+    # opening tag that never comes
+    implicit_think_open: bool = False
     est_mem_mb: int | None = None  # estimated resident footprint
     context_len: int = 16384
     custom: bool = False  # user-registered via /v1/models/register
