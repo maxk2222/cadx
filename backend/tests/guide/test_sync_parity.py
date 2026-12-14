@@ -881,3 +881,62 @@ def test_variant_apply_covers_extras(tmp_path):
     assert state.annotations[0]["text"] == "note"
     assert state.annotations[1]["label"] == "here"
     assert state.steps[0].safety_hint == "sh"
+
+
+# ── eval projects never publish into the production AR store ──────────────────
+
+
+def _project_row(pid, *, name: str, settings: dict | None = None) -> None:
+    from kiara.db.models import Project
+    from kiara.guides.repository import _sessionmaker
+
+    with _sessionmaker()() as s:
+        s.add(Project(id=pid, name=name, settings=settings or {}))
+        s.commit()
+
+
+def test_eval_project_never_publishes(tmp_path):
+    """evalkit campaigns re-run the same eval project dozens of times — each
+    publish would flip the guide to the newest unaccepted mutation (hiding
+    it from headsets) and fill the store with benchmark artifacts. Projects
+    carrying eval_mode (or the eval: namespace) must not publish at all."""
+    from kiara.guides.publish import project_is_eval, publish_run_dir
+    from kiara.guides.repository import guide_repository
+
+    state = _fake_state(tmp_path)
+    state_dir = tmp_path / "run"
+    state_dir.mkdir()
+    state.save(state_dir)
+
+    # settings-stamped eval project
+    pid_eval = uuid.uuid4()
+    _project_row(pid_eval, name="anything", settings={"eval_mode": True})
+    assert project_is_eval(pid_eval) is True
+    assert (
+        publish_run_dir(state_dir, project_id=pid_eval, version_id=uuid.uuid4(), status="succeeded")
+        is None
+    )
+    assert all(g.get("guideId") != f"guide-{pid_eval}" for g in guide_repository.find_all())
+
+    # namespace-prefix eval project (legacy rows without the settings stamp)
+    pid_legacy = uuid.uuid4()
+    _project_row(pid_legacy, name="eval:kiara-heatpump-guide")
+    assert project_is_eval(pid_legacy) is True
+    assert (
+        publish_run_dir(
+            state_dir, project_id=pid_legacy, version_id=uuid.uuid4(), status="succeeded"
+        )
+        is None
+    )
+
+    # a real production project publishes normally
+    pid_prod = uuid.uuid4()
+    _project_row(pid_prod, name="Wärmepumpe SHK", settings={"units": "mm"})
+    assert project_is_eval(pid_prod) is False
+    stored = publish_run_dir(
+        state_dir, project_id=pid_prod, version_id=uuid.uuid4(), status="succeeded"
+    )
+    assert stored is not None and stored.get("guideId") == f"guide-{pid_prod}"
+
+    # unknown project ids (bare test uuids) are not eval — publish proceeds
+    assert project_is_eval(uuid.uuid4()) is False

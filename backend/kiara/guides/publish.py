@@ -36,6 +36,41 @@ log = get_logger(__name__)
 
 ERROR_TITLE_PREFIX = "[FEHLER]"
 
+EVAL_PROJECT_PREFIX = "eval:"
+
+
+def project_is_eval(project_id: Any) -> bool:
+    """True when the project belongs to the evalkit benchmark namespace
+    (``eval:*``). Eval runs exercise the production spawn path on purpose,
+    but they must never publish into the production AR store: a campaign
+    re-runs the same project dozens of times, so the published document
+    would keep flipping to unaccepted eval mutations (hiding the guide
+    from headsets) and the store fills with benchmark artifacts. A missing
+    project row is NOT eval (unit tests publish against bare ids)."""
+    pid = str(project_id or "").strip()
+    if not pid:
+        return False
+    try:
+        from sqlmodel import select
+
+        from kiara.db.models import Project
+        from kiara.guides.repository import _sessionmaker
+
+        with _sessionmaker()() as session:
+            project = session.exec(select(Project).where(Project.id == project_id)).first()
+        if project is None:
+            return False
+        # evalkit stamps eval_mode into the settings of every project it
+        # spawns (runner.py); the name prefix is the same namespace contract
+        # and covers rows created before the settings stamp existed
+        settings = project.settings or {}
+        if isinstance(settings, dict) and settings.get("eval_mode"):
+            return True
+        return str(project.name or "").strip().lower().startswith(EVAL_PROJECT_PREFIX)
+    except Exception as exc:
+        log.warning("guide.publish.eval_probe_failed", project=pid, error=str(exc)[:120])
+        return False
+
 
 def guide_id_for_project(project_id: Any) -> str:
     """Deterministic project↔guide identity — one stable guide per project."""
@@ -281,6 +316,9 @@ def publish_run_dir(
     the audit left blockers open — the client must see that), anything else
     returns None so the last good document stays authoritative."""
     if status not in ("succeeded", "needs_review"):
+        return None
+    if project_is_eval(project_id):
+        log.info("guide.publish.skipped_eval_project", project=str(project_id))
         return None
     try:
         from kiara.guide.state import GuideState
