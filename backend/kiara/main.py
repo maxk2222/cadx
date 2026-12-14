@@ -40,6 +40,7 @@ from kiara.auth import require_admin, require_user
 from kiara.config import get_settings
 from kiara.logging import configure_logging, get_logger
 from kiara.mcpserver.http import MCPDispatchMiddleware, mcp_asgi_app
+from kiara.api.routers.edge_link import router as edge_link_router
 from kiara.sync_auth import SyncAuthMiddleware
 
 log = get_logger(__name__)
@@ -224,6 +225,10 @@ app.include_router(settings.router, dependencies=[Depends(require_admin)])
 
 # auth endpoints are public by definition (login must be reachable logged-out)
 app.include_router(auth_router.router, prefix="/api")
+# edge reverse-connect: per-endpoint auth (link token / bearer / admin) —
+# the websocket transport cannot ride browser session enforcement, and
+# the reverse view follows mesh-server bearer semantics instead
+app.include_router(edge_link_router)
 
 
 # MCP server (Streamable HTTP) — ASGI dispatch instead of Mount (a Mount
