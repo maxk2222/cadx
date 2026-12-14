@@ -107,7 +107,17 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   `serve --help=all` (plain `--help` is a group summary — the flag probe
   tries both), flashinfer JIT-builds kernels outside the cubin cache
   (xqa decode) so the child PATH gets the venv's bin dir (pip-installed
-  ninja) plus `CUDA_HOME/bin`.
+  ninja) plus `CUDA_HOME/bin`. Cold-start: `MESH_LLM_AUTOLOAD=<model>`
+  warms the model at startup through the real request path. Orphan
+  reaping: every llm child lands in `/tmp/meshserver-jobs/llm-children.json`
+  (pgid state) — vllm EngineCore grandchildren outlive a SIGKILLed parent,
+  so the updater watchdog sweeps those groups before respawning (linux
+  /proc only). qwen3.x chat templates pre-open `<think>` in the prompt —
+  output starts mid-reasoning with only a lone `</think>` ever arriving;
+  the proxy splits that implicit-open dialect on BOTH levels (split logic
+  + byte prefilter), but a completion truncated INSIDE reasoning still
+  leaks CoT into `content` (open item — needs per-request thinking state
+  threaded into the split).
 
 ## Conventions (must follow)
 - Python: type hints everywhere; `ruff` line-length 100; async FastAPI handlers;
