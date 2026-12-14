@@ -305,3 +305,42 @@ tsc sauber, Commit als maxk2222 ohne Attribution, Update dieses Plans.
 4. WS-A Vertiefung falls nötig (ProjectPage/ProjectsPage basic-Polish)
 5. Gründliches Gesamt-Review aller Arbeitspakete
 
+### 2026-12-14 — Session 3 (Review-Durchgang + Fixes)
+**Gründliches Gesamt-Review aller Workstreams — Befunde und Fixes:**
+
+- **WS-B Review — 3 kritische Lücken gefunden + geschlossen:**
+  1. `/mcp` default-open (`621f5e93`): KIARA_MCP_TOKEN unset = unauthenticated,
+     obwohl Login enforced. Fix: Lifespan provisioniert Token (env wins,
+     persistiert encrypted in AppSetting, stabil über Restarts), Middleware
+     resolved lazy per-request, admin-sichtbar im Settings-Echo.
+  2. `/api/instructions` komplett öffentlich (incl. DELETE + translate=
+     LLM-Kosten): Ummountiert hinter require_user, delete hinter require_admin.
+     Beleg dass Brillen die Surface nicht nutzen: ihr Pull-Pfad ist /sync
+     mit eigenem Visibility-Gate. 7/7 Auth-Tests, 397/397 Guide-Tests grün.
+  3. Sync-Mutations-Oberfläche dokumentiert + optionaler `KIARA_SYNC_TOKEN`
+     als Migrationspfad (enforced-when-set, health/app-update exempt) —
+     Server-Seite fertig, AR-App-Support ist Folgeaufgabe im Unity-Repo.
+  - SSE verifiziert im require_user-Verbund; Cookie-Flags deliberat +
+    dokumentiert; CORS eng (vite-dev only); README Security-Model-Sektion.
+- **WS-E Review — Alt-Suite-Bug gefixt:** delete_guide kaskadiert jetzt den
+  kompletten Guide-Baum (media_index + media files) — Suite-Bug "orphaned
+  media" geschlossen, Test gepinnt. arVisible-Semantik verifiziert korrekt
+  für beide Provenienzen (Headset-Guides ohne Source-Version bleiben sichtbar).
+  global_assets-404 bestätigt als intentionale Vertragsentscheidung.
+- **WS-A Review — Kernlücke geschlossen** (`1a77698e`): Flow-Seiten reagierten
+  gar nicht auf basic. ProjectPage kollabiert jetzt auf Guide-Preview +
+  Parts/Versions (CAD-Workbench/Assets/Chat-Button hidden), Chat advanced-only
+  in Nav + Routing. ProjectsPage verifiziert inhärent lay-tauglich. 183/183
+  Frontend-Tests grün.
+- **WS-C Review — keine Befunde:** machine_fit capacity-vs-pressure ist
+  dokumentiertes Layering (Admission liegt beim Sidecar), runnable=None
+  blockiert im Frontend korrekt nicht, est_mem_mb ist ctx/offload-aware.
+- **WS-D Review** (`rust-sidecar` `69e99476`): mem_free_mb:0 root-caused —
+  sysinfo available_memory() auf macOS unimplemented (0.33–0.37 verifiziert),
+  false-zero ist schlimmer als unknown → honest-null-Guard. Linux/cuda-
+  Zielplattformen unbetroffen. Supervisor/Proxy/Vertrag sonst ohne Befund:
+  passthrough-body erfüllt Reasoning-Dialekt per Konstruktion, kein
+  serverseitiger reasoning-parser (Vertrag §think-tags). Offen unverändert:
+  /v1/config, VRAM-Ledger, live-llama-Verifikation, D3 reverse-connect.
+
+**Alle Fixes gepusht; kiara-dev Deploy der Auth-Härtung eingeleitet.**
