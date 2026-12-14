@@ -54,6 +54,13 @@ impl Supervisor {
                 let p = ent.path();
                 if p.extension().is_some_and(|e| e == "gguf") {
                     if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+                        // mmproj-*.gguf files are llama.cpp multimodal
+                        // projectors — weights for the vision tower, not
+                        // servable models. listing them as models invites
+                        // a load that can only fail
+                        if stem.to_lowercase().starts_with("mmproj") {
+                            continue;
+                        }
                         out.push((stem.to_string(), p));
                     }
                 }
@@ -61,6 +68,32 @@ impl Supervisor {
         }
         out.sort_by(|a, b| a.0.cmp(&b.0));
         out
+    }
+
+    /// the multimodal projector paired with this model dir, if exactly
+    /// one exists — llama.cpp vision serving needs --mmproj at spawn and
+    /// there is no honest auto-pairing for multiple projectors (operator
+    /// discretion required there; zero or many means none)
+    pub fn scan_mmproj(&self) -> Option<PathBuf> {
+        let mut found: Vec<PathBuf> = vec![];
+        if let Ok(rd) = std::fs::read_dir(&self.cfg.model_dir) {
+            for ent in rd.flatten() {
+                let p = ent.path();
+                let is_proj = p
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|s| s.to_lowercase().starts_with("mmproj"))
+                    && p.extension().is_some_and(|e| e == "gguf");
+                if is_proj {
+                    found.push(p);
+                }
+            }
+        }
+        if found.len() == 1 {
+            found.pop()
+        } else {
+            None
+        }
     }
 
     /// guarantee: returns with the requested model loaded and the child
@@ -114,7 +147,14 @@ impl Supervisor {
             .arg("--parallel")
             .arg(parallel.to_string())
             .arg("-ngl")
-            .arg(gpu_layers.to_string())
+            .arg(gpu_layers.to_string());
+        // vision: when the model dir pairs exactly one projector, the
+        // child serves multimodal — the capability bit in /v1/models
+        // reads the same scan so the surface never overclaims
+        if let Some(mmproj) = self.scan_mmproj() {
+            cmd.arg("--mmproj").arg(mmproj);
+        }
+        cmd
             .stdin(Stdio::null())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())

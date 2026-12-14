@@ -143,7 +143,8 @@ async fn health(State(st): State<Arc<AppState>>) -> Json<Value> {
 /// (ctx_size // parallel), never the pool total.
 async fn models(State(st): State<Arc<AppState>>) -> Json<Value> {
     let loaded = st.sup.loaded_model().await;
-    let per_request_ctx = st.cfg.ctx_size / st.cfg.parallel.max(1);
+    let vision = st.sup.scan_mmproj().is_some();
+    let per_request_ctx = st.rtcfg.effective_ctx() / st.rtcfg.effective_parallel().max(1);
     let entries: Vec<Value> = st
         .sup
         .scan_models()
@@ -157,7 +158,7 @@ async fn models(State(st): State<Arc<AppState>>) -> Json<Value> {
                 "device": machine::device(),
                 "context_len": per_request_ctx,
                 "loaded": loaded.as_deref() == Some(id.as_str()),
-                "supports_vision": false,
+                "supports_vision": vision,
                 "supports_audio": false,
             })
         })
