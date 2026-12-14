@@ -15,9 +15,12 @@ use tokio::sync::Mutex;
 use tracing::{info, warn};
 
 use crate::config::Config;
+use crate::rtcfg::RuntimeCfg;
+use std::sync::Arc as StdArc;
 
 pub struct Supervisor {
     cfg: Config,
+    rtcfg: StdArc<RuntimeCfg>,
     inner: Mutex<State>,
 }
 
@@ -27,9 +30,10 @@ struct State {
 }
 
 impl Supervisor {
-    pub fn new(cfg: Config) -> Arc<Self> {
+    pub fn new(cfg: Config, rtcfg: StdArc<RuntimeCfg>) -> Arc<Self> {
         Arc::new(Self {
             cfg,
+            rtcfg,
             inner: Mutex::new(State {
                 child: None,
                 loaded_model: None,
@@ -90,6 +94,14 @@ impl Supervisor {
         st.loaded_model = None;
 
         info!(model, "loading llama-server child");
+        // next_model_load knobs: the overlay values are read AT SPAWN —
+        // a mid-generation config write never mutates the running child,
+        // it applies to the next load exactly as the contract labels it
+        let (ctx_size, parallel, gpu_layers) = (
+            self.rtcfg.effective_ctx(),
+            self.rtcfg.effective_parallel(),
+            self.rtcfg.effective_gpu_layers(),
+        );
         let mut cmd = Command::new(&self.cfg.llama_bin);
         cmd.arg("--model")
             .arg(&weights)
@@ -98,11 +110,11 @@ impl Supervisor {
             .arg("--port")
             .arg(self.cfg.child_port.to_string())
             .arg("--ctx-size")
-            .arg(self.cfg.ctx_size.to_string())
+            .arg(ctx_size.to_string())
             .arg("--parallel")
-            .arg(self.cfg.parallel.to_string())
+            .arg(parallel.to_string())
             .arg("-ngl")
-            .arg(self.cfg.gpu_layers.to_string())
+            .arg(gpu_layers.to_string())
             .stdin(Stdio::null())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())

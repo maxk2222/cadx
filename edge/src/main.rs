@@ -2,8 +2,11 @@
 //! drop-in replacement for the python mesh-server's LLM surface per
 //! docs/sidecar-contract.md.
 
+mod admission;
 mod config;
+mod guardstream;
 mod machine;
+mod rtcfg;
 mod supervisor;
 
 use anyhow::Result;
@@ -20,12 +23,16 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tracing::{info, warn};
 
+use admission::Admission;
 use config::Config;
+use rtcfg::RuntimeCfg;
 use supervisor::Supervisor;
 
 struct AppState {
     cfg: Config,
     sup: Arc<Supervisor>,
+    rtcfg: Arc<RuntimeCfg>,
+    admission: Arc<Admission>,
 }
 
 #[tokio::main]
@@ -38,16 +45,33 @@ async fn main() -> Result<()> {
         .init();
 
     let cfg = Config::from_env()?;
-    let sup = Supervisor::new(cfg.clone());
+    let rtcfg = Arc::new(RuntimeCfg::load(
+        &cfg.model_dir,
+        cfg.ctx_size,
+        cfg.parallel,
+        cfg.gpu_layers,
+    )?);
+    let sup = Supervisor::new(cfg.clone(), rtcfg.clone());
+    // admission reads the SAME atomics the rtcfg writes — an overlay
+    // change to llm_max_concurrent/llm_queue_wait_s applies live
+    let admission = Arc::new(Admission::new(
+        rtcfg.max_concurrent_shared(),
+        rtcfg.queue_wait_ms_shared(),
+    ));
     let state = Arc::new(AppState {
         cfg: cfg.clone(),
         sup: sup.clone(),
+        rtcfg: rtcfg.clone(),
+        admission,
     });
 
     let app = Router::new()
         // health is the sole unauthenticated endpoint (contract §1)
         .route("/v1/health", get(health))
         .route("/v1/models", get(models))
+        // runtime-mutable scheduling knobs — exact path wins over the
+        // wildcard below (contract §5)
+        .route("/v1/config", get(get_config).put(put_config))
         // everything else: proxied to the supervised llama-server child
         .route("/v1/{*path}", any(proxy))
         .layer(middleware::from_fn_with_state(state.clone(), auth))
@@ -109,6 +133,8 @@ async fn health(State(st): State<Arc<AppState>>) -> Json<Value> {
         "mem_total_mb": mem_total,
         "vram_free_mb": vram_free,
         "vram_total_mb": vram_total,
+        "llm_in_flight": st.admission.in_flight(),
+        "llm_max_concurrent": st.rtcfg.effective_max_concurrent(),
     }))
 }
 
@@ -143,6 +169,27 @@ async fn models(State(st): State<Arc<AppState>>) -> Json<Value> {
     let mut out = json!({ "models": entries, "data": data });
     out["machine"] = machine::machine_block();
     Json(out)
+}
+
+async fn get_config(State(st): State<Arc<AppState>>) -> Json<Value> {
+    Json(st.rtcfg.view())
+}
+
+async fn put_config(State(st): State<Arc<AppState>>, Json(body): Json<Value>) -> Response {
+    let patch = match body.as_object() {
+        Some(p) => p,
+        None => {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({"error": "config patch must be a json object"})),
+            )
+                .into_response()
+        }
+    };
+    match st.rtcfg.patch(patch) {
+        Ok(view) => Json(view).into_response(),
+        Err((code, msg)) => (StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_REQUEST), Json(json!({"error": msg}))).into_response(),
+    }
 }
 
 /// transparent streaming proxy to the supervised child. auto-load: the
@@ -196,6 +243,33 @@ async fn proxy(State(st): State<Arc<AppState>>, req: Request) -> Response {
             .into_response();
     }
 
+    // bounded admission for generation calls — POSTs carry the gpu cost;
+    // GETs are cheap metadata and pass unthrottled. saturation answers the
+    // contract's honest 503 with retry_after_s after the queue budget is
+    // exhausted, never a silent hang (contract §5).
+    let permit = if method == Method::POST {
+        match st.admission.acquire().await {
+            Some(p) => Some(p),
+            None => {
+                let retry = (st.rtcfg.effective_queue_wait_s().ceil() as u64).max(5);
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({
+                        "error": {
+                            "message": "at capacity — all llm slots busy",
+                            "type": "admission",
+                            "loading": true,
+                            "retry_after_s": retry,
+                        }
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    } else {
+        None
+    };
+
     let url = format!("http://127.0.0.1:{}/v1/{}", st.cfg.child_port, path);
     let client = reqwest::Client::new();
     let rb = client
@@ -216,9 +290,14 @@ async fn proxy(State(st): State<Arc<AppState>>, req: Request) -> Response {
                 }
             }
             // stream the body — SSE frames must flow token-by-token, not
-            // after a full buffering pass
+            // after a full buffering pass. the admission permit rides the
+            // stream: the slot frees at stream end or client disconnect,
+            // not at handler return.
             let stream = upstream.bytes_stream();
-            let body = Body::from_stream(stream);
+            let body = match permit {
+                Some(p) => Body::from_stream(guardstream::GuardedStream::new(stream, p)),
+                None => Body::from_stream(stream),
+            };
             (status, headers, body).into_response()
         }
         Err(e) => (
