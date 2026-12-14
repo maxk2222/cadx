@@ -1162,7 +1162,10 @@ async def _proxy_json(url: str, payload: dict, model: str, cfg: Any = None) -> R
     # message.content get split into message.reasoning_content so LAN
     # clients see the same wire format stream:true already delivers
     rp = effective("llm_reasoning_parse") if effective else None
-    if (rp is None or rp) and b"<think>" in content:
+    # either tag suffices — implicit-open outputs carry only the closing
+    # one, and gating on the opening tag alone would skip exactly the
+    # responses that need splitting most
+    if (rp is None or rp) and (b"<think>" in content or b"</think>" in content):
         try:
             obj = json.loads(content)
         except Exception:
