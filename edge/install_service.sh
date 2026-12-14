@@ -7,13 +7,23 @@
 # Configuration lives in ~/.kiara-edge.env (or EDGE_ENV_FILE) — create it
 # once, the unit reads it at every start:
 #
-#   EDGE_MODEL_DIR=/home/you/.cache/meshserver/models/gguf
+#   EDGE_MODEL_DIR=/home/you/.cache/meshserver/models
 #   EDGE_LLAMA_BIN=/usr/local/bin/llama-server
 #   EDGE_LINK_URL=ws://backend-host:8000/api/sidecar/link
 #   EDGE_LINK_TOKEN=…            # the deployment's KIARA_EDGE_TOKEN
 #   EDGE_NAME=my-workstation
 #   MESH_PORT=8777               # local surface (optional, default 8765)
-#   EDGE_CHILD_PORT=8778         # supervised llama-server port
+#   EDGE_CHILD_PORT=8778         # supervised llm child port
+#
+# Backends: *.gguf files in EDGE_MODEL_DIR serve via llama.cpp;
+# subdirectories in HF checkpoint layout (config.json + *.safetensors)
+# serve via vllm — the throughput-default on cuda edges (continuous
+# batching, nvfp4 kernels). the vllm lane needs a python venv:
+#   python3 -m venv ~/.venv-vllm && ~/.venv-vllm/bin/pip install vllm
+#   EDGE_VLLM_BIN=$HOME/.venv-vllm/bin/vllm
+# optional vllm knobs: MESH_LLM_VLLM_GPU_UTIL (default 0.90),
+# MESH_LLM_VLLM_KV_DTYPE=fp8, MESH_LLM_VLLM_ENFORCE_EAGER=1,
+# EDGE_VLLM_TOOL_PARSER=qwen3, EDGE_VLLM_EXTRA_ARGS="--trust-remote-code …"
 #
 # Boot persistence without login needs lingering once:
 #   loginctl enable-linger "$USER"     # may need sudo depending on polkit
@@ -40,6 +50,10 @@ if [ ! -f "$ENV_FILE" ]; then
 # kiara-edge configuration — fill in before starting the service
 EDGE_MODEL_DIR=
 EDGE_LLAMA_BIN=/usr/local/bin/llama-server
+# vllm lane (safetensors checkpoint dirs in EDGE_MODEL_DIR) — uncomment
+# when the venv exists: python3 -m venv ~/.venv-vllm && pip install vllm
+#EDGE_VLLM_BIN=$HOME/.venv-vllm/bin/vllm
+#EDGE_VLLM_TOOL_PARSER=qwen3
 EDGE_LINK_URL=
 EDGE_LINK_TOKEN=
 EDGE_NAME=
