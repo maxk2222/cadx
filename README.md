@@ -37,18 +37,32 @@ coarse admin/user roles) and carries no warranty.
 
 ## Research context & team
 
-KIARA is developed as a research project at **RWTH Aachen University**,
-investigating agentic LLM workflows for engineering tasks: how far can
-open-weights models carry verified CAD generation and assembly-instruction
-authoring — including the last mile onto AR glasses on the shop floor —
-without cloud dependencies?
+**KIARA** is a research project at **TH Köln** with
+[**ElbHandWerk**](https://www.civic-innovation.de/projektfoerderung/foerderrunde-2025-26/kiara)
+as the craft-business partner (real use cases, practice tests, feedback),
+funded 2025–2026 by the **CIVIC Innovation Platform** of the German Federal
+Ministry of Labour and Social Affairs (BMAS). KIARA continues the
+easyARguide prototype of the Mittelstand-Digital Zentren Darmstadt, Hamburg
+and Rheinland (TH Köln, HAW Hamburg, TU Darmstadt), funded by the German
+Federal Ministry for Economic Affairs and Energy (BMWE).
 
-**Development**
+Small and medium-sized companies, especially in the skilled trades, are
+short of skilled workers — and the know-how of experienced staff often
+leaves with them. KIARA investigates how that knowledge can be captured as
+AR instructions: generative AI turns existing teaching material (a PDF
+manual plus CAD models) into a first guide draft, authors check and improve
+it in the web editor, and learners follow it step by step on the headset —
+Magic Leap 2 and Meta Quest 3, one shared guide format, one shared
+alignment frame.
 
-- **Maximilian Koch** — concept, architecture, implementation
+**Project team (TH Köln contact persons)**
 
-<!-- add project members / supervisors here — kept accurate rather than
-     exhaustive; the full contributor list lives in the git history -->
+- Leon Munz
+- Yannick Klein
+- Manas Raskar
+
+**This repository** (web suite, AI backend, sidecar infrastructure) is
+designed and implemented by **Maximilian Koch**.
 
 Contributions, issues and feedback are welcome — see
 [CONTRIBUTING.md](CONTRIBUTING.md).
