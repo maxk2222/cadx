@@ -121,6 +121,9 @@ class MeshHealth(BaseModel):
     error: str | None = None
     models: list[MeshModelInfo] = Field(default_factory=list)
     mem_free_mb: int | None = None  # host RAM available to new jobs
+    mem_total_mb: int | None = None  # host RAM total (machine-capacity filter)
+    vram_free_mb: float | None = None  # driver-level free VRAM (cuda/rocm)
+    vram_total_mb: float | None = None  # total VRAM of the primary accelerator
 
 
 ProgressFn = Callable[[str, float], Awaitable[None]]  # (message, progress 0..1)

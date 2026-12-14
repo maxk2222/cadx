@@ -149,17 +149,29 @@ def create_app(cfg: ServerConfig | None = None) -> FastAPI:
 
     @app.get("/v1/health", response_model=Health)
     async def health() -> Health:
-        mem_free_mb: int | None = None
+        mem_free_mb = mem_total_mb = None
         with contextlib.suppress(Exception):
             import psutil
 
-            mem_free_mb = int(psutil.virtual_memory().available / 1e6)
+            vm = psutil.virtual_memory()
+            mem_free_mb = int(vm.available / 1e6)
+            mem_total_mb = int(vm.total / 1e6)
+        vram_free_mb = vram_total_mb = None
+        with contextlib.suppress(Exception):
+            from meshserver.memory import _vram_info
+
+            vram = _vram_info()
+            if vram:
+                vram_free_mb, vram_total_mb = vram
         return Health(
             ok=True,
             device=registry.device,
             backend="local",
             models=registry.models(),
             mem_free_mb=mem_free_mb,
+            mem_total_mb=mem_total_mb,
+            vram_free_mb=vram_free_mb,
+            vram_total_mb=vram_total_mb,
         )
 
     @app.get("/v1/models", response_model=dict)
@@ -168,6 +180,22 @@ def create_app(cfg: ServerConfig | None = None) -> FastAPI:
         # OpenAI `data[]` listing so stock SDKs/clients can discover the
         # served llm + image model ids
         listing = {"models": [m.model_dump() for m in registry.models()]}
+        # machine block: lets clients filter the catalog to what THIS host
+        # can actually run (arch/backend + VRAM budget) without a second poll
+        machine: dict = {"device": registry.device}
+        with contextlib.suppress(Exception):
+            import psutil
+
+            vm = psutil.virtual_memory()
+            machine["mem_free_mb"] = int(vm.available / 1e6)
+            machine["mem_total_mb"] = int(vm.total / 1e6)
+        with contextlib.suppress(Exception):
+            from meshserver.memory import _vram_info
+
+            vram = _vram_info()
+            if vram:
+                machine["vram_free_mb"], machine["vram_total_mb"] = vram
+        listing["machine"] = machine
         listing.update(await openai_models(registry))
         return listing
 

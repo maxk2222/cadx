@@ -36,7 +36,34 @@ async def mesh_health(db: AsyncSession = Depends(get_session)):
         backend=h.backend,
         error=h.error,
         models=[MeshModelOut(**m.model_dump()) for m in h.models],
+        mem_free_mb=h.mem_free_mb,
+        mem_total_mb=h.mem_total_mb,
+        vram_free_mb=h.vram_free_mb,
+        vram_total_mb=h.vram_total_mb,
     )
+
+
+def machine_fit(m: Any, h: Any) -> tuple[bool | None, str | None]:
+    """Can THIS host run the model at all — memory capacity of the machine,
+    not momentary pressure. ``est_mem_mb`` is the resident footprint the
+    sidecar measured or declared; the budget is total VRAM on cuda/rocm
+    hosts, total RAM elsewhere (mlx unified memory / cpu llama.cpp both
+    allocate host RAM). None = cannot determine (no estimate or no
+    telemetry) — the model list must stay honest rather than optimistic."""
+    est = getattr(m, "est_mem_mb", None)
+    if not est:
+        return None, None
+    vram_total = getattr(h, "vram_total_mb", None)
+    mem_total = getattr(h, "mem_total_mb", None)
+    if vram_total:
+        if est <= vram_total:
+            return True, None
+        return False, f"needs ~{est / 1000:.0f} GB VRAM, host has {vram_total / 1000:.0f} GB"
+    if mem_total:
+        if est <= mem_total:
+            return True, None
+        return False, f"needs ~{est / 1000:.0f} GB RAM, host has {mem_total / 1000:.0f} GB"
+    return None, None
 
 
 @router.get("/models", response_model=list[MeshModelOut])
@@ -44,7 +71,13 @@ async def mesh_models(db: AsyncSession = Depends(get_session)):
     client = await _client(db)
     if client is None:
         return []
-    return [MeshModelOut(**m.model_dump()) for m in await client.models()]
+    h = await client.health()
+    out = []
+    for m in h.models:
+        row = MeshModelOut(**m.model_dump())
+        row.runnable, row.unavailable_reason = machine_fit(m, h)
+        out.append(row)
+    return out
 
 
 # --------------------------------------------------------------------------- #

@@ -700,6 +700,10 @@ class MeshModelOut(BaseModel):
     supports_tools: bool = False
     pinned: bool = False
     custom: bool = False
+    # machine-fit annotation (computed by /api/mesh/models): can THIS host
+    # run the model at all — arch + memory capacity. None = unknown.
+    runnable: bool | None = None
+    unavailable_reason: str | None = None
 
 
 class QueueJobOut(BaseModel):
@@ -913,6 +917,10 @@ class MeshHealthOut(BaseModel):
     backend: str = ""
     error: str | None = None
     models: list[MeshModelOut] = Field(default_factory=list)
+    mem_free_mb: int | None = None
+    mem_total_mb: int | None = None
+    vram_free_mb: float | None = None
+    vram_total_mb: float | None = None
 
 
 class UpdateCommitOut(BaseModel):

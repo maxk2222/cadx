@@ -177,3 +177,6 @@ class Health(BaseModel):
     backend: str = ""
     models: list[ModelInfo] = Field(default_factory=list)
     mem_free_mb: int | None = None  # host RAM available to new jobs
+    mem_total_mb: int | None = None  # host RAM total
+    vram_free_mb: float | None = None  # driver-level free VRAM (cuda/rocm), None elsewhere
+    vram_total_mb: float | None = None  # total VRAM of the primary accelerator
