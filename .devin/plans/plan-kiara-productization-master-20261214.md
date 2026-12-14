@@ -344,3 +344,27 @@ tsc sauber, Commit als maxk2222 ohne Attribution, Update dieses Plans.
   /v1/config, VRAM-Ledger, live-llama-Verifikation, D3 reverse-connect.
 
 **Alle Fixes gepusht; kiara-dev Deploy der Auth-Härtung eingeleitet.**
+
+### 2026-12-14 — Session 3 Zusatz (Vulnerabilities + AR-Doku)
+- **npm: 0 vulnerabilities** — audit-fix (cross-spawn critical/high,
+  minimatch, react-router, typescript-eslint) + i18next 25→26.3.4
+  (gut gereift; 183/183 Tests, Parity, tsc grün)
+- **pip: filelock 4.3.3** via uv constraint-dependencies (30 Alerts;
+  neueste Version die ≥7 Tage alt ist — 4.5.x war Tage alt),
+  opentelemetry-api 1.46.1 beide Locks; mesh-server 261/261 grün
+- **diffusers**: auf kiara bereits gepatcht (0.39.0 ≥ 0.38.0) — Dependabot
+  scannt main; Alerts clearen beim kiara→main Merge
+- **diskcache**: kein upstream Fix existiert (letztes Release 2023,
+  ungepflegt). Akzeptiertes Restrisiko: Pickle-Deserialization erfordert
+  lokalen Schreibzugriff aufs Cache-Verzeichnis — außerhalb LAN-Threatmodel
+- **transformers 5.x Migration — GEPLANT, nicht begonnen** (5 Alerts,
+  RCE-Klasse beim Modell-Laden; einer ungepatcht in allen Versionen:
+  "downloads custom generation code before trust consent"). Analyse der
+  Blocker: pyproject pinnt transformers<5 wegen mlx-lm<0.30 + mflux-tf4-
+  Patch + huggingface_hub<1 — die Migration würde diese Verrenkungen
+  sogar ABBBAUEN (mflux will nativ tf5.5+, moderne Modelle laufen schon
+  in .venv-llm separat). Benötigt: Adapter-Verifikation auf echter
+  Hardware (kiara-dev), huggingface_hub v1 Migration, diffusers-Entpinning.
+  Eigenes Arbeitspaket — nicht in Restbudget dieser Session machbar.
+- **docs/ar-app-integration-tasks.md**: komplette AR-Seiten-Spezifikation
+  (Sync-Token-Rollout, Endpoint-Auth-Inventar, CAS-Garantien, Out-of-scope)
