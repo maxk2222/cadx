@@ -6,6 +6,7 @@ import {
   BarChart3,
   FolderOpen,
   Library,
+  BookOpenCheck,
   LogOut,
   MessagesSquare,
   Wrench,
@@ -28,6 +29,7 @@ import { Spinner, ToastProvider } from "./components/ui";
 import { api } from "./lib/api";
 import { useJobsLive } from "./lib/useJobsLive";
 import { useUiMode } from "./lib/uiMode";
+import GuidesPage from "./pages/GuidesPage";
 import JobsPage from "./pages/JobsPage";
 import LoginPage from "./pages/LoginPage";
 import LibraryPage from "./pages/LibraryPage";
@@ -217,6 +219,12 @@ function SideNav({ jobsLive }: { jobsLive: boolean }) {
           label={t("nav:projects")}
           active={loc.pathname === "/projects"}
         />
+        <NavItem
+          to="/guides"
+          icon={BookOpenCheck}
+          label={t("nav:guides")}
+          active={loc.pathname === "/guides"}
+        />
         {!isBasic && (
           <>
             <NavItem
@@ -347,6 +355,7 @@ function RoutedViews() {
           <Route path="/" element={<StartPage />} />
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/projects/:id" element={<ProjectPage />} />
+          <Route path="/guides" element={<GuidesPage />} />
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/chat/:chatId" element={<ChatPage />} />
           <Route path="/versions/:id" element={<VersionPage />} />

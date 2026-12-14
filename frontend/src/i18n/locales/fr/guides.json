@@ -1,0 +1,16 @@
+{
+  "title": "Guides AR",
+  "subtitle": "Guides de montage sur les lunettes — poussés depuis celles-ci ou publiés ici.",
+  "empty_title": "Aucun guide dans le magasin AR",
+  "empty_hint": "Les guides apparaissent ici une fois publiés depuis un projet ou poussés depuis les lunettes.",
+  "col_title": "Titre",
+  "col_version": "Version",
+  "col_steps": "Étapes",
+  "col_updated": "Mis à jour",
+  "col_ar": "Sur lunettes",
+  "ar_visible": "Visible",
+  "ar_hidden": "Non visible",
+  "delete_title": "Supprimer le guide ?",
+  "delete_body": "Retirer « {{title}} » du magasin AR ? Les lunettes ne le téléchargeront plus.",
+  "delete_confirm": "Supprimer"
+}

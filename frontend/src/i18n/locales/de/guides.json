@@ -1,0 +1,16 @@
+{
+  "title": "AR-Anleitungen",
+  "subtitle": "Montageanleitungen auf der Brille — von dort gepusht oder hier veröffentlicht.",
+  "empty_title": "Noch keine Anleitungen im AR-Store",
+  "empty_hint": "Anleitungen erscheinen hier, sobald sie aus einem Projekt veröffentlicht oder von der Brille gepusht wurden.",
+  "col_title": "Titel",
+  "col_version": "Version",
+  "col_steps": "Schritte",
+  "col_updated": "Aktualisiert",
+  "col_ar": "Auf Brille",
+  "ar_visible": "Sichtbar",
+  "ar_hidden": "Nicht sichtbar",
+  "delete_title": "Anleitung löschen?",
+  "delete_body": "„{{title}}“ aus dem AR-Store entfernen? Die Brille lädt sie dann nicht mehr.",
+  "delete_confirm": "Löschen"
+}

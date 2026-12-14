@@ -103,17 +103,21 @@ def _serialize_guide(doc: dict | None) -> dict | None:
 async def get_all_guides():
     """Ruft alle Anleitungen ab, sortiert nach dem neuesten Erstellungsdatum.
 
-    Only AR-visible guides are listed — a guide publishes under the version
-    its output came from and shows on glasses once that version is both
-    accepted and passed (succeeded or manually marked)."""
+    Lists EVERY guide with an ``arVisible`` flag instead of filtering — the
+    glasses never consume this endpoint for pull decisions (the sync pull
+    path applies the visibility gate itself), so the web management UI gets
+    the full store plus the means to show which ones are actually on the
+    glasses. A guide becomes AR-visible once its source version is both
+    accepted and passed."""
     log.info("--> GET /instructions/ - Anfrage für alle Anleitungen erhalten.")
     try:
         visible = guide_repository.ar_visible_ids()
-        guides_list = [
-            _serialize_guide(doc)
-            for doc in guide_repository.find_all()
-            if str(doc.get("guideId") or "") in visible
-        ]
+        guides_list = []
+        for doc in guide_repository.find_all():
+            serialized = _serialize_guide(doc)
+            if serialized is not None:
+                serialized["arVisible"] = str(doc.get("guideId") or "") in visible
+                guides_list.append(serialized)
         log.info(f"<-- GET /instructions/ - {len(guides_list)} Anleitungen gefunden.")
         return guides_list
     except Exception as exc:

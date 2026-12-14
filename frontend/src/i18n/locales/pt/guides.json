@@ -1,0 +1,16 @@
+{
+  "title": "Guias AR",
+  "subtitle": "Guias de montagem nos óculos — enviados a partir deles ou publicados aqui.",
+  "empty_title": "Ainda sem guias no armazenamento AR",
+  "empty_hint": "Os guias aparecem aqui quando publicados a partir de um projeto ou enviados dos óculos.",
+  "col_title": "Título",
+  "col_version": "Versão",
+  "col_steps": "Passos",
+  "col_updated": "Atualizado",
+  "col_ar": "Nos óculos",
+  "ar_visible": "Visível",
+  "ar_hidden": "Não visível",
+  "delete_title": "Eliminar guia?",
+  "delete_body": "Remover «{{title}}» do armazenamento AR? Os óculos deixarão de o descarregar.",
+  "delete_confirm": "Eliminar"
+}

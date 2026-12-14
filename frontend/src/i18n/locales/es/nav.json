@@ -20,5 +20,6 @@
     "basic": "Básico",
     "advanced": "Avanzado",
     "hint": "Cambiar al modo {{mode}}"
-  }
+  },
+  "guides": "Guías"
 }

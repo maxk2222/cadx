@@ -52,6 +52,22 @@ export type VersionStatus =
   | "failed"
   | "cancelled";
 
+/** AR-store guide as listed by GET /api/instructions — the wire shape is
+ * the CAS document; the list view only needs the management fields. */
+export interface InstructionGuide {
+  guideId: string;
+  databaseId?: string;
+  title: string;
+  version: number;
+  baseVersion?: number | null;
+  contentHash?: string | null;
+  updatedAt: string;
+  createdAt?: string;
+  arVisible?: boolean;
+  steps?: unknown[];
+  translations?: Record<string, unknown>;
+}
+
 export interface AuthUser {
   id: string;
   username: string;

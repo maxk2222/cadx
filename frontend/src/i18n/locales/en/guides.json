@@ -1,0 +1,16 @@
+{
+  "title": "AR guides",
+  "subtitle": "Assembly guides on the glasses — pushed from the headset or published here.",
+  "empty_title": "No guides in the AR store yet",
+  "empty_hint": "Guides appear here once published from a project or pushed from the glasses.",
+  "col_title": "Title",
+  "col_version": "Version",
+  "col_steps": "Steps",
+  "col_updated": "Updated",
+  "col_ar": "On glasses",
+  "ar_visible": "Visible",
+  "ar_hidden": "Not visible",
+  "delete_title": "Delete guide?",
+  "delete_body": "Remove “{{title}}” from the AR store? The glasses will no longer pull it.",
+  "delete_confirm": "Delete"
+}

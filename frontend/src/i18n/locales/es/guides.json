@@ -1,0 +1,16 @@
+{
+  "title": "Guías AR",
+  "subtitle": "Guías de montaje en las gafas — enviadas desde ellas o publicadas aquí.",
+  "empty_title": "Aún no hay guías en el almacén AR",
+  "empty_hint": "Las guías aparecen aquí al publicarse desde un proyecto o enviarse desde las gafas.",
+  "col_title": "Título",
+  "col_version": "Versión",
+  "col_steps": "Pasos",
+  "col_updated": "Actualizado",
+  "col_ar": "En gafas",
+  "ar_visible": "Visible",
+  "ar_hidden": "No visible",
+  "delete_title": "¿Eliminar guía?",
+  "delete_body": "¿Quitar «{{title}}» del almacén AR? Las gafas ya no la descargarán.",
+  "delete_confirm": "Eliminar"
+}

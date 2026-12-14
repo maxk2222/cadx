@@ -21,5 +21,6 @@
     "basic": "Podstawowy",
     "advanced": "Zaawansowany",
     "hint": "Przełącz na tryb {{mode}}"
-  }
+  },
+  "guides": "Instrukcje"
 }

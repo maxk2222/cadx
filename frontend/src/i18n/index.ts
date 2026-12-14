@@ -12,6 +12,7 @@ import enStats from "./locales/en/stats.json";
 import enLibrary from "./locales/en/library.json";
 import enSettings from "./locales/en/settings.json";
 import enEditor from "./locales/en/editor.json";
+import enGuides from "./locales/en/guides.json";
 
 import deCommon from "./locales/de/common.json";
 import deNav from "./locales/de/nav.json";
@@ -24,6 +25,7 @@ import deStats from "./locales/de/stats.json";
 import deLibrary from "./locales/de/library.json";
 import deSettings from "./locales/de/settings.json";
 import deEditor from "./locales/de/editor.json";
+import deGuides from "./locales/de/guides.json";
 
 import esCommon from "./locales/es/common.json";
 import esNav from "./locales/es/nav.json";
@@ -36,6 +38,7 @@ import esStats from "./locales/es/stats.json";
 import esLibrary from "./locales/es/library.json";
 import esSettings from "./locales/es/settings.json";
 import esEditor from "./locales/es/editor.json";
+import esGuides from "./locales/es/guides.json";
 
 import frCommon from "./locales/fr/common.json";
 import frNav from "./locales/fr/nav.json";
@@ -48,6 +51,7 @@ import frStats from "./locales/fr/stats.json";
 import frLibrary from "./locales/fr/library.json";
 import frSettings from "./locales/fr/settings.json";
 import frEditor from "./locales/fr/editor.json";
+import frGuides from "./locales/fr/guides.json";
 
 import zhCommon from "./locales/zh/common.json";
 import zhNav from "./locales/zh/nav.json";
@@ -60,6 +64,7 @@ import zhStats from "./locales/zh/stats.json";
 import zhLibrary from "./locales/zh/library.json";
 import zhSettings from "./locales/zh/settings.json";
 import zhEditor from "./locales/zh/editor.json";
+import zhGuides from "./locales/zh/guides.json";
 
 import ptCommon from "./locales/pt/common.json";
 import ptNav from "./locales/pt/nav.json";
@@ -72,6 +77,7 @@ import ptStats from "./locales/pt/stats.json";
 import ptLibrary from "./locales/pt/library.json";
 import ptSettings from "./locales/pt/settings.json";
 import ptEditor from "./locales/pt/editor.json";
+import ptGuides from "./locales/pt/guides.json";
 
 import ruCommon from "./locales/ru/common.json";
 import ruNav from "./locales/ru/nav.json";
@@ -84,6 +90,7 @@ import ruStats from "./locales/ru/stats.json";
 import ruLibrary from "./locales/ru/library.json";
 import ruSettings from "./locales/ru/settings.json";
 import ruEditor from "./locales/ru/editor.json";
+import ruGuides from "./locales/ru/guides.json";
 
 import plCommon from "./locales/pl/common.json";
 import plNav from "./locales/pl/nav.json";
@@ -96,6 +103,7 @@ import plStats from "./locales/pl/stats.json";
 import plLibrary from "./locales/pl/library.json";
 import plSettings from "./locales/pl/settings.json";
 import plEditor from "./locales/pl/editor.json";
+import plGuides from "./locales/pl/guides.json";
 
 import jaCommon from "./locales/ja/common.json";
 import jaNav from "./locales/ja/nav.json";
@@ -108,6 +116,7 @@ import jaStats from "./locales/ja/stats.json";
 import jaLibrary from "./locales/ja/library.json";
 import jaSettings from "./locales/ja/settings.json";
 import jaEditor from "./locales/ja/editor.json";
+import jaGuides from "./locales/ja/guides.json";
 
 export const SUPPORTED = ["en", "de", "es", "fr", "zh", "pt", "ru", "pl", "ja"] as const;
 export type Lang = (typeof SUPPORTED)[number];
@@ -153,6 +162,7 @@ export const resources = {
     library: enLibrary,
     settings: enSettings,
     editor: enEditor,
+    guides: enGuides,
   },
   de: {
     common: deCommon,
@@ -166,6 +176,7 @@ export const resources = {
     library: deLibrary,
     settings: deSettings,
     editor: deEditor,
+    guides: deGuides,
   },
   es: {
     common: esCommon,
@@ -179,6 +190,7 @@ export const resources = {
     library: esLibrary,
     settings: esSettings,
     editor: esEditor,
+    guides: esGuides,
   },
   fr: {
     common: frCommon,
@@ -192,6 +204,7 @@ export const resources = {
     library: frLibrary,
     settings: frSettings,
     editor: frEditor,
+    guides: frGuides,
   },
   zh: {
     common: zhCommon,
@@ -205,6 +218,7 @@ export const resources = {
     library: zhLibrary,
     settings: zhSettings,
     editor: zhEditor,
+    guides: zhGuides,
   },
   pt: {
     common: ptCommon,
@@ -218,6 +232,7 @@ export const resources = {
     library: ptLibrary,
     settings: ptSettings,
     editor: ptEditor,
+    guides: ptGuides,
   },
   ru: {
     common: ruCommon,
@@ -231,6 +246,7 @@ export const resources = {
     library: ruLibrary,
     settings: ruSettings,
     editor: ruEditor,
+    guides: ruGuides,
   },
   pl: {
     common: plCommon,
@@ -244,6 +260,7 @@ export const resources = {
     library: plLibrary,
     settings: plSettings,
     editor: plEditor,
+    guides: plGuides,
   },
   ja: {
     common: jaCommon,
@@ -257,6 +274,7 @@ export const resources = {
     library: jaLibrary,
     settings: jaSettings,
     editor: jaEditor,
+    guides: jaGuides,
   },
 } as const;
 

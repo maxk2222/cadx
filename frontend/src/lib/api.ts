@@ -2,6 +2,7 @@ import i18n from "../i18n";
 import type {
   AnchorsResult,
   AuthUser,
+  InstructionGuide,
   Asset,
   CatalogEntry,
   CatalogSearchHit,
@@ -125,6 +126,13 @@ export const api = {
   logout: () => req<{ ok: boolean }>("/auth/logout", json({})),
   changePassword: (old_password: string, new_password: string) =>
     req<{ ok: boolean }>("/auth/password", json({ old_password, new_password })),
+  // AR guide store — the management view over /instructions (sync surface):
+  // glasses pushes and web edits land here alike, arVisible marks what the
+  // glasses actually pull
+  listInstructions: () => req<InstructionGuide[]>("/instructions"),
+  deleteInstruction: (guideId: string, expectedBaseVersion?: number) =>
+    req<void>(`/instructions/${guideId}${expectedBaseVersion != null ? `?expectedBaseVersion=${expectedBaseVersion}` : ""}`, { method: "DELETE" }),
+
   listUsers: () => req<AuthUser[]>("/auth/users"),
   createUser: (username: string, password: string, role: string) =>
     req<AuthUser>("/auth/users", json({ username, password, role })),

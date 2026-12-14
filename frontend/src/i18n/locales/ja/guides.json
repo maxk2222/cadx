@@ -1,0 +1,16 @@
+{
+  "title": "ARガイド",
+  "subtitle": "メガネ上の組立ガイド — メガネから送信、またはここで公開。",
+  "empty_title": "ARストアにガイドがまだありません",
+  "empty_hint": "プロジェクトから公開されるか、メガネから送信されるとここに表示されます。",
+  "col_title": "タイトル",
+  "col_version": "バージョン",
+  "col_steps": "ステップ",
+  "col_updated": "更新",
+  "col_ar": "メガネ",
+  "ar_visible": "表示",
+  "ar_hidden": "非表示",
+  "delete_title": "ガイドを削除？",
+  "delete_body": "「{{title}}」をARストアから削除しますか？メガネはもはやダウンロードしません。",
+  "delete_confirm": "削除"
+}

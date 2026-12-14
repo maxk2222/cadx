@@ -373,6 +373,55 @@ def test_instructions_crud_cas(client: TestClient):
     assert r.status_code == 409
 
 
+def test_web_edit_propagates_to_glasses_pull(client: TestClient):
+    """WS-E verification path, end to end: a guide pushed from the glasses
+    is edited through the web CRUD surface — the edit must bump version and
+    recompute contentHash (CAS server-side ownership), and the glasses pull
+    must then offer the updated document to a client holding the pre-edit
+    copy while considering an up-to-date client current."""
+    gid = f"chain-{uuid.uuid4().hex[:8]}"
+    g = client.post("/api/sync/guide", json={"guide": _doc(gid, title="v1")}).json()
+    assert g["version"] >= 1
+    hash_before = g["contentHash"]
+
+    # web edit: PUT the full document with the correct base version
+    edited = {**g, "title": "v2-webedit", "baseVersion": g["version"]}
+    r = client.put(f"/api/instructions/{gid}", json=edited)
+    assert r.status_code == 200, r.text
+    g2 = r.json()
+    assert g2["version"] > g["version"], "edit must increment the server-owned version"
+    assert g2["contentHash"] != hash_before, "edit must recompute the content hash"
+    assert g2["title"] == "v2-webedit"
+
+    # glasses holding the pre-edit copy are offered the update; glasses that
+    # already pulled it are not
+    r = client.post(
+        "/api/sync/guides_from_db",
+        json={"localGuides": [{"guideId": gid, "updatedAt": g["updatedAt"], "version": g["version"]}]},
+    )
+    assert r.status_code == 200
+    offered = {d["guideId"]: d for d in r.json()}
+    assert gid in offered
+    assert offered[gid]["title"] == "v2-webedit"
+    assert offered[gid]["version"] == g2["version"]
+
+    r = client.post(
+        "/api/sync/guides_from_db",
+        json={"localGuides": [{"guideId": gid, "updatedAt": g2["updatedAt"], "version": g2["version"]}]},
+    )
+    assert r.status_code == 200
+    assert gid not in {d["guideId"] for d in r.json()}
+
+    # the management list reflects the same state — web edits and glasses
+    # edits surface in one place (the WS-E store UI contract)
+    r = client.get("/api/instructions")
+    assert r.status_code == 200
+    row = next(d for d in r.json() if d["guideId"] == gid)
+    assert row["title"] == "v2-webedit"
+    assert row["version"] == g2["version"]
+    assert "arVisible" in row
+
+
 # ── the deterministic emitter ─────────────────────────────────────────────────
 
 

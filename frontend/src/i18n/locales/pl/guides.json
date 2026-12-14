@@ -1,0 +1,16 @@
+{
+  "title": "Instrukcje AR",
+  "subtitle": "Instrukcje montażu na okularach — wysyłane z nich lub publikowane tutaj.",
+  "empty_title": "Brak instrukcji w magazynie AR",
+  "empty_hint": "Instrukcje pojawią się tutaj po opublikowaniu z projektu lub wysłaniu z okularów.",
+  "col_title": "Tytuł",
+  "col_version": "Wersja",
+  "col_steps": "Kroki",
+  "col_updated": "Aktualizacja",
+  "col_ar": "Na okularach",
+  "ar_visible": "Widoczna",
+  "ar_hidden": "Niewidoczna",
+  "delete_title": "Usunąć instrukcję?",
+  "delete_body": "Usunąć „{{title}}” z magazynu AR? Okulary nie będą jej już pobierać.",
+  "delete_confirm": "Usuń"
+}

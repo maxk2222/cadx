@@ -1,0 +1,16 @@
+{
+  "title": "AR 指南",
+  "subtitle": "眼镜上的装配指南 — 从眼镜推送或在此发布。",
+  "empty_title": "AR 库中尚无指南",
+  "empty_hint": "从项目发布或从眼镜推送后，指南会出现在这里。",
+  "col_title": "标题",
+  "col_version": "版本",
+  "col_steps": "步骤",
+  "col_updated": "更新",
+  "col_ar": "眼镜上",
+  "ar_visible": "可见",
+  "ar_hidden": "不可见",
+  "delete_title": "删除指南？",
+  "delete_body": "从 AR 库中删除《{{title}}》？眼镜将不再下载它。",
+  "delete_confirm": "删除"
+}

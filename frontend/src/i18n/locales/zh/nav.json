@@ -19,5 +19,6 @@
     "basic": "简单",
     "advanced": "高级",
     "hint": "切换到{{mode}}模式"
-  }
+  },
+  "guides": "指南"
 }
