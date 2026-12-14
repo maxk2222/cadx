@@ -228,3 +228,32 @@ tsc sauber, Commit als maxk2222 ohne Attribution, Update dieses Plans.
 4. Soll die Brillen-Sync-Token-Pflicht (WS-B.4) auf kiara-dev aktiviert
    werden — dann muss die App den Token mitschicken (App-Update nötig?) —
    oder bleibt die Brille im LAN offen wie bisher?
+
+---
+
+## Fortschrittslog (wird je Session aktualisiert)
+
+### 2026-12-14 — Session 1
+- **WS-C.1 Backend+Frontend-Kern FERTIG** (Commits `84713ab9`, `5a8eda16`):
+  - mesh_server: `/v1/health` + `/v1/models` melden machine (device,
+    mem_free/total, vram_free/total via pynvml); 261 mesh-server-Tests grün
+  - kiara: `/api/mesh/models` annotiert `runnable`+`unavailable_reason`
+    pro Modell (`machine_fit` — VRAM auf cuda/rocm, RAM sonst; honest None);
+    5 Unit-Tests; `/api/mesh/health` reicht Machine-Felder durch
+  - Settings-UI: LLM-Dropdowns disablen nicht-lauffähige Modelle mit
+    Grund inline; i18n `not_runnable` in 9 Locales; Parity 10/10
+    (inkl. Fix des pre-existing `asset.delete`-Namespace-Bugs im Wizard)
+- **Verifiziert**: Backend-Auswahl mesh/image (sidecar↔extern) existiert
+  bereits voll verdrahtet — WS-C.2 reduziert sich auf UI-Polish + Doku
+- **Subagents nicht verfügbar** (no API providers) — Implementierung
+  erfolgt sequentiell durch Hauptsession
+
+### Nächste Schritte (Session 2+)
+1. WS-C.2: SettingsPage mesh/image-Sektionen — Umschalter-Darstellung
+   prüfen/schärfen, machine-summary-Zeile (arch+vram) im ModelsTab
+2. WS-C.3: README Hardware-Matrix + Systemrequirements (daisyrose-27b/
+   qwen3.8-27b VRAM-Werte aus der Builtin-Catalog est_mem_mb entnehmen)
+3. WS-B Auth (größter Backend-Block): User-Modell, Session, Bootstrap,
+   Router-Enforcement-Matrix, Login-UI, Tests
+4. WS-A, WS-E, WS-D gemäß Plan; kiara-dev-Reboot ausstehend (NVML mismatch)
+
