@@ -1,0 +1,54 @@
+# GitLab CI (git.rwth-aachen.de/kiara/kiara_main/web_suite)
+
+Die Pipeline (`.gitlab-ci.yml`) spiegelt die Repo-eigenen Verifikationskommandos
+(`make lint`, `make test`) und läuft auf einem projekt-eigenen Runner — RWTH
+stellt keine Shared-Runner bereit.
+
+## Runner: kiara-dev
+
+- systemd-user-Service `gitlab-runner.service` auf kiara-dev
+  (`~/gitlab-runner/`, Config `~/.gitlab-runner/config.toml`, Log
+  `~/gitlab-runner/logs/runner.log`), Autostart wie alle kiara-Services.
+- docker-Executor, `concurrent = 4` (Schutz der Produktionslast auf derselben
+  Maschine — 24 Kerne, aber GPU-Host).
+- **`network_mode = "host"` ist kein Hack sondern Umgehung eines echten
+  Host-Problems** — siehe nächsten Abschnitt. Job-Container teilen damit das
+  Host-Netz; akzeptabel für dieses private Repo mit eigenem Code, aber keine
+  fremden PRs/MRs ohne Review darauf laufen lassen.
+
+## kiara-dev bridge-NAT ist defekt (Root Cause, offen)
+
+Container auf bridge-Netzwerken haben **keine** Internet-Konnektivität:
+`enp129s0` trägt eine statische Zweit-Adresse `192.168.123.222/16` im
+NetworkManager-Profil `netplan-enp129s0`. MASQUERADE wählt die erste
+Interface-Adresse als SNAT-Source — die stale 123er statt der DHCP-Adresse
+192.168.0.51 — und der Router verwirft die Antworten. tcpdump-Evidenz:
+SYNs verlassen enp129s0 mit Source 192.168.123.222. Host-Traffic funktioniert,
+weil die Default-Route explizit `src 192.168.0.51` trägt.
+
+Nebenfolgen: die /16-Maske erklärt das gesamte 192.168.x.x-Segment zum
+On-Link-Netz (ARP-Flux) und war die eigentliche Ursache hinter dem
+"DNS-Problem", das bisher dem daemon.json-Pinning toter Uni-Resolver
+zugeschrieben wurde (siehe docker-compose.override.yml-Kommentar auf
+kiara-dev — die dortige Host-Netz-Workaround-Story war dieselbe Ursache).
+
+**Offene Entscheidung (User)**: ist 192.168.123.x Absicht (Punkt-zu-Punkt-
+Gerät am Ethernet-Port)? Dann auf /24 oder enger korrigieren. Sonst aus dem
+NM-Profil entfernen (`nmcli connection modify netplan-enp129s0 ipv4.addresses ""`
++ `nmcli connection up`), danach kann der Runner zurück auf bridge-Netz und
+daemon.json/die compose-Workarounds sind obsolet.
+
+## Jobs
+
+| Job | Inhalt |
+|---|---|
+| lint:backend | ruff check + ruff format --check (ruff 0.17.0, gepinnt auf uv.lock) |
+| lint:frontend | tsc --noEmit + eslint --max-warnings 0 + i18n-Parity |
+| test:backend:{unit,cad,agent-guide,rest,femverify} | pytest-Shards, autark (sqlite/tmp, keine Services) |
+| test:mesh-server | mesh_server pytest |
+| test:frontend / build:frontend | vitest + vite build |
+| test:edge | cargo test --locked |
+| semgrep-sast / secret_detection | GitLab-Security-Templates (aus dem Repo-Scaffolding übernommen) |
+
+Backend-Shards brauchen keine postgres/redis-Services — die Testsuite ist
+per conftest auf sqlite+tmpdir ausgelegt.

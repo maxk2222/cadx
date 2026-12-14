@@ -119,6 +119,13 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   leaks CoT into `content` (open item — needs per-request thinking state
   threaded into the split).
 
+## CI (GitLab RWTH)
+`.gitlab-ci.yml` mirrors `make lint` + `make test` on the project runner
+(kiara-dev, systemd-user `gitlab-runner.service`); RWTH provides no shared
+runners. Details + the kiara-dev bridge-NAT root cause: `docs/ci.md`.
+Never merge with red lint — `ruff check`, `ruff format --check`, tsc and
+i18n parity are hard gates.
+
 ## Conventions (must follow)
 - Python: type hints everywhere; `ruff` line-length 100; async FastAPI handlers;
   pydantic v2 for all JSON; no business logic in routers; `structlog` not `print`.
