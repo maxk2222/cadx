@@ -40,6 +40,7 @@ from kiara.auth import require_admin, require_user
 from kiara.config import get_settings
 from kiara.logging import configure_logging, get_logger
 from kiara.mcpserver.http import MCPDispatchMiddleware, mcp_asgi_app
+from kiara.sync_auth import SyncAuthMiddleware
 
 log = get_logger(__name__)
 
@@ -230,6 +231,9 @@ app.include_router(auth_router.router, prefix="/api")
 # Added after CORS so it wraps outermost and never falls through to the
 # SPA StaticFiles mount.
 app.add_middleware(MCPDispatchMiddleware, prefix="/mcp", subapp=mcp_asgi_app())
+# optional bearer gate over the whole AR sync surface — active only when
+# KIARA_SYNC_TOKEN is set (empty = the documented open LAN trust model)
+app.add_middleware(SyncAuthMiddleware)
 
 
 # Serve the built frontend (SPA fallback) when frontend/dist exists.

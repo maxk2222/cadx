@@ -23,6 +23,14 @@ class Settings(BaseSettings):
     # bearer token for the MCP server's HTTP transport (env KIARA_MCP_TOKEN);
     # empty = unauthenticated (local/dev default)
     mcp_token: str = Field(default="", validation_alias="KIARA_MCP_TOKEN")
+    # optional bearer token for the AR sync surface (/sync, /api/sync,
+    # /sync/assets …). Empty = open (the documented LAN trust model — the
+    # headsets are native clients that today send no credentials). When
+    # set, every sync request must carry Authorization: Bearer <token>;
+    # /sync/health stays exempt so connection probing still works. This is
+    # the server-side migration path for headset builds that support a
+    # server token in their connection settings.
+    sync_token: str = Field(default="", validation_alias="KIARA_SYNC_TOKEN")
     # outer cap on one agent job (arq job_timeout); slow local models with
     # meshgen + many improve iterations legitimately exceed 1h
     agent_job_timeout_s: int = 14400

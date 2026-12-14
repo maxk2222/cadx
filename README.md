@@ -277,9 +277,33 @@ Page-by-page documentation: **[docs/webgui-ux.md](docs/webgui-ux.md)**.
   stats, library and the expert panels (spec/code/DFM/FEM) only exist in
   advanced mode; deep links into expert pages redirect home in basic.
 - **Multi-user** — coarse roles (`admin` manages users/settings/system,
-  `user` does project work); all project data is shared. The AR sync
-  surface stays unauthenticated by design: the glasses are native LAN
-  clients without a browser session (trusted-network deployment).
+  `user` does project work); all project data is shared.
+
+### Security model (read before exposing)
+
+KIARA is designed for a **trusted LAN** — the lab network shared with the
+headsets. Login enforcement activates once the first user exists (the
+bootstrap admin is created automatically at startup); before that the API
+runs open for setup. Within that model:
+
+- Web API, SSE streams and the guide-store management surface
+  (`/api/instructions`) require login; settings/system/user management are
+  admin-only. Deleting guides from the store is admin-only.
+- The **AR sync surface** (`/sync`, `/api/sync`, media assets) stays
+  unauthenticated because today's headset builds are native clients that
+  send no credentials — any device on the LAN can read and mutate the
+  guide store through it. When headset builds support a server token, set
+  `KIARA_SYNC_TOKEN` and every sync request must carry
+  `Authorization: Bearer <token>` (`/sync/health` and `/api/app/*` stay
+  open for discovery); until then, treat network segmentation as the
+  boundary.
+- The **MCP endpoint** (`/mcp`) is never default-open when login is
+  enforced: without an explicit `KIARA_MCP_TOKEN` the server generates one
+  at startup, persists it encrypted and shows it to admins in Settings →
+  provider settings for client configuration.
+- Session cookies are `httponly`+`samesite=lax` but not `secure` — the
+  reference deployment serves plain http on the LAN; put TLS in front
+  (reverse proxy) before anything beyond that.
 - **AR guide store** — the **Guides** page lists every assembly guide with
   its CAS version and an on-glasses badge. Edits flow both ways: web edits
   bump the version the glasses pull next sync, and guides pushed from the
