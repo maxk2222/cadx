@@ -169,7 +169,11 @@ async fn connect_once(state: &Arc<AppState>, cfg: &LinkCfg, url: &str) -> Result
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     let request = url.into_client_request().context("bad link url")?;
     let (ws, _) = tokio_tungstenite::connect_async(request).await?;
-    info!(url, name = %cfg.name, "edge link connected");
+    // secrets never ride the log line: the token lives in the query, so
+    // the logged url stops at the path — host+path identify the
+    // deployment just as well
+    let log_url = url.split('?').next().unwrap_or(url);
+    info!(url = log_url, name = %cfg.name, "edge link connected");
     let (mut write, mut read) = ws.split();
 
     // shared outbox: every producer (hello, request tasks) pushes here,
