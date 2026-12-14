@@ -1,9 +1,11 @@
-//! llama-server child supervision — the python sidecar's adapter pattern
+//! llm-server child supervision — the python sidecar's adapter pattern
 //! ported honestly: one child serves one model at a time; a request for a
 //! different runnable model swaps the child (kill+spawn+wait-ready).
+//! Two backends share the contract: llama.cpp for *.gguf files, vllm for
+//! safetensors checkpoint directories (the throughput-default on cuda —
+//! continuous batching + fp4 kernels vs llama.cpp's fixed slots).
 //! Concurrency: a single tokio mutex serializes load decisions — parallel
-//! completions for the SAME model multiplex through the child itself
-//! (llama.cpp --parallel).
+//! completions for the SAME model multiplex through the child itself.
 
 use anyhow::{bail, Context, Result};
 use std::path::PathBuf;
@@ -17,6 +19,40 @@ use tracing::{info, warn};
 use crate::config::Config;
 use crate::rtcfg::RuntimeCfg;
 use std::sync::Arc as StdArc;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Backend {
+    Llama,
+    Vllm,
+}
+
+impl Backend {
+    pub fn label(self) -> &'static str {
+        match self {
+            Backend::Llama => "llama.cpp",
+            Backend::Vllm => "vllm",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ModelEntry {
+    pub id: String,
+    pub path: PathBuf,
+    pub backend: Backend,
+}
+
+
+/// honest vision detection for safetensors checkpoints: the config.json
+/// carries a vision_config / vision tower declaration when the model is
+/// multimodal — claiming vision without it sends image requests to a
+/// text-only engine, the exact overclaiming failure the contract forbids
+pub fn checkpoint_has_vision(dir: &std::path::Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(dir.join("config.json")) else {
+        return false;
+    };
+    text.contains("\"vision_config\"") || text.contains("\"vision_tower\"")
+}
 
 pub struct Supervisor {
     cfg: Config,
@@ -57,9 +93,13 @@ impl Supervisor {
         st.loaded_model.clone()
     }
 
-    /// scan *.gguf directly under model_dir — ids are file stems, which is
-    /// also what the request body's `model` field must name
-    pub fn scan_models(&self) -> Vec<(String, PathBuf)> {
+    /// scan the model dir for servable weights — ids are file stems for
+    /// gguf, directory names for safetensors; either way the request
+    /// body's `model` field names exactly this id. two lanes:
+    ///   - *.gguf files directly under model_dir → llama.cpp
+    ///   - subdirectories holding config.json + at least one *.safetensors
+    ///     → vllm (the HF checkpoint layout)
+    pub fn scan_models(&self) -> Vec<ModelEntry> {
         let mut out = vec![];
         if let Ok(rd) = std::fs::read_dir(&self.cfg.model_dir) {
             for ent in rd.flatten() {
@@ -73,12 +113,61 @@ impl Supervisor {
                         if stem.to_lowercase().starts_with("mmproj") {
                             continue;
                         }
-                        out.push((stem.to_string(), p));
+                        out.push(ModelEntry {
+                            id: stem.to_string(),
+                            path: p,
+                            backend: Backend::Llama,
+                        });
+                    }
+                } else if p.is_dir() {
+                    let has_config = p.join("config.json").exists();
+                    let has_weights = std::fs::read_dir(&p).is_ok_and(|rd2| {
+                        rd2.flatten().any(|e2| {
+                            e2.path().extension().is_some_and(|e| e == "safetensors")
+                        })
+                    });
+                    if has_config && has_weights {
+                        if let Some(name) = p.file_name().and_then(|s| s.to_str()) {
+                            out.push(ModelEntry {
+                                id: name.to_string(),
+                                path: p,
+                                backend: Backend::Vllm,
+                            });
+                        }
                     }
                 }
             }
         }
-        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        // same id offered by both lanes (foo.gguf next to foo/) — vllm
+        // wins: it is the throughput-default backend on cuda and the
+        // deployment story stages safetensors for exactly that reason.
+        // first-wins after the sort, so partition order decides: vllm
+        // entries sort before llama ones for equal ids by construction
+        // below
+        out.sort_by(|a, b| {
+            a.id.cmp(&b.id).then_with(|| {
+                match (a.backend, b.backend) {
+                    (Backend::Vllm, Backend::Llama) => std::cmp::Ordering::Less,
+                    (Backend::Llama, Backend::Vllm) => std::cmp::Ordering::Greater,
+                    _ => std::cmp::Ordering::Equal,
+                }
+            })
+        });
+        out.dedup_by(|next, prev| {
+            if next.id == prev.id {
+                // prev keeps the slot — next is the shadowed duplicate
+                tracing::warn!(
+                    id = %next.id,
+                    shadowed = next.backend.label(),
+                    preferred = prev.backend.label(),
+                    "model id offered by both lanes — vllm precedence"
+                );
+                true
+            } else {
+                false
+            }
+        });
         out
     }
 
@@ -118,16 +207,20 @@ impl Supervisor {
                 if child.try_wait().ok().flatten().is_none() {
                     return Ok(()); // already serving
                 }
-                warn!(model, "llama-server child died — respawning");
+                warn!(model, "llm child died — respawning");
             }
         }
 
-        let weights = self
+        let entry = self
             .scan_models()
             .into_iter()
-            .find(|(id, _)| id == model)
-            .map(|(_, p)| p)
+            .find(|e| e.id == model)
             .with_context(|| format!("model '{model}' not found in {}", self.cfg.model_dir.display()))?;
+        if entry.backend == Backend::Vllm && self.cfg.vllm_bin.is_none() {
+            bail!(
+                "model '{model}' is a safetensors checkpoint but no vllm binary is available —                  set EDGE_VLLM_BIN or install vllm onto PATH"
+            );
+        }
 
         // swap: stop the old resident before spawning — llama.cpp allocates
         // its full VRAM share up front, two residents never coexist
@@ -138,7 +231,7 @@ impl Supervisor {
         }
         st.loaded_model = None;
 
-        info!(model, "loading llama-server child");
+        info!(model, backend = entry.backend.label(), "loading llm child");
         // next_model_load knobs: the overlay values are read AT SPAWN —
         // a mid-generation config write never mutates the running child,
         // it applies to the next load exactly as the contract labels it
@@ -147,25 +240,71 @@ impl Supervisor {
             self.rtcfg.effective_parallel(),
             self.rtcfg.effective_gpu_layers(),
         );
-        let mut cmd = Command::new(&self.cfg.llama_bin);
-        cmd.arg("--model")
-            .arg(&weights)
-            .arg("--host")
-            .arg("127.0.0.1")
-            .arg("--port")
-            .arg(self.cfg.child_port.to_string())
-            .arg("--ctx-size")
-            .arg(ctx_size.to_string())
-            .arg("--parallel")
-            .arg(parallel.to_string())
-            .arg("-ngl")
-            .arg(gpu_layers.to_string());
-        // vision: when the model dir pairs exactly one projector, the
-        // child serves multimodal — the capability bit in /v1/models
-        // reads the same scan so the surface never overclaims
-        if let Some(mmproj) = self.scan_mmproj() {
-            cmd.arg("--mmproj").arg(mmproj);
-        }
+        let mut cmd = match entry.backend {
+            Backend::Llama => {
+                let mut cmd = Command::new(&self.cfg.llama_bin);
+                cmd.arg("--model")
+                    .arg(&entry.path)
+                    .arg("--host")
+                    .arg("127.0.0.1")
+                    .arg("--port")
+                    .arg(self.cfg.child_port.to_string())
+                    .arg("--ctx-size")
+                    .arg(ctx_size.to_string())
+                    .arg("--parallel")
+                    .arg(parallel.to_string())
+                    .arg("-ngl")
+                    .arg(gpu_layers.to_string());
+                // vision: when the model dir pairs exactly one projector, the
+                // child serves multimodal — the capability bit in /v1/models
+                // reads the same scan so the surface never overclaims
+                if let Some(mmproj) = self.scan_mmproj() {
+                    cmd.arg("--mmproj").arg(mmproj);
+                }
+                cmd
+            }
+            Backend::Vllm => {
+                let bin = self.cfg.vllm_bin.clone().expect("vllm presence checked above");
+                let mut cmd = Command::new(bin);
+                cmd.arg("serve")
+                    .arg(&entry.path)
+                    // the served name is the edge-local id, not the path —
+                    // clients name the same id they listed, matching the
+                    // gguf lane's contract exactly
+                    .arg("--served-model-name")
+                    .arg(&entry.id)
+                    .arg("--host")
+                    .arg("127.0.0.1")
+                    .arg("--port")
+                    .arg(self.cfg.child_port.to_string())
+                    // vllm's max-model-len is the REAL per-request bound
+                    // (continuous batching preempts instead of slicing a
+                    // shared pool) — the same semantics the python sidecar
+                    // documents, so ctx maps unshared here
+                    .arg("--max-model-len")
+                    .arg(ctx_size.to_string())
+                    .arg("--gpu-memory-utilization")
+                    .arg(format!("{:.2}", self.cfg.vllm_gpu_util));
+                if parallel > 1 {
+                    cmd.arg("--max-num-seqs").arg(parallel.to_string());
+                }
+                if !self.cfg.vllm_kv_dtype.is_empty() {
+                    cmd.arg("--kv-cache-dtype").arg(&self.cfg.vllm_kv_dtype);
+                }
+                if self.cfg.vllm_enforce_eager {
+                    cmd.arg("--enforce-eager");
+                }
+                if !self.cfg.vllm_tool_parser.is_empty() {
+                    cmd.arg("--enable-auto-tool-choice")
+                        .arg("--tool-call-parser")
+                        .arg(&self.cfg.vllm_tool_parser);
+                }
+                for extra in &self.cfg.vllm_extra_args {
+                    cmd.arg(extra);
+                }
+                cmd
+            }
+        };
         cmd
             .stdin(Stdio::null())
             .stdout(Stdio::inherit())
@@ -174,7 +313,7 @@ impl Supervisor {
             // takes the whole process group with it (unix: killpg lands in
             // a later hardening pass; v0 relies on child.kill on swap/exit)
             .kill_on_drop(true);
-        let child = cmd.spawn().context("spawning llama-server failed")?;
+        let child = cmd.spawn().context("spawning llm server child failed")?;
         st.child = Some(child);
 
         // wait-ready: llama-server answers /health (or /v1/models on old
@@ -185,13 +324,13 @@ impl Supervisor {
         loop {
             if let Some(c) = st.child.as_mut() {
                 if let Some(status) = c.try_wait().ok().flatten() {
-                    bail!("llama-server exited during load: {status}");
+                    bail!("llm child exited during load: {status}");
                 }
             }
             match client.get(&url).send().await {
                 Ok(r) if r.status().is_success() => break,
                 _ if Instant::now() > deadline => {
-                    bail!("llama-server did not become ready within 600s");
+                    bail!("llm child did not become ready within 600s");
                 }
                 _ => tokio::time::sleep(Duration::from_millis(500)).await,
             }
@@ -209,5 +348,98 @@ impl Supervisor {
             let _ = child.kill().await;
         }
         st.loaded_model = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture_dir() -> PathBuf {
+        // unique per invocation — cargo runs tests on parallel threads and
+        // a pid-keyed dir makes neighbors delete each other's fixtures
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static N: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "edge-test-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn cfg_with(dir: &std::path::Path) -> Config {
+        Config {
+            host: "127.0.0.1".parse().unwrap(),
+            port: 0,
+            api_key: None,
+            model_dir: dir.to_path_buf(),
+            llama_bin: PathBuf::from("llama-server"),
+            child_port: 0,
+            parallel: 1,
+            gpu_layers: -1,
+            ctx_size: 4096,
+            vllm_bin: Some(PathBuf::from("/usr/bin/vllm")),
+            vllm_gpu_util: 0.9,
+            vllm_kv_dtype: String::new(),
+            vllm_enforce_eager: false,
+            vllm_tool_parser: String::new(),
+            vllm_extra_args: vec![],
+        }
+    }
+
+    #[test]
+    fn scan_discovers_both_lanes_honestly() {
+        let dir = fixture_dir();
+        // gguf lane
+        std::fs::write(dir.join("qwen3-small.gguf"), b"GGUF").unwrap();
+        // mmproj must never list as a model
+        std::fs::write(dir.join("mmproj-qwen3.gguf"), b"GGUF").unwrap();
+        // vllm lane: config.json + safetensors in a subdirectory
+        let ckpt = dir.join("daisyrose-27b-nvfp4");
+        std::fs::create_dir_all(&ckpt).unwrap();
+        std::fs::write(ckpt.join("config.json"), b"{}").unwrap();
+        std::fs::write(ckpt.join("model-00001-of-00006.safetensors"), b"x").unwrap();
+        // a directory WITHOUT weights is not a model
+        let incomplete = dir.join("partial-download");
+        std::fs::create_dir_all(&incomplete).unwrap();
+        std::fs::write(incomplete.join("config.json"), b"{}").unwrap();
+
+        let sup = {
+            let rtcfg = crate::rtcfg::RuntimeCfg::load(&dir, 4096, 1, -1).unwrap();
+            Supervisor::new(cfg_with(&dir), std::sync::Arc::new(rtcfg))
+        };
+        let entries = sup.scan_models();
+        let ids: Vec<_> = entries.iter().map(|e| (e.id.as_str(), e.backend)).collect();
+        assert_eq!(ids.len(), 2, "mmproj + incomplete dirs excluded: {ids:?}");
+        assert!(ids.contains(&("qwen3-small", Backend::Llama)));
+        assert!(ids.contains(&("daisyrose-27b-nvfp4", Backend::Vllm)));
+
+        // same id in both lanes — vllm shadows llama (throughput-default)
+        std::fs::write(dir.join("daisyrose-27b-nvfp4.gguf"), b"GGUF").unwrap();
+        let entries2 = {
+            let rtcfg2 = crate::rtcfg::RuntimeCfg::load(&dir, 4096, 1, -1).unwrap();
+            Supervisor::new(cfg_with(&dir), std::sync::Arc::new(rtcfg2)).scan_models()
+        };
+        let dupe: Vec<_> = entries2.iter().filter(|e| e.id == "daisyrose-27b-nvfp4").collect();
+        assert_eq!(dupe.len(), 1, "collision must dedupe: {dupe:?}");
+        assert_eq!(dupe[0].backend, Backend::Vllm, "vllm wins the collision");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn vision_detection_reads_checkpoint_config() {
+        let dir = fixture_dir();
+        let ckpt = dir.join("m");
+        std::fs::create_dir_all(&ckpt).unwrap();
+        std::fs::write(ckpt.join("config.json"), br#"{"architectures":["X"],"vision_config":{}}"#.as_slice()).unwrap();
+        assert!(checkpoint_has_vision(&ckpt));
+        std::fs::write(ckpt.join("config.json"), br#"{"architectures":["X"]}"#.as_slice()).unwrap();
+        assert!(!checkpoint_has_vision(&ckpt));
+        // unreadable/missing config is honest no-claim
+        assert!(!checkpoint_has_vision(&dir.join("nonexistent")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -26,6 +26,26 @@ pub struct Config {
     pub gpu_layers: i32,
     /// llama.cpp --ctx-size per the model catalog default
     pub ctx_size: u32,
+    /// vllm CLI — explicit EDGE_VLLM_BIN or PATH probe result; None means
+    /// the vllm lane is unavailable on this host and safetensors models
+    /// report unavailable instead of failing at spawn
+    pub vllm_bin: Option<PathBuf>,
+    /// --gpu-memory-utilization (vllm pre-allocates weights+kv+graphs in
+    /// one budget — same semantics as the python sidecar)
+    pub vllm_gpu_util: f32,
+    /// --kv-cache-dtype override; empty = engine default. fp8 halving is
+    /// the documented capacity lever but quality-unsafe without scales —
+    /// explicit operator opt-in only
+    pub vllm_kv_dtype: String,
+    /// --enforce-eager: skip cuda graphs (less vram, slower decode)
+    pub vllm_enforce_eager: bool,
+    /// --tool-call-parser value (model-family specific — qwen3 etc).
+    /// when set, --enable-auto-tool-choice is emitted alongside
+    pub vllm_tool_parser: String,
+    /// operator escape hatch for the dozens of engine knobs v1 does not
+    /// model individually (speculative config, compilation config…) —
+    /// whitespace-split verbatim onto the spawn argv
+    pub vllm_extra_args: Vec<String>,
 }
 
 impl Config {
@@ -76,6 +96,37 @@ impl Config {
             .parse()
             .unwrap_or(40960);
 
+        // vllm lane: explicit env first, then a PATH probe — absence is
+        // not an error, it just disables the safetensors lane honestly
+        let vllm_bin = std::env::var("EDGE_VLLM_BIN")
+            .map(PathBuf::from)
+            .ok()
+            .filter(|p| p.exists())
+            .or_else(|| {
+                std::process::Command::new("sh")
+                    .args(["-c", "command -v vllm"])
+                    .output()
+                    .ok()
+                    .filter(|o| o.status.success())
+                    .and_then(|o| {
+                        let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                        if s.is_empty() { None } else { Some(PathBuf::from(s)) }
+                    })
+            });
+        let vllm_gpu_util: f32 = std::env::var("MESH_LLM_VLLM_GPU_UTIL")
+            .unwrap_or_else(|_| "0.90".into())
+            .parse()
+            .unwrap_or(0.90);
+        let vllm_kv_dtype = std::env::var("MESH_LLM_VLLM_KV_DTYPE").unwrap_or_default();
+        let vllm_enforce_eager = std::env::var("MESH_LLM_VLLM_ENFORCE_EAGER")
+            .is_ok_and(|v| matches!(v.as_str(), "1" | "true" | "yes"));
+        let vllm_tool_parser = std::env::var("EDGE_VLLM_TOOL_PARSER").unwrap_or_default();
+        let vllm_extra_args = std::env::var("EDGE_VLLM_EXTRA_ARGS")
+            .unwrap_or_default()
+            .split_whitespace()
+            .map(|s| s.to_string())
+            .collect();
+
         Ok(Self {
             host,
             port,
@@ -86,6 +137,12 @@ impl Config {
             parallel,
             gpu_layers,
             ctx_size,
+            vllm_bin,
+            vllm_gpu_util,
+            vllm_kv_dtype,
+            vllm_enforce_eager,
+            vllm_tool_parser,
+            vllm_extra_args,
         })
     }
 }

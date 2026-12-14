@@ -133,7 +133,7 @@ async fn health(State(st): State<Arc<AppState>>) -> Json<Value> {
         .sup
         .scan_models()
         .into_iter()
-        .map(|(id, _)| json!({"id": id, "kind": "llm", "backend": "llama.cpp"}))
+        .map(|e| json!({"id": e.id, "kind": "llm", "backend": e.backend.label()}))
         .collect();
     Json(json!({
         "ok": true,
@@ -155,21 +155,40 @@ async fn health(State(st): State<Arc<AppState>>) -> Json<Value> {
 /// (ctx_size // parallel), never the pool total.
 async fn models(State(st): State<Arc<AppState>>) -> Json<Value> {
     let loaded = st.sup.loaded_model().await;
-    let vision = st.sup.scan_mmproj().is_some();
-    let per_request_ctx = st.rtcfg.effective_ctx() / st.rtcfg.effective_parallel().max(1);
+    let mmproj_vision = st.sup.scan_mmproj().is_some();
+    let ctx = st.rtcfg.effective_ctx();
+    let parallel = st.rtcfg.effective_parallel().max(1);
     let entries: Vec<Value> = st
         .sup
         .scan_models()
         .into_iter()
-        .map(|(id, _)| {
+        .map(|e| {
+            // context_len is the per-request guarantee, never the pool
+            // total — but the backends budget differently: llama.cpp
+            // slices one shared kv pool into --parallel slots, while
+            // vllm's max-model-len is a real unshared per-request bound
+            // (continuous batching preempts) — same distinction the
+            // python sidecar's contract documents
+            let per_request_ctx = match e.backend {
+                supervisor::Backend::Llama => ctx / parallel,
+                supervisor::Backend::Vllm => ctx,
+            };
+            // vision honesty per backend: llama needs the paired mmproj,
+            // vllm reads it off the checkpoint's own config — a missing
+            // vision tower must never be claimed (config scan shared with
+            // the management shape so neither lane overclaims)
+            let vision = match e.backend {
+                supervisor::Backend::Llama => mmproj_vision,
+                supervisor::Backend::Vllm => supervisor::checkpoint_has_vision(&e.path),
+            };
             json!({
-                "id": id,
-                "name": id,
+                "id": e.id,
+                "name": e.id,
                 "kind": "llm",
-                "backend": "llama.cpp",
+                "backend": e.backend.label(),
                 "device": machine::device(),
                 "context_len": per_request_ctx,
-                "loaded": loaded.as_deref() == Some(id.as_str()),
+                "loaded": loaded.as_deref() == Some(e.id.as_str()),
                 "supports_vision": vision,
                 "supports_audio": false,
             })
@@ -264,7 +283,7 @@ async fn proxy(State(st): State<Arc<AppState>>, req: Request) -> Response {
     if method == Method::POST {
         if let Ok(v) = serde_json::from_slice::<Value>(&body_bytes) {
             if let Some(model) = v.get("model").and_then(|m| m.as_str()) {
-                if !st.sup.scan_models().iter().any(|(id, _)| id == model) {
+                if !st.sup.scan_models().iter().any(|e| e.id == model) {
                     return (
                         StatusCode::NOT_FOUND,
                         Json(json!({"error": {"message": format!("model '{model}' not found"), "type": "invalid_request"}})),
