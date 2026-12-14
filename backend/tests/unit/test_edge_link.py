@@ -229,3 +229,92 @@ async def test_edge_disconnect_fails_parked_request(live):
         # honest failure, never a hang: 502 before start or a truncated
         # 200 stream — both explicit, neither parks the caller forever
         assert r.status_code in (200, 502, 504)
+
+
+async def test_named_edge_routing(live):
+    """multi-edge: /api/edge/{name}/v1/... routes to the named edge only;
+    unknown names 404, the unnamed default keeps first-registered."""
+    import httpx
+    import websockets
+
+    async def connect(name):
+        url = f"ws://127.0.0.1:{live}/api/sidecar/link?token=test-edge-token"
+        ws = await websockets.connect(url)
+        await ws.send(json.dumps({"type": "hello", "name": name, "caps": {}, "machine": {}}))
+        return ws
+
+    ws_a = await connect("rig-alpha")
+    ws_b = await connect("rig-beta")
+    await asyncio.sleep(0.3)
+
+    async def answer(ws, marker):
+        while True:
+            msg = json.loads(await ws.recv())
+            if msg.get("type") != "request":
+                continue
+            rid = msg["id"]
+            await ws.send(
+                json.dumps(
+                    {
+                        "type": "response_start",
+                        "id": rid,
+                        "status": 200,
+                        "headers": {"content-type": "application/json"},
+                    }
+                )
+            )
+            await ws.send(
+                json.dumps(
+                    {
+                        "type": "chunk",
+                        "id": rid,
+                        "data_b64": base64.b64encode(marker.encode()).decode(),
+                    }
+                )
+            )
+            await ws.send(json.dumps({"type": "response_end", "id": rid}))
+
+    ta = asyncio.create_task(answer(ws_a, "from-alpha"))
+    tb = asyncio.create_task(answer(ws_b, "from-beta"))
+    auth = {"authorization": "Bearer test-edge-token"}
+    try:
+        async with httpx.AsyncClient() as http:
+            r = await http.post(
+                f"http://127.0.0.1:{live}/api/edge/rig-beta/v1/chat/completions",
+                headers=auth,
+                json={"model": "x"},
+                timeout=15,
+            )
+            assert r.status_code == 200
+            assert r.text == "from-beta", r.text
+
+            r = await http.post(
+                f"http://127.0.0.1:{live}/api/edge/rig-alpha/v1/chat/completions",
+                headers=auth,
+                json={"model": "x"},
+                timeout=15,
+            )
+            assert r.text == "from-alpha"
+
+            # unknown name → 404, never silently routed elsewhere
+            r = await http.post(
+                f"http://127.0.0.1:{live}/api/edge/no-such-rig/v1/chat/completions",
+                headers=auth,
+                json={"model": "x"},
+                timeout=15,
+            )
+            assert r.status_code == 404
+
+            # unnamed default still works — first-registered wins
+            r = await http.post(
+                f"http://127.0.0.1:{live}/api/edge/v1/chat/completions",
+                headers=auth,
+                json={"model": "x"},
+                timeout=15,
+            )
+            assert r.status_code == 200
+    finally:
+        ta.cancel()
+        tb.cancel()
+        await ws_a.close()
+        await ws_b.close()

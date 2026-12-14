@@ -68,7 +68,7 @@ export default function EdgesTab() {
             </div>
           </div>
           <div className="mt-2 text-xs text-muted">
-            {t("edges.baseurl")}: <code>/api/edge</code>
+            {t("edges.baseurl")}: <code>/api/edge/{e.name}/v1</code>
           </div>
         </Card>
       ))}

@@ -228,6 +228,23 @@ async def sidecar_link(ws: WebSocket) -> None:
     methods=["GET", "POST", "PUT", "DELETE"],
 )
 async def edge_reverse(path: str, request: Request) -> Response:
+    return await _reverse_impl(path, request, edge_name=None)
+
+
+@router.api_route(
+    "/api/edge/{edge_name}/v1/{path:path}",
+    methods=["GET", "POST", "PUT", "DELETE"],
+)
+async def edge_reverse_named(edge_name: str, path: str, request: Request) -> Response:
+    """multi-edge routing: each connected edge is addressable by the name
+    it announced in its hello. the unnamed form keeps first-registered
+    semantics so single-edge deployments need no name juggling — and
+    both shapes are ordinary base urls, so the settings ui can hand the
+    operator a per-edge llm_base_url verbatim."""
+    return await _reverse_impl(path, request, edge_name=edge_name)
+
+
+async def _reverse_impl(path: str, request: Request, edge_name: str | None) -> Response:
     """the OpenAI-compatible reverse view of the connected edge. Point
     llm_base_url at `/api/edge` with llm_api_key = the edge token and the
     entire existing client machinery talks through the tunnel unchanged —
@@ -246,9 +263,17 @@ async def edge_reverse(path: str, request: Request) -> Response:
     auth = (request.headers.get("authorization") or "").removeprefix("Bearer ").strip()
     if not hmac.compare_digest(auth, token):
         raise HTTPException(401, "edge token required")
-    edge = registry.default()
-    if edge is None:
-        raise HTTPException(503, "no edge connected")
+    if edge_name is not None:
+        edge = registry.get(edge_name)
+        if edge is None:
+            # 404 not 503: the deployment HAS edges (or not), but THIS
+            # name is simply not among the connected ones — a typo'd or
+            # disconnected name is a client error, not a service gap
+            raise HTTPException(404, f"edge '{edge_name}' not connected")
+    else:
+        edge = registry.default()
+        if edge is None:
+            raise HTTPException(503, "no edge connected")
     body = await request.body()
     headers = {"content-type": request.headers.get("content-type", "application/json")}
     rid, q = await edge.request(request.method, f"/v1/{path}", body, headers)
