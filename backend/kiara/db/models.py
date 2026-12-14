@@ -145,6 +145,21 @@ class ProjectSettings(BaseModel):
     topopt_iterations: int | None = None
 
 
+EVAL_PROJECT_PREFIX = "eval:"
+
+
+def project_meta_is_eval(name: Any, settings: Any) -> bool:
+    """True when a project belongs to the evalkit benchmark namespace —
+    either settings-stamped (evalkit's runner writes eval_mode into every
+    project it spawns) or carrying the eval: name prefix (same contract,
+    covers rows from before the stamp existed). Eval projects are hidden
+    from the project list by default and never publish into the production
+    AR store."""
+    if isinstance(settings, dict) and settings.get("eval_mode"):
+        return True
+    return str(name or "").strip().lower().startswith(EVAL_PROJECT_PREFIX)
+
+
 class Project(SQLModel, table=True):
     id: uuid.UUID = SField(default_factory=uuid.uuid4, primary_key=True)
     name: str

@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, func, select
@@ -25,6 +25,7 @@ from kiara.db.models import (
     Project,
     Version,
     VersionStatus,
+    project_meta_is_eval,
 )
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -113,9 +114,17 @@ async def create_project(body: ProjectCreate, db: AsyncSession = Depends(get_ses
 
 
 @router.get("", response_model=list[ProjectOut])
-async def list_projects(db: AsyncSession = Depends(get_session)):
+async def list_projects(
+    include_eval: bool = Query(default=False),
+    db: AsyncSession = Depends(get_session),
+):
+    """Project list — evalkit benchmark projects (eval_mode / ``eval:``) are
+    hidden by default so eval campaigns don't clutter the production UI;
+    evalkit itself passes include_eval=true to find its durable projects."""
     rows = await db.execute(select(Project).order_by(col(Project.updated_at).desc()))
     projects = list(rows.scalars().all())
+    if not include_eval:
+        projects = [p for p in projects if not project_meta_is_eval(p.name, p.settings)]
     out: list[ProjectOut] = []
     for p in projects:
         c = await db.execute(

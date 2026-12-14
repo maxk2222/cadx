@@ -36,8 +36,6 @@ log = get_logger(__name__)
 
 ERROR_TITLE_PREFIX = "[FEHLER]"
 
-EVAL_PROJECT_PREFIX = "eval:"
-
 
 def project_is_eval(project_id: Any) -> bool:
     """True when the project belongs to the evalkit benchmark namespace
@@ -53,20 +51,14 @@ def project_is_eval(project_id: Any) -> bool:
     try:
         from sqlmodel import select
 
-        from kiara.db.models import Project
+        from kiara.db.models import Project, project_meta_is_eval
         from kiara.guides.repository import _sessionmaker
 
         with _sessionmaker()() as session:
             project = session.exec(select(Project).where(Project.id == project_id)).first()
         if project is None:
             return False
-        # evalkit stamps eval_mode into the settings of every project it
-        # spawns (runner.py); the name prefix is the same namespace contract
-        # and covers rows created before the settings stamp existed
-        settings = project.settings or {}
-        if isinstance(settings, dict) and settings.get("eval_mode"):
-            return True
-        return str(project.name or "").strip().lower().startswith(EVAL_PROJECT_PREFIX)
+        return project_meta_is_eval(project.name, project.settings)
     except Exception as exc:
         log.warning("guide.publish.eval_probe_failed", project=pid, error=str(exc)[:120])
         return False

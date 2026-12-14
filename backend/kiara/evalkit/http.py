@@ -110,7 +110,9 @@ class HttpDriver:
     # -- high-level ----------------------------------------------------------
 
     async def find_or_create_project(self, name: str, settings: dict[str, Any]) -> dict[str, Any]:
-        for p in await self._get("/projects"):
+        # eval projects are hidden from the default project list — evalkit
+        # must opt in explicitly to find its own durable projects
+        for p in await self._get("/projects", params={"include_eval": "true"}):
             if p.get("name") == name:
                 # re-runs must honour the case's declared settings — a stored
                 # project keeps its first-run settings otherwise (api_v8
