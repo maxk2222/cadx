@@ -513,3 +513,61 @@ LLMClient (ctx=98304 source=sidecar, thinking-dialect resolved) → mesh-proxy
 
 **MASTERPLAN: alle Workstreams + alle Nachweispflichten erfüllt.** Übrig:
 nur User-Entscheide/externe Pakete wie im Register.
+
+## Session 8 (2026-12-14, Fortsetzung) — Follow-up-Paket: Autoload, Orphan-Reaping, Rust-vLLM
+
+### mesh-server autoload/prewarming — DONE, produktiv verifiziert
+- `MESH_LLM_AUTOLOAD=daisyrose-27b-nvfp4` in run/mesh-server.env; warmup feuert
+  synthetischen Request durch den echten Produktionspfad im lifespan.
+- Produktiv gemessen: `meshserver.autoload.done status 200 elapsed_s 55.6` —
+  Modell vorgewärmt ohne User-Request. Kaltstartlatenz eliminiert.
+- Härtetest-Befund: beim Zusammenfallen von mesh-restart+updater-restart kann
+  der erste autoload 503en (VRAM-Timing) — System konvergiert trotzdem, weil
+  on-demand-load transparent nachlädt. Nicht kritisch.
+
+### child-orphan-reaping — DONE, end-to-end gehärtet
+- Root cause: vllm EngineCore-Prozesse sind Grandchildren (multiprocessing
+  spawn → reparenting auf PID 1). pdeathsig auf dem Direkt-Kind erreicht sie
+  nicht; killpg beim Parent-Tod sendet niemand.
+- Fix: mesh-server schreibt pgid-State-File `/tmp/meshserver-jobs/llm-children.json`;
+  `scripts/update_server.py` Watchdog sweeped /proc (linux-only guard) und
+  killt verwaiste Gruppen bevor der Respawn startet.
+- **SIGKILL-End-to-End-Härtetest auf kiara-dev bestanden**: mesh-parent kill -9 →
+  Frontend starb sofort (pdeathsig), Engine-Orphan kurz am Leben → Watchdog
+  loggte `llm-orphan-sweep: pgids=[51956]` → Gruppe inkl. Engine weg (nvidia-smi
+  zeigte nur noch den neuen Autoload-Engine 56182, keine 55GB-Doppelbelegung) →
+  Respawn + Autoload-Warmup → content exakt `orphan-recovery-ok`,
+  reasoning_content sauber getrennt.
+- Erkenntnis: EngineCore escaped die Prozessgruppe NICHT (reparenting ja,
+  setsid nein) — Gruppen-Sweep reicht. Design-Annahme hielt trotzdem.
+
+### Rust-edge vLLM-Lane — DONE, mit echtem vLLM validiert
+- Backend-Abstraktion: `*.gguf` flach → llama.cpp; Unterverzeichnisse mit
+  config.json+safetensors → vllm. Kollisionspräzedenz: vllm gewinnt (Default).
+- Spawn: `vllm serve <dir> --served-model-name <id> --max-model-len <ctx>
+  --gpu-memory-utilization <util> [--max-num-seqs][--kv-cache-dtype]
+  [--enforce-eager][--enable-auto-tool-choice --tool-call-parser …]`.
+- **Parser-Auto-Probing** (7e1eeff4): Registry wird aus `vllm serve --help=all`
+  geprobed (Fallback plain --help), Präferenz qwen3_xml > qwen3_coder > hermes —
+  gespiegelt vom python-Adapter. EDGE_VLLM_TOOL_PARSER nur noch Override.
+  Hintergrund: manuell geratenes `qwen3` ist kein valider Registry-Name und
+  crashte den Spawn — ehrlich gemeldet von der Crash-Detection.
+- Echttest kiara-dev (Qwen3-0.6B safetensors, sequentielles Maintenance-Fenster
+  weil 32GB-Karte neben util-0.9-DaisyRose keinen zweiten vllm trägt):
+  auto-load 200 in 19.5s, SSE-Streaming tokenweise, usage-Accounting korrekt,
+  resident-Zweitrequest schnell. gguf+sf Lanes koexistieren im selben Scan.
+- VRAM-Budget-Lehre: vllm Fixed-Overhead (torch ctx + weights + warmup) ~2.3GB+
+  vor jeglichem KV — neben einer util-0.9-Produktionsinstanz passt auf 32GB
+  kein zweiter vllm, auch fp8-KV rettet das nicht (asymptotisch).
+- kiara-dev Produktions-Edge: EDGE_VLLM_BIN aktiv in ~/.kiara-edge.env —
+  dormant-capable (gguf-dir hat aktuell keine checkpoint-subdirs).
+
+### Fallstricke / Betriebswissen
+- `pkill -f <pattern>` matcht die eigene SSH-remote-shell, wenn das Pattern im
+  remote-Kommando vorkommt — ZWEIMAL passiert. Immer per /proc/environ-pinpoint
+  oder pid-file arbeiten, nie broad-pattern in remote shells.
+- kiara caps-prober feuert mesh-requests ab → on-demand-load. Bei Maintenance-
+  Fenstern zuerst autoload leeren UND updater+mesh stoppen, sonst racet der
+  Reload gegen den Test (genau so passiert, daisyrose lud mitten im vllm-
+  Profiling und frass die GPU).
+- mesh hat KEINEN öffentlichen unload-endpoint — Eviction ist internes LRU.

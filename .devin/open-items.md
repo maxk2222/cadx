@@ -147,3 +147,54 @@ estimates max len 99200 at fp16 already) but DaisyRose ships no kv
 scales in hf_quant_config — quality unverified, do not enable blindly;
 A/B against fp16 first. gpu_util stays 0.9 — the card drives a desktop
 (xorg present) and needs the headroom.
+
+## think-split truncation edge (found 2026-12-14, analyzed, fix deferred)
+
+**Symptom**: `max_tokens` truncating INSIDE the reasoning block of an
+implicit-open model (qwen3.x via vllm) leaks the partial CoT into
+`content` instead of `reasoning_content`. Reproduced live on kiara-dev
+with `max_tokens=8` (content held "The user is asking me…"); with
+sufficient budget the split is correct (`content` exact,
+`reasoning_content` clean).
+
+**Root cause** (verified in `mesh_server/meshserver/llm_proxy.py`
+`split_reasoning_text`): the implicit-open branch requires `</think>`
+to be present; truncated output contains NEITHER tag, falls through the
+explicit-tag loop, everything lands in visible. The pure function cannot
+disambiguate "implicit-open truncated mid-reasoning" from "thinking
+disabled, plain answer" — that knowledge is per-request (template
+kwargs) + per-adapter (capability class) and is not threaded in.
+
+**Proper fix**: thread adapter transformer-class + request thinking
+state into the split decision; when implicit-open applies and no close
+tag ever arrived, treat the whole body as reasoning with empty content.
+~1-2h with tests. Severity low: only affects responses truncated inside
+reasoning, failure is visible not silent-corrupting.
+
+## session-8 resolutions (2026-12-14)
+
+- ~~kaltstartlatenz~~ → mesh-server `llm_autoload` implemented; warmup drives a
+  synthetic request through the real production path in the app lifespan.
+  Verified live: `autoload.done status 200 elapsed_s 55.6` (kiara-dev).
+- ~~child-orphan-reaping mesh-server~~ → pgid state file
+  `/tmp/meshserver-jobs/llm-children.json` + watchdog /proc sweep before respawn.
+  SIGKILL hard test passed end-to-end: orphan engine group killed, GPU freed,
+  respawn+autoload recovered, exact-token compliance restored.
+- ~~rust edge vllm~~ → full lane implemented + validated with real vLLM
+  (Qwen3-0.6B safetensors on kiara-dev): scan, auto-load spawn argv, tool-parser
+  auto-probe (registry versioned!), SSE streaming, usage. Precedence: vllm wins
+  on id collision. Production edge on kiara-dev has EDGE_VLLM_BIN active.
+
+## new findings (2026-12-14 session 8)
+
+- **kiara-edge journal silent**: the systemd unit captures no application
+  stdout in journalctl (only systemd start/stop noise) even though the process
+  logs tracing events. Probably unit missing StandardOutput or tracing filter.
+  Diagnose observability only — tunnel connectivity verified via ss/netstat.
+  Priority low.
+- **admin login shape**: `admin/admin` against kiara-dev /api/auth/login
+  returned 401 — either the password IS changed (then close the long-standing
+  item) or the login payload shape differs (verify next session).
+- **no mesh unload endpoint**: maintenance windows need the
+  stop-updater→stop-mesh→test→restore dance; a `/v1/models/{id}/unload`
+  endpoint would make this clean. Small mesh feature.
