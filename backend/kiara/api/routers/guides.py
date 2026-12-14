@@ -4,10 +4,11 @@ import logging
 from copy import deepcopy
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Response, status
 from fastapi.concurrency import run_in_threadpool
 
 from kiara.api.errors import CodedHTTPException
+from kiara.auth import require_admin
 from kiara.guides import mutation
 from kiara.guides.persistence import now_iso
 from kiara.guides.repository import guide_repository
@@ -271,7 +272,11 @@ async def update_guide_title(guide_id: str, title_update: dict = Body(...), back
 
 
 @router.delete("/{guide_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_guide(guide_id: str, expectedBaseVersion: int | None = None):
+async def delete_guide(
+    guide_id: str,
+    expectedBaseVersion: int | None = None,
+    _admin=Depends(require_admin),
+):
     """
     Löscht eine Anleitung aus der Persistenz.
 

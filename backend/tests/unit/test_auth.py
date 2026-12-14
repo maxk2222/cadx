@@ -179,3 +179,41 @@ async def test_mcp_token_provisioning(monkeypatch):
         assert any(m.get("status") == 200 for m in sent if m["type"] == "http.response.start")
     finally:
         get_settings().mcp_token = ""
+
+
+async def test_instructions_surface_requires_login(client):
+    """the guide-store management surface is web-facing (the glasses pull
+    through /sync) — with users present it must enforce login like every
+    other web API, and deletion is admin-only."""
+    r = await client.get("/api/instructions")
+    assert r.status_code == 200  # open mode — no users yet
+
+    r = await client.post(
+        "/api/auth/users",
+        json={"username": "admin", "password": "admin-password", "role": "admin"},
+    )
+    assert r.status_code in (200, 201)
+
+    # anonymous callers are now rejected — read included
+    assert (await client.get("/api/instructions")).status_code == 401
+
+    # a non-admin may list but not delete
+    await client.post(
+        "/api/auth/login", json={"username": "admin", "password": "admin-password"}
+    )
+    await client.post(
+        "/api/auth/users", json={"username": "worker", "password": "worker-password", "role": "user"}
+    )
+    await client.post("/api/auth/logout")
+    await client.post(
+        "/api/auth/login", json={"username": "worker", "password": "worker-password"}
+    )
+    assert (await client.get("/api/instructions")).status_code == 200
+    assert (await client.delete("/api/instructions/nonexistent-guide")).status_code in (401, 403)
+
+    # admin reaches the delete handler (404 for the unknown guide, not 401/403)
+    await client.post("/api/auth/logout")
+    await client.post(
+        "/api/auth/login", json={"username": "admin", "password": "admin-password"}
+    )
+    assert (await client.delete("/api/instructions/nonexistent-guide")).status_code == 404

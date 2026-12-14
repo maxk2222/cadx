@@ -211,8 +211,12 @@ app.include_router(sync.router, prefix="/sync")
 app.include_router(sync.router, prefix="/api/sync")
 app.include_router(sync_assets.router)
 app.include_router(app_updates.router)
-app.include_router(guides.router, prefix="/instructions")
-app.include_router(guides.router, prefix="/api/instructions")
+# /instructions is the web-facing management surface over the same guide
+# store — the glasses never call it (their pull path is /sync with its own
+# visibility gate), so it belongs behind login like every other web
+# surface. Delete stays admin-only at the endpoint level.
+app.include_router(guides.router, prefix="/instructions", dependencies=[Depends(require_user)])
+app.include_router(guides.router, prefix="/api/instructions", dependencies=[Depends(require_user)])
 # suite parity: the settings surface is dual-mounted bare + /api
 # (the router carries its own /settings prefix — mount it unprefixed here)
 app.include_router(settings.router, dependencies=[Depends(require_admin)])
