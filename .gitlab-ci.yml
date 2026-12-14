@@ -75,7 +75,7 @@ lint:frontend:
 test:backend:unit:
   <<: *backend-base
   script:
-    - uv run pytest tests/unit -q -m "not verify"
+    - xvfb-run -a uv run pytest tests/unit -q -m "not verify"
 
 test:backend:cad:
   <<: *backend-base
@@ -85,17 +85,35 @@ test:backend:cad:
 test:backend:agent-guide:
   <<: *backend-base
   script:
-    - uv run pytest tests/agent tests/guide -q -m "not verify"
+    - xvfb-run -a uv run pytest tests/agent tests/guide -q -m "not verify"
 
 test:backend:rest:
   <<: *backend-base
   script:
-    - uv run pytest tests/evalkit tests/native tests/contract -q -m "not verify"
+    - xvfb-run -a uv run pytest tests/evalkit tests/contract -q -m "not verify"
 
 test:backend:femverify:
   <<: *backend-base
   script:
-    - uv run pytest tests/femverify -q
+    - xvfb-run -a uv run pytest tests/femverify -q
+
+test:backend:native:
+  <<: *backend-base
+  timeout: 1h
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libgl1 libgl1-mesa-dri libglu1-mesa xvfb build-essential curl ca-certificates
+    - pip install "uv==${UV_VERSION}"
+    - cd backend
+    - uv sync --frozen
+    # rust toolchain + maturin — mirrors backend/Dockerfile rust-builder so
+    # CI tests the same artifact production ships
+    - curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+    - export PATH="$HOME/.cargo/bin:$PATH"
+    - pip install "maturin>=1.7,<2.0"
+    - cd native_kernel && maturin build --release --out dist -q && cd ..
+    - uv pip install native_kernel/dist/kiara_native-*.whl
+  script:
+    - xvfb-run -a uv run pytest tests/native -v
 
 test:mesh-server:
   stage: test

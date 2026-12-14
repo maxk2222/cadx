@@ -15,9 +15,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal \
     && pip install --no-cache-dir maturin
 WORKDIR /native
-COPY kiara_native/Cargo.toml kiara_native/Cargo.lock* ./
-COPY kiara_native/pyproject.toml ./
-COPY kiara_native/src ./src
+COPY native_kernel/Cargo.toml native_kernel/Cargo.lock* ./
+COPY native_kernel/pyproject.toml ./
+COPY native_kernel/src ./src
 RUN PATH=/root/.cargo/bin:$PATH maturin build --release -i python3.12 -o dist
 
 FROM python:3.12-slim-trixie AS base

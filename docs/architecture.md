@@ -184,7 +184,7 @@ sequenceDiagram
   [mcp-server.md](mcp-server.md)
 - `evalkit/` — the evaluation harness (`kiara eval`): suite loader, http +
   local drivers, gates/metrics, report/baseline/clean — [eval.md](eval.md)
-- `../kiara_native/` — optional Rust/PyO3 kernel (maturin/abi3): BVH mesh
+- `../native_kernel/` — optional Rust/PyO3 kernel (maturin/abi3): BVH mesh
   queries (contains/ray/scanline voxel fill), CSR Hex8 assembly and a
   parallel SpMV for the CG paths. `cad/native.py` is the only import point:
   every helper returns None on miss so the trimesh/SciPy implementations
