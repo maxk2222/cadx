@@ -248,12 +248,36 @@ tsc sauber, Commit als maxk2222 ohne Attribution, Update dieses Plans.
 - **Subagents nicht verfügbar** (no API providers) — Implementierung
   erfolgt sequentiell durch Hauptsession
 
-### Nächste Schritte (Session 2+)
-1. WS-C.2: SettingsPage mesh/image-Sektionen — Umschalter-Darstellung
-   prüfen/schärfen, machine-summary-Zeile (arch+vram) im ModelsTab
-2. WS-C.3: README Hardware-Matrix + Systemrequirements (daisyrose-27b/
-   qwen3.8-27b VRAM-Werte aus der Builtin-Catalog est_mem_mb entnehmen)
-3. WS-B Auth (größter Backend-Block): User-Modell, Session, Bootstrap,
-   Router-Enforcement-Matrix, Login-UI, Tests
-4. WS-A, WS-E, WS-D gemäß Plan; kiara-dev-Reboot ausstehend (NVML mismatch)
+### 2026-12-14 — Session 2
+- **WS-C.2 FERTIG** (`fd2b2e43`): machine-summary im ModelsTab, mesh-dropdown
+  fit-filter, machine types
+- **WS-C.3 FERTIG** (`2d6750bf`): README Hardware-Matrix mit verifizierten
+  Modell-Footprints
+- **WS-B KERN FERTIG** (`edd090b6`) — Login + Rollen implementiert:
+  - User/AuthSession-Tabellen + Alembic-Migration (Chain auf a8c9d0e1f2g3
+    rebased — single head)
+  - argon2id-Hashing, serverseitige Sessions (sha256-token-store, revozierbar),
+    uniform-401, kein User-Enumeration-Leak
+  - Enforcement-Matrix: User-Router require_user, settings/system require_admin;
+    AR-Sync + health + auth public; Open-Mode bei leerer User-Tabelle
+  - Bootstrap: KIARA_ADMIN_PASSWORD oder Default `kiara-admin` (README-doku),
+    KIARA_AUTH_BOOTSTRAP=off für Tests; Startup-Warnung bei Default
+  - evalkit: lazy-login bei erstem 401 (KIARA_EVAL_USER/_PASSWORD env-chain)
+  - Frontend: AuthGate, LoginPage, 401-event → Login-Swap, Logout in Nav,
+    UsersTab (admin: create/disable/role; alle: eigenes Passwort), Settings-Nav
+    für non-admins versteckt; i18n 9 Locales, Parity 10/10, tsc sauber
+  - 5 Auth-Tests grün (open-mode, login-flow, role-matrix, revocation,
+    sync-public)
+- **Paper-Track VERWORFEN** (User-Entscheidung) — evals/results bleibt
+  liegen, keine weitere Auswertung
+
+### Nächste Schritte (Session 3+)
+1. Volle Backend-Suite-Verifikation des Auth-Commits abschließen, dann
+   Push + kiara-dev redeploy (Reboot war in Arbeit — NVML/GPU zuerst prüfen)
+2. WS-B Rest: README-Credentials-Doku (mit WS-G/Readme-Überarbeitung),
+   ggf. Login-Polish
+3. WS-A Basic/Advanced-Layout (useUiMode + bedingte Nav/Panels)
+4. WS-E AR-Sync Verifikation + Guide-Liste im Web
+5. WS-D Rust-Client kiara-edge (Branch rust-sidecar)
+6. README Gesamtüberarbeitung, dann gründliches Gesamt-Review
 
