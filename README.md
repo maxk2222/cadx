@@ -60,6 +60,27 @@ make update                  # self-update with rollback  (docs/updating.md)
 Full install, dev-mode and migration docs:
 **[docs/getting-started.md](docs/getting-started.md)**.
 
+## Hardware requirements
+
+KIARA scales with the GPU you give it — everything runs on CPU-only machines
+too, but local LLM/mesh/image inference is what the design is built around.
+The sidecar measures your machine (architecture + free VRAM/RAM) and the
+settings UI only offers models that fit.
+
+| Tier | GPU / silicon | What runs well |
+|---|---|---|
+| **Recommended** | NVIDIA RTX 5090 / 4090 (32/24 GB) | **DaisyRose 27B NVFP4** (vLLM, ~14 GB weights, ~16 GB resident) or **Qwen3.8 27B Q4_K_M** (llama.cpp, ~17 GB weights, ~22 GB with KV headroom), both with vision + tool calling at up to 262k context; mesh + image generation in parallel |
+| **Midrange** | NVIDIA 12–16 GB | Qwen3.5 9B Q4_K_M (~6 GB) or Qwen3.6 35B-A3B MoE (~21 GB, tight) — reduced parallelism |
+| **Apple Silicon** | M-series ≥ 32 GB unified | MLX-native Qwen3.8 27B / 3.5-122B-A10B quants, Hunyuan3D mesh (~12 GB), FLUX image gen (~8–16 GB) |
+| **CPU-only / small GPU** | any | external OpenAI-compatible API for LLM (configurable base URL + key); mesh/image generation optional |
+
+Rules of thumb: the LLM wants its weights + KV cache in VRAM (the resident
+footprints above include both); image generation is the most VRAM-hungry
+optional component (FLUX diffusers ~34 GB on CUDA — use the MLX quants or
+the OpenAI image backend on smaller cards); mesh generation ~12 GB.
+The sidecar's admission control refuses jobs honestly instead of OOMing,
+and `/v1/health` reports exactly what it measured.
+
 ## Assembly-instruction generation
 
 The guide pipeline converts an instruction PDF and a set of part bodies
