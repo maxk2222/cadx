@@ -8,10 +8,17 @@ use sysinfo::System;
 pub fn memory_mb() -> (Option<u64>, Option<u64>) {
     let mut sys = System::new();
     sys.refresh_memory();
-    // sysinfo reports bytes since 0.30
+    // sysinfo reports bytes since 0.30 — but available_memory() is
+    // unimplemented on macOS and returns exactly 0 there (verified up to
+    // 0.37). A false 0 is strictly worse than honest unknown (contract §3):
+    // a host with genuinely exhausted memory is a linux edge case the
+    // kernel's reclaim heuristics make near-impossible at exactly 0, so
+    // zero-with-populated-total reads as "platform cannot say".
+    let total = sys.total_memory() / 1_000_000;
+    let avail = sys.available_memory() / 1_000_000;
     (
-        Some(sys.available_memory() / 1_000_000),
-        Some(sys.total_memory() / 1_000_000),
+        if avail == 0 && total > 0 { None } else { Some(avail) },
+        if total == 0 { None } else { Some(total) },
     )
 }
 
