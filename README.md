@@ -30,9 +30,28 @@ models are open-weights, and no telemetry leaves the machine.
 > [!NOTE]
 > **Research prototype.** KIARA is under active development as a research
 > platform. Interfaces, data models and the UI change between revisions;
-> the system targets local, single-user operation and carries no warranty.
+> the system targets trusted-LAN operation (multi-user with shared data,
+coarse admin/user roles) and carries no warranty.
 > Results — generated geometry as well as instructions — must be reviewed
 > before use in production or manufacturing.
+
+## Research context & team
+
+KIARA is developed as a research project at **RWTH Aachen University**,
+investigating agentic LLM workflows for engineering tasks: how far can
+open-weights models carry verified CAD generation and assembly-instruction
+authoring — including the last mile onto AR glasses on the shop floor —
+without cloud dependencies?
+
+**Development**
+
+- **Maximilian Koch** — concept, architecture, implementation
+
+<!-- add project members / supervisors here — kept accurate rather than
+     exhaustive; the full contributor list lives in the git history -->
+
+Contributions, issues and feedback are welcome — see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Quickstart
 
@@ -40,15 +59,30 @@ Prerequisites: Docker with Compose, Python ≥ 3.11, `git`. Access to the
 GitLab repository (RWTH account or project membership) is required.
 
 ```bash
-git clone https://git.rwth-aachen.de/kiara/kiara-protoype/kiara-webservers/kiara_web_application/kiara_web_suite.git
-cd kiara_web_suite
+git clone <this-repository-url> kiara
+cd kiara
 ./scripts/start.sh        # or: make start
 ```
 
 The first run detects the GPU tier (MLX / CUDA / ROCm / none), installs the
 matching mesh adapter and starts the full stack — docker services plus the
-native mesh-server sidecar. Open **http://localhost:8080 → Settings** and
-configure an LLM provider; everything else works out of the box.
+native mesh-server sidecar. Open **http://localhost:8080** and sign in —
+on first start the system bootstraps the initial admin account:
+
+| account | username | password | change immediately |
+|---|---|---|---|
+| bootstrap admin | `admin` | `kiara-admin` | **yes — required** |
+
+> [!WARNING]
+> The bootstrap password exists exactly once per installation and only so a
+> fresh deployment is never locked out. Set a real password under
+> **Settings → Users → Change own password** right after the first login.
+> To choose the initial password yourself, export `KIARA_ADMIN_PASSWORD`
+> before the first start. Further users (roles `admin`/`user`) are managed
+> under Settings → Users; all project data is shared between users.
+
+Then open **Settings** and configure an LLM provider; everything else works
+out of the box.
 
 ```bash
 scripts/status.sh            # health of all components   (make status)
@@ -220,6 +254,22 @@ Details: **[docs/architecture.md](docs/architecture.md)** ·
 </table>
 
 Page-by-page documentation: **[docs/webgui-ux.md](docs/webgui-ux.md)**.
+
+### Interface modes, users & the AR loop
+
+- **Basic / advanced layout** — a persistent switch (nav footer or Settings,
+  per browser) collapses the interface to what a lay user needs for the
+  automatic guide flow: upload manual → generate → review → glasses. Jobs,
+  stats, library and the expert panels (spec/code/DFM/FEM) only exist in
+  advanced mode; deep links into expert pages redirect home in basic.
+- **Multi-user** — coarse roles (`admin` manages users/settings/system,
+  `user` does project work); all project data is shared. The AR sync
+  surface stays unauthenticated by design: the glasses are native LAN
+  clients without a browser session (trusted-network deployment).
+- **AR guide store** — the **Guides** page lists every assembly guide with
+  its CAS version and an on-glasses badge. Edits flow both ways: web edits
+  bump the version the glasses pull next sync, and guides pushed from the
+  headset appear in the same list — one store, two directions.
 
 ## MCP server
 
