@@ -221,9 +221,7 @@ async def patch_instance(
     if not v:
         raise HTTPException(404, "version not found")
     state, guide_dir = _guide_ctx(v)
-    inst = next(
-        (i for i in state.assembly.instances if (i.instance_id or i.part_id) == iid), None
-    )
+    inst = next((i for i in state.assembly.instances if (i.instance_id or i.part_id) == iid), None)
     if inst is None:
         raise HTTPException(404, "instance not found")
     if body.transform is not None:
@@ -549,9 +547,7 @@ async def rewrite_guide(
     runtime = await runtime_from_db_or_default()
     llm = make_llm(runtime)
     try:
-        out = await apply_rewrite(
-            state, audience=body.audience, language=body.language, llm=llm
-        )
+        out = await apply_rewrite(state, audience=body.audience, language=body.language, llm=llm)
     except Exception as exc:
         log.warning("guide.rewrite_failed", error=str(exc)[:300])
         raise HTTPException(502, f"rewrite failed: {str(exc)[:200]}") from exc
@@ -592,8 +588,12 @@ async def apply_variant(
     state.save(guide_dir)
     _regen_unity(state, guide_dir)
     await _republish_if_source(v, guide_dir)
-    return {"ok": True, "variant": body.key, "applied": applied,
-            "steps": [_step_out(s, state_umlaut_map(state)) for s in state.steps]}
+    return {
+        "ok": True,
+        "variant": body.key,
+        "applied": applied,
+        "steps": [_step_out(s, state_umlaut_map(state)) for s in state.steps],
+    }
 
 
 class GuideNoteIn(BaseModel):
@@ -695,15 +695,21 @@ def _resolve_ann_part(state: GuideState, raw_part: str) -> tuple[Any, Any]:
     if not raw_part:
         return None, None
     inst = next(
-        (i for i in state.assembly.instances
-         if (i.instance_id or i.part_id) == raw_part or i.part_id == raw_part),
+        (
+            i
+            for i in state.assembly.instances
+            if (i.instance_id or i.part_id) == raw_part or i.part_id == raw_part
+        ),
         None,
     )
     part = state.part_by_id(inst.part_id) if inst else state.part_by_id(raw_part)
     if part is not None and inst is None:
         inst = next(
-            (i for i in state.assembly.instances
-             if i.part_id == part.id and i.transform is not None),
+            (
+                i
+                for i in state.assembly.instances
+                if i.part_id == part.id and i.transform is not None
+            ),
             None,
         )
     return inst, part
@@ -778,9 +784,9 @@ def _patch_arrow_axis(
     if body.part_id is not None:
         _i, p = _resolve_ann_part(state, body.part_id)
         ann["part_id"] = p.id if p is not None else body.part_id
-    retargeted = int(ann.get("step", 0) or 0) != prev_step or str(
-        ann.get("part_id") or ""
-    ) != prev_pid
+    retargeted = (
+        int(ann.get("step", 0) or 0) != prev_step or str(ann.get("part_id") or "") != prev_pid
+    )
     if body.approach_axis is not None and len(body.approach_axis) == 3:
         v = _resolve_axis(body.approach_axis, None)
         if v is not None:

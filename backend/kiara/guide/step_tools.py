@@ -32,9 +32,13 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "user (≤140 chars, imperative, manual language).",
         {
             "number": _i("step number (manual order, 1-based)"),
-            "title": _s("imperative step title — a full instruction phrase like 'Adapter links oben schrauben', never a bare verb like 'Schrauben'"),
+            "title": _s(
+                "imperative step title — a full instruction phrase like 'Adapter links oben schrauben', never a bare verb like 'Schrauben'"
+            ),
             "text": _s("detailed INTERNAL step description"),
-            "display_text": _s("short AR-facing instruction (≤140 chars) in the manual's language with correct orthography — German umlauts ä/ö/ü/ß, never ae/oe/ue digraphs"),
+            "display_text": _s(
+                "short AR-facing instruction (≤140 chars) in the manual's language with correct orthography — German umlauts ä/ö/ü/ß, never ae/oe/ue digraphs"
+            ),
             "action_type": {
                 "type": "string",
                 "enum": _ACTION_TYPES,
@@ -64,9 +68,13 @@ SCHEMAS: dict[str, dict[str, Any]] = {
                     "type": "object",
                     "properties": {
                         "number": _i("step number (1-based)"),
-                        "title": _s("imperative step title — a full instruction phrase, never a bare verb"),
+                        "title": _s(
+                            "imperative step title — a full instruction phrase, never a bare verb"
+                        ),
                         "text": _s("detailed INTERNAL step description"),
-                        "display_text": _s("short AR-facing instruction (≤140 chars) in the manual's language with correct orthography — German umlauts ä/ö/ü/ß, never ae/oe/ue digraphs"),
+                        "display_text": _s(
+                            "short AR-facing instruction (≤140 chars) in the manual's language with correct orthography — German umlauts ä/ö/ü/ß, never ae/oe/ue digraphs"
+                        ),
                         "action_type": {"type": "string", "enum": _ACTION_TYPES},
                         "required_parts": _arr(_s("canonical part name"), "parts placed/used"),
                         "tools": _arr(_s("tool"), "tools needed"),
@@ -78,8 +86,12 @@ SCHEMAS: dict[str, dict[str, Any]] = {
                                 "properties": {
                                     "action": {"type": "string", "enum": _SUB_ACTIONS},
                                     "part": _s("part name/id"),
-                                    "target": _s("already-placed part/feature this part mates onto — include the manual's position qualifier ('linker unterer Stutzen', 'vormontierter Adapter unten'), '' only for the base part"),
-                                    "target2": _s("second mate when ONE part bridges two already-placed parts in ONE action (a coupler joining section A AND section B) — replaces a second place substep; '' otherwise"),
+                                    "target": _s(
+                                        "already-placed part/feature this part mates onto — include the manual's position qualifier ('linker unterer Stutzen', 'vormontierter Adapter unten'), '' only for the base part"
+                                    ),
+                                    "target2": _s(
+                                        "second mate when ONE part bridges two already-placed parts in ONE action (a coupler joining section A AND section B) — replaces a second place substep; '' otherwise"
+                                    ),
                                     "text": _s("internal detail"),
                                     "side": _s("left/right/top/bottom/front/back, '' if n/a"),
                                 },
@@ -91,7 +103,9 @@ SCHEMAS: dict[str, dict[str, Any]] = {
                             "type": "object",
                             "properties": {
                                 "page": _i("source page"),
-                                "figure_index": _i("1-based figure index on that page (from list_figures)"),
+                                "figure_index": _i(
+                                    "1-based figure index on that page (from list_figures)"
+                                ),
                             },
                         },
                     },
@@ -128,8 +142,12 @@ SCHEMAS: dict[str, dict[str, Any]] = {
             "step": _i("step number"),
             "action": {"type": "string", "enum": _SUB_ACTIONS},
             "part": _s("part name/id this sub-step acts on"),
-            "target": _s("already-placed part/feature it mates onto — include the manual's position qualifier where given; '' only for the base part"),
-            "target2": _s("second mate when this ONE part bridges two already-placed parts in ONE action; '' otherwise"),
+            "target": _s(
+                "already-placed part/feature it mates onto — include the manual's position qualifier where given; '' only for the base part"
+            ),
+            "target2": _s(
+                "second mate when this ONE part bridges two already-placed parts in ONE action; '' otherwise"
+            ),
             "text": _s("internal detail for the placement solver"),
             "side": _s("spatial hint: left/right/top/bottom/front/back, '' if n/a"),
         },
@@ -148,7 +166,9 @@ SCHEMAS: dict[str, dict[str, Any]] = {
             "action": {"type": "string", "enum": _SUB_ACTIONS},
             "part": _s("part name/id"),
             "target": _s("already-placed part/feature it mates onto"),
-            "target2": _s("second mate when this ONE part bridges two already-placed parts in ONE action"),
+            "target2": _s(
+                "second mate when this ONE part bridges two already-placed parts in ONE action"
+            ),
             "text": _s("internal detail"),
             "side": _s("spatial hint"),
         },
@@ -314,9 +334,7 @@ async def create_steps(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]
             # Update fields and REPLACE the sub-step list with the item's.
             res = await update_step(s, item)
             if not res.get("ok"):
-                errors.append(
-                    {"index": idx, "number": num0, "error": res.get("error")}
-                )
+                errors.append({"index": idx, "number": num0, "error": res.get("error")})
                 continue
             step = s.state.step_by_number(num0)
             step.sub_steps.clear()
@@ -594,11 +612,7 @@ def _done_guard(s: GuideToolSession) -> dict[str, Any] | None:
             res_errors.append(f"step {st.number}: {err}")
         if not st.source_pages:
             res_errors.append(f"step {st.number}: source_pages missing")
-        if (
-            st.action_type == "assembly"
-            and not st.sub_steps
-            and s.state.guide_mode != "blender"
-        ):
+        if st.action_type == "assembly" and not st.sub_steps and s.state.guide_mode != "blender":
             res_errors.append(f"step {st.number}: assembly step without sub_steps")
     if res_errors:
         return {

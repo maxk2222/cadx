@@ -45,7 +45,9 @@ def _ctx() -> MagicMock:
     return ctx
 
 
-def _sess(state: GuideState, mission: str = "assembly", executor=None, tmp_path=None) -> GuideToolSession:
+def _sess(
+    state: GuideState, mission: str = "assembly", executor=None, tmp_path=None
+) -> GuideToolSession:
     return GuideToolSession(
         _ctx(),
         mission=mission,
@@ -96,10 +98,14 @@ def test_render_assembly_executor_failure_is_not_nothing_placed(tmp_path) -> Non
     state = GuideState()
     state.parts.append(GuidePart(id="a", name="A", mesh_path=str(mesh)))
     state.assembly.instances.append(
-        AssemblyInstance(part_id="a", instance_id="a#1", transform=[[1, 0, 0, 0]] * 3 + [[0, 0, 0, 1]])
+        AssemblyInstance(
+            part_id="a", instance_id="a#1", transform=[[1, 0, 0, 0]] * 3 + [[0, 0, 0, 1]]
+        )
     )
     ex = MagicMock()
-    ex.render_assembly = AsyncMock(return_value={"ok": False, "error": "Permission denied: renders"})
+    ex.render_assembly = AsyncMock(
+        return_value={"ok": False, "error": "Permission denied: renders"}
+    )
     sess = _sess(state, executor=ex, tmp_path=tmp_path)
     res = asyncio.run(render_assembly(sess, {"step": 0}))
     assert res["ok"] is False
@@ -158,9 +164,7 @@ def test_find_matching_ports_flags_dead_and_suggests_other(tmp_path) -> None:
     state, _ = _dead_pair_state()
     sess = _sess(state, tmp_path=tmp_path)
     sess._dead_pair_counts[("casing#1", "rim_4")] = 3  # capped sink
-    res = asyncio.run(
-        find_matching_ports(sess, {"part_id": "hose", "target_part_id": "casing#1"})
-    )
+    res = asyncio.run(find_matching_ports(sess, {"part_id": "hose", "target_part_id": "casing#1"}))
     assert res["ok"] is True
     assert res["dead_fixed_ports"] == ["rim_4"]
     dead = [c for c in res["candidates"] if c.get("dead_end")]

@@ -1,16 +1,14 @@
 """deleting a guide must take its whole on-disk tree with it — the old
 suite's documented known bug was orphaned media files after delete."""
 
-from kiara.guides import mutation
-from kiara.guides.mutation import create_guide
-from kiara.guides.paths import guide_dir
-
-
 import asyncio
 
 import pytest
 
 from kiara.db.session import create_all
+from kiara.guides import mutation
+from kiara.guides.mutation import create_guide
+from kiara.guides.paths import guide_dir
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -22,7 +20,9 @@ def _db():
 def test_delete_removes_media_tree():
     import uuid
 
-    guide = create_guide({"guideId": uuid.uuid4().hex, "title": "cascade-test", "formatVersion": "1.0"})
+    guide = create_guide(
+        {"guideId": uuid.uuid4().hex, "title": "cascade-test", "formatVersion": "1.0"}
+    )
     gid = guide["guideId"]
     # simulate uploaded media + index as the sync surface would write them
     media = guide_dir(gid) / "images"

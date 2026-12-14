@@ -286,9 +286,7 @@ def main(workdir: Path | None = None) -> int:  # noqa: C901
     # deterministic anchor re-cut below. Any failure leaves OCC-only behavior.
     mesh_boolean = None
     _spec_features = (
-        ((anchors.get("spec") or {}).get("features") or [])
-        if isinstance(anchors, dict)
-        else []
+        ((anchors.get("spec") or {}).get("features") or []) if isinstance(anchors, dict) else []
     )
     # spec features also warrant the backend: spec_feature_rescue probes the
     # produced geometry (radial ring / tunnel checks) to rebuild declared
@@ -690,9 +688,7 @@ def main(workdir: Path | None = None) -> int:  # noqa: C901
         if _sfr is not None and mesh_boolean is not None:
             try:
                 _sp = (anchors or {}).get("spec") if isinstance(anchors, dict) else None
-                shape2, applied = _sfr.rescue_spec_features(
-                    shape, _sp, mesh_boolean, emit=print
-                )
+                shape2, applied = _sfr.rescue_spec_features(shape, _sp, mesh_boolean, emit=print)
                 if applied:
                     shape = shape2
                     solids = shape.solids()

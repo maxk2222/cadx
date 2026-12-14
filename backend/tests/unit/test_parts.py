@@ -144,7 +144,9 @@ async def test_versions_part_filter(client):
     p2 = (await client.post(f"/api/projects/{pid}/parts", json={"name": "b"})).json()
     await client.post(f"/api/projects/{pid}/generate", json={"prompt": "one", "part_id": p1["id"]})
     await client.post(f"/api/projects/{pid}/generate", json={"prompt": "two", "part_id": p1["id"]})
-    await client.post(f"/api/projects/{pid}/generate", json={"prompt": "three", "part_id": p2["id"]})
+    await client.post(
+        f"/api/projects/{pid}/generate", json={"prompt": "three", "part_id": p2["id"]}
+    )
 
     tree = (await client.get(f"/api/projects/{pid}/versions")).json()
     assert len(tree) == 3

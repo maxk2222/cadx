@@ -96,6 +96,8 @@ class Candidate:
             score,
             self.measured_feature_count,
         )
+
+
 @dataclass
 class RunOutcome:
     status: str = "failed"  # succeeded | needs_review | failed | waiting_for_input | cancelled
@@ -125,6 +127,8 @@ class RunOutcome:
     fallback_to_cad: bool = False  # mesh loop hard-failed on a dimensioned spec
     switch_requested: bool = False  # plateaued — try the next strategy approach
     art_dir: str | None = None  # winning attempt dir (T8.7) — topopt/export read artifacts here
+
+
 def _annotate_anchor_sources(
     findings: list[dict[str, Any]], anchors: dict[str, Any] | None
 ) -> None:
@@ -142,6 +146,8 @@ def _annotate_anchor_sources(
         m = re.match(r"hole\s+(\S+)", str(f.get("feature") or ""))
         if m and m.group(1) in src_by_idx:
             f["anchor_source"] = src_by_idx[m.group(1)]
+
+
 def _clean_losing_attempts(ctx: AgentCtx, keep_rel: str | None) -> int:
     """Drop sibling attempt dirs that lost the bake-off — each keeps ~3MB
     of renders/STLs the promoted copies at version root already cover.
@@ -164,6 +170,8 @@ def _clean_losing_attempts(ctx: AgentCtx, keep_rel: str | None) -> int:
     if removed:
         log.info("agent.attempt_cleanup", removed=removed, kept=keep_rel)
     return removed
+
+
 def _copy_best_artifacts(
     ctx: AgentCtx, iteration: int, exec_result: dict[str, Any]
 ) -> dict[str, str]:
@@ -198,6 +206,8 @@ def _copy_best_artifacts(
         bom_path.write_text(json.dumps(exec_result["bom"], indent=2), encoding="utf-8")
         out["bom_json"] = storage.relpath(bom_path)
     return out
+
+
 def _copy_fem_artifacts(ctx: AgentCtx, iteration: int) -> dict[str, str]:
     """Copy fem/ + topopt/ iteration outputs to the version root."""
     it_dir = storage.iteration_dir(ctx.project_id, ctx.version_id, iteration)
@@ -214,6 +224,8 @@ def _copy_fem_artifacts(ctx: AgentCtx, iteration: int) -> dict[str, str]:
                 shutil.copy2(f, dst)
                 out[f"fem:{f.stem}"] = storage.relpath(dst)
     return out
+
+
 def _copy_mesh_artifacts(
     project_id: Any, version_id: Any, iteration: int, art_dir: str | None = None
 ) -> dict[str, str]:
@@ -240,9 +252,13 @@ def _copy_mesh_artifacts(
         elif dst.exists():
             out[key] = storage.relpath(dst)
     return out
+
+
 def _multi_solid(exec_result: dict[str, Any] | None) -> bool:
     """Deterministic hard gate: specs describe one joined part."""
     return int(((exec_result or {}).get("analysis") or {}).get("solid_count") or 1) > 1
+
+
 def _resolve_issue_conflicts(
     issues: list[dict[str, Any]], spec: PartSpec | None
 ) -> list[dict[str, Any]]:
@@ -302,6 +318,8 @@ def _resolve_issue_conflicts(
             }
         )
     return out
+
+
 def _verify_spec_issue(
     exec_result: dict[str, Any] | None, *, stage: str | None = None
 ) -> dict[str, Any] | None:
@@ -320,10 +338,14 @@ def _verify_spec_issue(
         "stage": stage,
         "report": report,
     }
+
+
 def _write_mesh_json(project_id: Any, version_id: Any, info: dict[str, Any]) -> None:
     mesh_dir = storage.ensure(storage.version_dir(project_id, version_id) / "mesh")
     clean_info = {k: v for k, v in info.items() if not k.startswith("_")}
     (mesh_dir / "mesh.json").write_text(json.dumps(clean_info, indent=2), encoding="utf-8")
+
+
 def build_issues(
     critique: Critique | None,
     dim_issues: list[str],
@@ -399,6 +421,8 @@ def build_issues(
                 sev = "minor" if mesh_derived and w.get("code") == "overhang" else "major"
                 issues.append({"source": "dfm", "severity": sev, "what": w["message"]})
     return _resolve_issue_conflicts(issues, spec)[:12]
+
+
 def compare_dims(
     spec: PartSpec, analysis: dict[str, Any], tol_pct: float, tol_mm: float
 ) -> list[str]:
@@ -437,6 +461,8 @@ def compare_dims(
             "(proud ribs widen the part past the stated width/length)"
         )
     return issues
+
+
 log = get_logger(__name__)
 _LIGHTWEIGHT_RE = re.compile(
     r"leichtbau|lightweight|topolog|material\s+spar|save material|weight sav|reduce weight",
@@ -457,9 +483,7 @@ _FEM_SMOKE_TIMEOUT_S = (
 # in, so the kwarg stays unsent (same contract the signature probe enforced,
 # but without introspecting callables at import time)
 _CRITIQUE_PREV_ISSUES = bool(getattr(critique_step, "ACCEPTS_PREV_ISSUES", False))
-_FEM_LIGHTWEIGHT_KW = bool(
-    getattr(fem_feedback_lines, "ACCEPTS_LIGHTWEIGHT_REQUESTED", False)
-)
+_FEM_LIGHTWEIGHT_KW = bool(getattr(fem_feedback_lines, "ACCEPTS_LIGHTWEIGHT_REQUESTED", False))
 _ISSUE_FEATURE_RE = re.compile(r"hole|bore|slot|boss|rib|gusset|fillet|chamfer|pocket|insert", re.I)
 _ISSUE_NEGATION_RE = re.compile(
     r"\b(?:remove|delete|drop|extra|spurious|phantom|superfluous|"

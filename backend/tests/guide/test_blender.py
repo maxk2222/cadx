@@ -68,9 +68,7 @@ class _FakeServer:
                         ).encode()
                     else:
                         result = self.handler(cmd)
-                        reply = json.dumps(
-                            {"status": "success", "result": result}
-                        ).encode()
+                        reply = json.dumps({"status": "success", "result": result}).encode()
                     if self.split_replies > 1:
                         step = max(1, len(reply) // self.split_replies)
                         for i in range(0, len(reply), step):
@@ -185,16 +183,11 @@ def test_build_instances_bindings():
     sess = _sess(Path("/tmp/x"), parts=[_part("pipe"), _part("elbow")])
     ident = [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)]
     objects = {
-        "TubeA": {"part": "pipe", "inst": "", "step": 3, "premount": False,
-                  "matrix": ident},
-        "TubeB": {"part": "pipe", "inst": "pipe#9", "step": 0, "premount": True,
-                  "matrix": ident},
-        "Elbow.001": {"part": "elbow", "inst": "", "step": 4, "premount": False,
-                      "matrix": ident},
-        "Stray": {"part": "nope", "inst": "", "step": 1, "premount": False,
-                  "matrix": ident},
-        "BadMat": {"part": "pipe", "inst": "", "step": 1, "premount": False,
-                   "matrix": [[0.0]]},
+        "TubeA": {"part": "pipe", "inst": "", "step": 3, "premount": False, "matrix": ident},
+        "TubeB": {"part": "pipe", "inst": "pipe#9", "step": 0, "premount": True, "matrix": ident},
+        "Elbow.001": {"part": "elbow", "inst": "", "step": 4, "premount": False, "matrix": ident},
+        "Stray": {"part": "nope", "inst": "", "step": 1, "premount": False, "matrix": ident},
+        "BadMat": {"part": "pipe", "inst": "", "step": 1, "premount": False, "matrix": [[0.0]]},
     }
     insts, per_step, counts, errors = blender_tools._build_instances(sess, objects)
     assert len(insts) == 3  # Stray (unknown part) + BadMat (matrix) rejected
@@ -220,8 +213,11 @@ def _inst(iid: str, pid: str, x: float = 0.0, step: int = 1, premount=False):
     t = [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)]
     t[0][3], t[1][3], t[2][3] = x, 0.0, 0.0
     return AssemblyInstance(
-        part_id=pid, instance_id=iid, transform=t,
-        placed_in_step=step, premounted=premount,
+        part_id=pid,
+        instance_id=iid,
+        transform=t,
+        placed_in_step=step,
+        premounted=premount,
     )
 
 
@@ -259,9 +255,11 @@ async def test_scene_gate_blockers(tmp_path, monkeypatch):
 
     class FakeClient:
         def execute_code(self, code, **kw):
-            return '__KIARA__{"Obj": {"part": "casing", "step": 1, "matrix": ' + \
-                json.dumps([[1.0 if i == j else 0.0 for j in range(4)]
-                            for i in range(4)]) + "}}"
+            return (
+                '__KIARA__{"Obj": {"part": "casing", "step": 1, "matrix": '
+                + json.dumps([[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)])
+                + "}}"
+            )
 
     monkeypatch.setattr(blender_client, "get_client", lambda: FakeClient())
     blockers, manifest = await blender_check.run_scene_gate(sess)
@@ -278,8 +276,10 @@ async def test_scene_gate_blockers(tmp_path, monkeypatch):
 @pytest.mark.asyncio
 async def test_scene_gate_unreachable(tmp_path, monkeypatch):
     sess = _sess(tmp_path)
+
     def boom():
         raise BlenderError("Blender MCP not reachable")
+
     monkeypatch.setattr(blender_client, "get_client", boom)
     blockers, manifest = await blender_check.run_scene_gate(sess)
     assert manifest["reachable"] is False
@@ -305,12 +305,18 @@ async def test_scene_gate_buried_blocker(tmp_path, monkeypatch):
     ident = [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)]
     scene = {
         "C": {"part": "casing", "step": 0, "premount": True, "matrix": ident},
-        "N": {"part": "nut", "step": 1, "premount": False,
-              "matrix": ident},  # same origin -> 100% inside casing
+        "N": {
+            "part": "nut",
+            "step": 1,
+            "premount": False,
+            "matrix": ident,
+        },  # same origin -> 100% inside casing
     }
+
     class FakeClient:
         def execute_code(self, code, **kw):
             return "__KIARA__" + json.dumps(scene)
+
     monkeypatch.setattr(blender_client, "get_client", lambda: FakeClient())
     blockers, manifest = await blender_check.run_scene_gate(sess)
     assert any("solid" in b for b in blockers)
@@ -360,8 +366,20 @@ def test_build_tool_allowlist():
     schemas = merged_schemas()
     handlers = merged_handlers()
     for name in allow:
-        assert name in schemas or name.startswith(("get_", "list_", "read_",
-            "append_", "write_", "clear_", "add_", "ask_", "done_", "assign_")), name
+        assert name in schemas or name.startswith(
+            (
+                "get_",
+                "list_",
+                "read_",
+                "append_",
+                "write_",
+                "clear_",
+                "add_",
+                "ask_",
+                "done_",
+                "assign_",
+            )
+        ), name
     for bt in blender_tools.SCHEMAS:
         assert bt in schemas and bt in handlers
 
@@ -369,9 +387,7 @@ def test_build_tool_allowlist():
 def test_unit_preamble_enforced(fake_server):
     """Every exec call carries the mm contract preamble automatically."""
     captured = []
-    srv = fake_server(
-        handler=lambda c: captured.append(c) or {"executed": True, "result": ""}
-    )
+    srv = fake_server(handler=lambda c: captured.append(c) or {"executed": True, "result": ""})
     c = BlenderClient("127.0.0.1", srv.port)
     c.execute_code(blender_tools._UNIT_PREAMBLE + "pass")
     assert "scale_length" in captured[0]["params"]["code"]
@@ -407,14 +423,22 @@ def test_sync_auto_registers_tagged_parts(tmp_path, monkeypatch):
     sess = _sess(tmp_path, parts=[_part("casing")])
     ident = [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)]
     objects = {
-        "CasingObj": {"part": "casing", "inst": "", "step": 0,
-                      "premount": True, "matrix": ident},
-        "ElbowM": {"part": "elbow", "inst": "elbow#1", "step": 3,
-                   "premount": False, "matrix": ident},
-        "ElbowFlange": {"part": "elbow", "inst": "elbow#1", "step": 3,
-                        "premount": False, "matrix": ident},
-        "CtxThing": {"part": "dichtring", "inst": "", "step": 0,
-                     "premount": True, "matrix": ident},
+        "CasingObj": {"part": "casing", "inst": "", "step": 0, "premount": True, "matrix": ident},
+        "ElbowM": {
+            "part": "elbow",
+            "inst": "elbow#1",
+            "step": 3,
+            "premount": False,
+            "matrix": ident,
+        },
+        "ElbowFlange": {
+            "part": "elbow",
+            "inst": "elbow#1",
+            "step": 3,
+            "premount": False,
+            "matrix": ident,
+        },
+        "CtxThing": {"part": "dichtring", "inst": "", "step": 0, "premount": True, "matrix": ident},
     }
     sess.state.context_names = ["Dichtring"]
 
@@ -541,9 +565,7 @@ def test_overlap_insertion_joint_warns_not_blocks(tmp_path):
     assert blockers == [], blockers
     solid = manifest["overlaps"][0].get("solid_fraction")
     assert (
-        blender_check._SOLID_BURY_WARN_FRACTION
-        <= solid
-        < blender_check._SOLID_BURY_BLOCK_FRACTION
+        blender_check._SOLID_BURY_WARN_FRACTION <= solid < blender_check._SOLID_BURY_BLOCK_FRACTION
     ), solid
     assert any("adapter#1" in w for w in manifest["warnings"])
 
@@ -582,9 +604,7 @@ def test_forced_checkpoint_syncs_and_resets(tmp_path, monkeypatch):
             Path(path).write_bytes(b"glb")
 
     monkeypatch.setattr(blender_client, "get_client", lambda: FakeClient())
-    sess.tool_log = [{"name": "blender_exec"}] * (
-        blender_tools._CHECKPOINT_ESCALATE + 5
-    )
+    sess.tool_log = [{"name": "blender_exec"}] * (blender_tools._CHECKPOINT_ESCALATE + 5)
 
     res = asyncio.run(blender_tools.blender_exec(sess, {"code": "print('x')"}))
     assert "auto_checkpoint" in res
@@ -628,8 +648,8 @@ def test_audit_blender_touch_graph_exempts_joints(tmp_path):
     ]
     sess.state.assembly.instances = [
         _inst("pipe#1", "pipe", x=0.0),
-        _inst("adapter#1", "adapter", x=10.0),   # AABB inside pipe's box
-        _inst("floaty#1", "floaty", x=400.0),    # touches nothing
+        _inst("adapter#1", "adapter", x=10.0),  # AABB inside pipe's box
+        _inst("floaty#1", "floaty", x=400.0),  # touches nothing
     ]
     audit = assembly_tools.joint_geometry_audit(sess)
     assert audit["buried_instances"] == [], audit["buried_instances"]

@@ -91,8 +91,17 @@ def ar_status_of(v: Any) -> str:
 
 def _guide_tree(guide_id: str) -> Path:
     root = guide_dir(guide_id)
-    for sub in ("cad_models", "images", "videos", "audio", "hands", "media",
-                "output/media", "output/ar_guide_generation", "instruction"):
+    for sub in (
+        "cad_models",
+        "images",
+        "videos",
+        "audio",
+        "hands",
+        "media",
+        "output/media",
+        "output/ar_guide_generation",
+        "instruction",
+    ):
         (root / sub).mkdir(parents=True, exist_ok=True)
     return root
 
@@ -192,10 +201,7 @@ def _write_internal_artifact(state: Any, guide_id: str) -> Path | None:
         src = alt if alt.is_file() else None
     if src is None:
         return None
-    dst = (
-        guide_dir(guide_id)
-        / "output" / "ar_guide_generation" / "unity_guide.json"
-    )
+    dst = guide_dir(guide_id) / "output" / "ar_guide_generation" / "unity_guide.json"
     dst.parent.mkdir(parents=True, exist_ok=True)
     try:
         shutil.copyfile(src, dst)

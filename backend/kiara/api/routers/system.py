@@ -156,7 +156,6 @@ async def stack_restart(service: str):
     if service not in _RESTARTABLE_SERVICES:
         raise HTTPException(
             400,
-            f"unknown or unhealable service {service!r} "
-            f"(allowed: {sorted(_RESTARTABLE_SERVICES)})",
+            f"unknown or unhealable service {service!r} (allowed: {sorted(_RESTARTABLE_SERVICES)})",
         )
     return await _call("POST", f"/v1/stack/restart/{service}", timeout_s=200.0)

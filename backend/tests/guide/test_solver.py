@@ -258,15 +258,15 @@ def test_union_containment_matches_reference() -> None:
         assert got == pytest.approx(_union_containment_ref(mn, mx, others))
     # edge cases
     assert solver.union_containment(np.zeros(3), np.ones(3), []) == 0.0
-    assert (
-        solver.union_containment(np.zeros(3), np.zeros(3), [(np.zeros(3), np.ones(3))]) == 0.0
-    )
+    assert solver.union_containment(np.zeros(3), np.zeros(3), [(np.zeros(3), np.ones(3))]) == 0.0
     assert solver.union_containment(np.zeros(3), np.ones(3), [(np.zeros(3), np.ones(3))]) == 1.0
     # overlap between two 'others' counts a shared region once
     half = solver.union_containment(
         np.zeros(3), np.ones(3), [(np.full(3, 0.5), np.ones(3)), (np.full(3, 0.75), np.ones(3))]
     )
-    assert half == pytest.approx(_union_containment_ref(np.zeros(3), np.ones(3), [(np.full(3, 0.5), np.ones(3))]))
+    assert half == pytest.approx(
+        _union_containment_ref(np.zeros(3), np.ones(3), [(np.full(3, 0.5), np.ones(3))])
+    )
 
 
 def test_disconnected_premounted_instances_are_roots() -> None:
@@ -293,9 +293,7 @@ def test_disconnected_premounted_instances_are_roots() -> None:
     lost = solver.disconnected_instances(boxes, pairs, ids)
     assert {r["instance"] for r in lost} == {"adapter#1", "elbow#1", "pipe#1", "debris#1"}
     # with adapter#1 as premounted root only the true debris remains
-    lost = solver.disconnected_instances(
-        boxes, pairs, ids, extra_roots={"adapter#1"}
-    )
+    lost = solver.disconnected_instances(boxes, pairs, ids, extra_roots={"adapter#1"})
     assert {r["instance"] for r in lost} == {"debris#1"}
 
 
@@ -343,11 +341,14 @@ def test_step_caption_pos() -> None:
     top = _part("top", [], bbox=((-5, -5, 0), (5, 5, 10)))
     parts = {"base": base, "top": top}
     i_base = AssemblyInstance(
-        instance_id="base#1", part_id="base",
-        transform=np.eye(4).tolist(), placed_in_step=1,
+        instance_id="base#1",
+        part_id="base",
+        transform=np.eye(4).tolist(),
+        placed_in_step=1,
     )
     i_top = AssemblyInstance(
-        instance_id="top#1", part_id="top",
+        instance_id="top#1",
+        part_id="top",
         transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 20], [0, 0, 0, 1]],
         placed_in_step=2,
     )

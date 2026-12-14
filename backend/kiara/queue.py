@@ -361,9 +361,7 @@ async def agent_startup(ctx: dict[str, Any]) -> None:
     ctx["bg_tasks"].append(asyncio.create_task(_sweep_loop(ctx), name="queue-sweeper"))
 
 
-async def _sweep_orphaned_executor_tasks(
-    ctx: dict[str, Any], func_names: frozenset[str]
-) -> None:
+async def _sweep_orphaned_executor_tasks(ctx: dict[str, Any], func_names: frozenset[str]) -> None:
     """Drop `arq:in-progress:` markers left by a dead executor worker.
 
     A cad/cad-light restart orphans in-flight arq tasks: the marker lives for
@@ -386,9 +384,7 @@ async def _sweep_orphaned_executor_tasks(
     try:
         cursor = 0
         while True:
-            cursor, keys = await redis.scan(
-                cursor, match="arq:in-progress:*", count=200
-            )
+            cursor, keys = await redis.scan(cursor, match="arq:in-progress:*", count=200)
             for key in keys:
                 if isinstance(key, bytes):
                     key = key.decode()
@@ -440,16 +436,12 @@ async def cad_startup(ctx: dict[str, Any]) -> None:
 async def cadlight_startup(ctx: dict[str, Any]) -> None:
     """CadLightWorkerSettings (queue ``cad-light``) startup — sweeps the
     light lane's orphans only, never the serial cad lane's."""
-    await _cad_startup(
-        ctx, frozenset(f.__name__ for f in CadLightWorkerSettings.functions)
-    )
+    await _cad_startup(ctx, frozenset(f.__name__ for f in CadLightWorkerSettings.functions))
 
 
 async def cadfem_startup(ctx: dict[str, Any]) -> None:
     """CadFemWorkerSettings (queue ``cad-fem``) startup — sweeps fem orphans."""
-    await _cad_startup(
-        ctx, frozenset(f.__name__ for f in CadFemWorkerSettings.functions)
-    )
+    await _cad_startup(ctx, frozenset(f.__name__ for f in CadFemWorkerSettings.functions))
 
 
 async def worker_shutdown(ctx: dict[str, Any]) -> None:

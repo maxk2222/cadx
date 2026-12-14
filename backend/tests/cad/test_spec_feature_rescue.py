@@ -276,7 +276,7 @@ def test_keyway_rescue_idempotent_and_side_aware():
     from OCP.gp import gp_Pnt
 
     hub = _hub(keyway=True)
-    out, applied = sfr.rescue_keyway_slots(hub, _prop_spec()["features"], mesh_boolean)
+    _out, applied = sfr.rescue_keyway_slots(hub, _prop_spec()["features"], mesh_boolean)
     assert applied == []  # realized slot — probe reads void, no cut
     feats = _prop_spec()["features"]
     feats[1] = {**feats[1], "position": "in bore wall on -x side, full height"}
@@ -288,5 +288,5 @@ def test_keyway_rescue_idempotent_and_side_aware():
 def test_keyway_rescue_skips_when_bore_missing():
     hub = _hub(keyway=False)
     feats = [f for f in _prop_spec()["features"] if f["type"] == "keyway_slot"]
-    out, applied = sfr.rescue_keyway_slots(hub, feats, mesh_boolean)
+    _out, applied = sfr.rescue_keyway_slots(hub, feats, mesh_boolean)
     assert applied == []  # no host bore — nothing to hang the keyway on

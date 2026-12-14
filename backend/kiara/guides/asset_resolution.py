@@ -25,7 +25,9 @@ def _is_photo_object(obj: dict) -> bool:
 
 def _is_video_voice_or_hand_object(obj: dict) -> bool:
     prefab_lower = (obj.get("prefabName") or "").strip().lower()
-    is_flagged = (obj.get("isVideo") is True) or (obj.get("isAudio") is True) or (obj.get("isHand") is True)
+    is_flagged = (
+        (obj.get("isVideo") is True) or (obj.get("isAudio") is True) or (obj.get("isHand") is True)
+    )
     return is_flagged or prefab_lower.startswith(VIDEO_VOICE_HAND_PREFAB_PREFIXES)
 
 
@@ -59,10 +61,12 @@ def hydrate_missing_model_paths(doc_to_set: dict) -> dict:
     """
     records = list_store_assets()
     records_by_id = {record["assetId"].lower(): record for record in records}
-    records_by_prefab = {record["prefabName"]: record for record in records if record.get("prefabName")}
+    records_by_prefab = {
+        record["prefabName"]: record for record in records if record.get("prefabName")
+    }
 
-    for step in (doc_to_set.get("steps") or []):
-        for obj in (step.get("objects") or []):
+    for step in doc_to_set.get("steps") or []:
+        for obj in step.get("objects") or []:
             if _is_video_voice_or_hand_object(obj):
                 continue
 
@@ -96,7 +100,9 @@ def hydrate_missing_model_paths(doc_to_set: dict) -> dict:
                 continue
 
             record = records_by_prefab.get(prefab_without_clone(prefab))
-            if record is not None and not _PER_GUIDE_CAD_LOCATION.search(str(obj.get("modelLocation") or "")):
+            if record is not None and not _PER_GUIDE_CAD_LOCATION.search(
+                str(obj.get("modelLocation") or "")
+            ):
                 obj["assetId"] = record["assetId"]
                 obj["authoredHash"] = record["currentHash"]
                 _apply_store_record(obj, record)
@@ -135,7 +141,7 @@ def resolve_generated_models(
     store_names = {record["displayName"].casefold(): record for record in list_store_assets()}
 
     for step in steps:
-        for obj in (step.get("objects") or []):
+        for obj in step.get("objects") or []:
             if obj.get("is3DModel") is not True or obj.get("isTextField") is True:
                 continue
             if _is_photo_object(obj) or _is_video_voice_or_hand_object(obj):

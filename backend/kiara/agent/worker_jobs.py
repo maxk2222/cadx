@@ -250,8 +250,12 @@ def make_emit(
         pending_log.clear()
         step, iteration = last_pos
         persisted = await _emit_write_db(
-            job_id, step=step, iteration=iteration, progress=progress,
-            live=live, log_text=text,
+            job_id,
+            step=step,
+            iteration=iteration,
+            progress=progress,
+            live=live,
+            log_text=text,
         )
         if persisted is not None:
             job_progress = persisted
@@ -692,7 +696,9 @@ async def run_agent_job(ctx: dict[str, Any], payload: dict[str, Any]) -> dict[st
             parent_ctx = _parent_ctx(version, parent)
 
             mode = "edit" if job.type == JobType.edit else "generate"
-            gen_mode = version.gen_mode or settings.gen_mode or runtime_settings.agent_default_gen_mode
+            gen_mode = (
+                version.gen_mode or settings.gen_mode or runtime_settings.agent_default_gen_mode
+            )
             # hybrid edit keeps the parent's solid unless the user asked for regeneration
             regenerate_mesh = bool(job.resume_state and job.resume_state.get("regenerate_mesh"))
             if mode == "edit" and gen_mode in ("auto", "mesh", "hybrid"):
@@ -990,8 +996,7 @@ async def run_guide_job(ctx: dict[str, Any], payload: dict[str, Any]) -> dict[st
                 # while the run was still going upgrades it to shippable
                 status=(
                     "succeeded"
-                    if outcome.status == "succeeded"
-                    or version.guide_passed_at is not None
+                    if outcome.status == "succeeded" or version.guide_passed_at is not None
                     else outcome.status
                 ),
                 # translated child versions publish under their own
@@ -1479,9 +1484,7 @@ async def run_meshgen_job(ctx: dict[str, Any], payload: dict[str, Any]) -> dict[
                 job_id=str(job_id),
             )
             try:
-                gen_result = await mesh_client.generate(
-                    req, on_progress, should_abort=check_cancel
-                )
+                gen_result = await mesh_client.generate(req, on_progress, should_abort=check_cancel)
             except Exception as e:
                 msg = str(e) or "mesh generation failed"
                 return await _fail(msg, cancelled="cancel" in msg.lower())
@@ -3312,9 +3315,7 @@ def _make_llm(
     caps_cb: Any = None,
     should_abort: Callable[[], Awaitable[bool]] | None = None,
 ) -> LLMClient:
-    return make_llm(
-        runtime, backend=backend, caps=caps, caps_cb=caps_cb, should_abort=should_abort
-    )
+    return make_llm(runtime, backend=backend, caps=caps, caps_cb=caps_cb, should_abort=should_abort)
 
 
 def _copy_best_artifacts_ctxless(

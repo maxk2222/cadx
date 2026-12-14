@@ -1004,6 +1004,8 @@ _ENTRY_FACE_RE = re.compile(
     r"(?:(?<![\w])([+-][xyz])(?![\w])|\b(top|bottom|upper|lower|front|back|rear|left|right)\b)",
     re.I,
 )
+
+
 def _entry_faces(text: str) -> set[str]:
     out: set[str] = set()
     for m in _ENTRY_FACE_RE.finditer(text or ""):

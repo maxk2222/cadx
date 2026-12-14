@@ -181,7 +181,7 @@ async def test_stream_400_still_not_retried(monkeypatch):
     _patch_transport(monkeypatch, handler)
     monkeypatch.setattr(client_mod.asyncio, "sleep", _instant_sleep())
     c = _mk()
-    with pytest.raises(Exception):
+    with pytest.raises(client_mod.LLMError):
         await c.chat("code", [{"role": "user", "content": "hi"}])
     assert len(calls) <= 3  # 400 → non-stream fallback path, no 5xx retry loop
 

@@ -77,6 +77,8 @@ def _attempt_history(entries: list[str], keep: int = 6) -> str:
     lines = ["PREVIOUS ATTEMPTS this job — edits already tried, do NOT repeat them:"]
     lines += ["  " + e for e in entries[-keep:]]
     return "\n".join(lines)
+
+
 def _exec_error_signature(exec_result: dict[str, Any]) -> str:
     """Job-wide exec-failure signature: errordiag category + the last error
     line with numbers normalised — the same root cause counts as one
@@ -92,6 +94,8 @@ def _exec_error_signature(exec_result: dict[str, Any]) -> str:
     norm = re.sub(r"0x[0-9a-fA-F]+|\d+(?:\.\d+)?", "#", last)
     norm = re.sub(r"\s+", " ", norm)
     return f"{cat}:{norm[:160]}"
+
+
 def _exec_payload(
     ctx: AgentCtx,
     code: str,
@@ -167,6 +171,8 @@ def _exec_payload(
     if anchors:
         payload["anchors"] = anchors
     return payload
+
+
 def _export_lost_holes(
     preview_groups: list[dict[str, Any]],
     export_groups: list[dict[str, Any]],
@@ -197,6 +203,8 @@ def _export_lost_holes(
         if not kept:
             lost.append(f"Ø{dia:g}/{ax or '?'}x{int(g.get('count') or 1)}")
     return lost
+
+
 def _has_degenerate_case(fem_res: dict[str, Any]) -> bool:
     """A solved case reporting sf > _FEM_DEGENERATE_SF verifies nothing — the
     declared load barely stresses the part (marine propeller r25: a 0.1 MPa
@@ -207,6 +215,8 @@ def _has_degenerate_case(fem_res: dict[str, Any]) -> bool:
         return False
     cases = ((fem_res.get("fem") or {}).get("cases")) or []
     return any((c.get("safety_factor") or 0.0) > _FEM_DEGENERATE_SF for c in cases)
+
+
 def _has_unsolvable_case(fem_res: dict[str, Any]) -> bool:
     """The fem smoke returned ok but at least one declared case reported no
     solvable result — a spec-declaration defect (regions resolving to zero
@@ -216,6 +226,8 @@ def _has_unsolvable_case(fem_res: dict[str, Any]) -> bool:
         return False
     cases = ((fem_res.get("fem") or {}).get("cases")) or []
     return any(c.get("safety_factor") is None for c in cases)
+
+
 def _issue_source_rollup(issues: list[dict[str, Any]], *, exclude: set[str] | None = None) -> str:
     """`{source}:{count}` rollup over the actionable issue list — the same
     filter the improve step applies (no measurement-artifact / infra
@@ -232,15 +244,21 @@ def _issue_source_rollup(issues: list[dict[str, Any]], *, exclude: set[str] | No
             continue
         counts[src] = counts.get(src, 0) + 1
     return ", ".join(f"{s}:{n}" for s, n in sorted(counts.items()))
+
+
 def _log_attempt(log_entries: list[str], prefix: str, old: str, new: str) -> None:
     """Record one applied code change (bounded diffstat, capped log)."""
     diff = diff_summary(old, new, 4).replace("\n", "; ")
     log_entries.append(f"{prefix}: {diff[:200]}")
     del log_entries[:-12]
+
+
 def _measurement_authoritative(ctx: AgentCtx) -> bool:
     """True when at least one measurement was taken from an explicitly
     labelled plan view with clean quality (set by the measure step)."""
     return any(bool(m.get("authoritative")) for m in (ctx.measurements or {}).values())
+
+
 def _note_exec_error(sig_counts: dict[str, int], sig: str) -> bool:
     """Increment the job-wide signature tally; True once `sig` has been seen
     twice or more — the caller's cue to switch the repair to full_code."""
@@ -248,6 +266,8 @@ def _note_exec_error(sig_counts: dict[str, int], sig: str) -> bool:
         return False
     sig_counts[sig] = sig_counts.get(sig, 0) + 1
     return sig_counts[sig] >= 2
+
+
 def _params_vs_spec(
     spec: PartSpec, literal_params: dict[str, Any], *, mode: str = "cad"
 ) -> list[dict[str, Any]]:
@@ -281,6 +301,8 @@ def _params_vs_spec(
                 }
             )
     return issues
+
+
 def _regression_critique(best: Candidate | None, analysis: dict[str, Any]) -> Critique | None:
     """Deterministic rebuild-collapse verdict — skips the vision critique.
 
@@ -327,6 +349,8 @@ def _regression_critique(best: Candidate | None, analysis: dict[str, Any]) -> Cr
             )
         ],
     )
+
+
 def _repair_error_history(sig_counts: dict[str, int], attempts: int) -> str:
     """Deterministic 'error memory' for the repair context — the distinct
     exec-error signatures seen this job and how often each repeated
@@ -341,6 +365,8 @@ def _repair_error_history(sig_counts: dict[str, int], attempts: int) -> str:
         "reproduces the same signature; change strategy"
     )
     return "\n".join(lines)
+
+
 def _resolve_patch(
     base_code: str, resp: PatchResponse, patch_mode: str
 ) -> tuple[str | None, list[str]]:
@@ -358,6 +384,8 @@ def _resolve_patch(
             return check.code or resp.full_code, errors
         errors = [*errors, "full_code also fails contract: " + "; ".join(check.errors[:4])]
     return None, errors
+
+
 async def _run_cad(  # noqa: C901
     ctx: AgentCtx,
     outcome: RunOutcome,
@@ -1591,6 +1619,8 @@ async def _run_cad(  # noqa: C901
     outcome.artifacts = artifacts
     outcome.usage = dict(getattr(ctx.llm, "total_usage", {}))
     return outcome
+
+
 def _select_best_candidate(
     best: Candidate | None,
     best_issues: list[dict[str, Any]],
@@ -1600,6 +1630,8 @@ def _select_best_candidate(
     if best is None or candidate.rank > best.rank:
         return candidate, candidate_issues
     return best, best_issues
+
+
 def _session_render_existing_fn(ctx: AgentCtx, iteration: int, attempt: Any):
     """render_model fast path: render PNGs from the mesh.stl a previous
     exec already produced — no sandbox rerun. The session only calls this
@@ -1611,6 +1643,8 @@ def _session_render_existing_fn(ctx: AgentCtx, iteration: int, attempt: Any):
         return ctx.executor.execute(payload)
 
     return run
+
+
 def _session_render_fn(ctx: AgentCtx, iteration: int, attempt: Any):
     """render_model callback: same sandbox run as verify but through the FULL
     pipeline — the point is the contact-sheet image (verify runs light)."""
@@ -1621,6 +1655,8 @@ def _session_render_fn(ctx: AgentCtx, iteration: int, attempt: Any):
         )
 
     return run
+
+
 def _session_verify_fn(ctx: AgentCtx, iteration: int, attempt: Any):
     """verify-tool callback: execute session buffer code in the sandbox.
 

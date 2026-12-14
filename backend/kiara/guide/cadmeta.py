@@ -140,9 +140,7 @@ def _loop_circle(mesh, loop: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]
     return ctr, normal, r
 
 
-def _bore_measure(
-    mesh, center: np.ndarray, axis: np.ndarray, lip_r: float
-) -> tuple[float, float]:
+def _bore_measure(mesh, center: np.ndarray, axis: np.ndarray, lip_r: float) -> tuple[float, float]:
     """Probe the bore with rings of inward rays: the closest hit across
     all rings is the SEAT depth (a nut face / socket shoulder / bore
     bottom); `inner_r` is the largest ring radius that still reaches the

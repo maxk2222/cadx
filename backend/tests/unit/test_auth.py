@@ -55,7 +55,9 @@ async def test_login_flow_and_enforcement(client):
         await client.post("/api/auth/login", json={"username": "admin", "password": "wrong"})
     ).status_code == 401
     # good login sets the cookie and /me resolves
-    r = await client.post("/api/auth/login", json={"username": "admin", "password": "admin-password"})
+    r = await client.post(
+        "/api/auth/login", json={"username": "admin", "password": "admin-password"}
+    )
     assert r.status_code == 200
     assert r.json()["role"] == "admin"
     me = await client.get("/api/auth/me")
@@ -118,23 +120,25 @@ async def test_mcp_token_provisioning(monkeypatch):
     """users exist + no KIARA_MCP_TOKEN env → lifespan provisioning creates
     a persistent token: stored encrypted, stable across re-provision, and
     the MCP middleware accepts it while rejecting anonymous callers."""
-    import os
 
     monkeypatch.delenv("KIARA_MCP_TOKEN", raising=False)
     await create_all()
     from kiara.auth import ensure_mcp_token, hash_password, provisioned_mcp_token
-    from kiara.db.models import AuthSession, User
 
     # shared session-scoped sqlite — start from a clean auth surface like
     # the client fixture does, including any provisioned mcp token row
-    from kiara.db.models import AppSetting
+    from kiara.db.models import AppSetting, AuthSession, User
 
     async with session_scope() as db:
         for row in (await db.execute(select(AuthSession))).scalars().all():
             await db.delete(row)
         for row in (await db.execute(select(User))).scalars().all():
             await db.delete(row)
-        for row in (await db.execute(select(AppSetting).where(AppSetting.key == "mcp_token"))).scalars().all():
+        for row in (
+            (await db.execute(select(AppSetting).where(AppSetting.key == "mcp_token")))
+            .scalars()
+            .all()
+        ):
             await db.delete(row)
         db.add(User(username="admin", password_hash=hash_password("admin-password"), role="admin"))
         await db.commit()
@@ -198,24 +202,19 @@ async def test_instructions_surface_requires_login(client):
     assert (await client.get("/api/instructions")).status_code == 401
 
     # a non-admin may list but not delete
+    await client.post("/api/auth/login", json={"username": "admin", "password": "admin-password"})
     await client.post(
-        "/api/auth/login", json={"username": "admin", "password": "admin-password"}
-    )
-    await client.post(
-        "/api/auth/users", json={"username": "worker", "password": "worker-password", "role": "user"}
+        "/api/auth/users",
+        json={"username": "worker", "password": "worker-password", "role": "user"},
     )
     await client.post("/api/auth/logout")
-    await client.post(
-        "/api/auth/login", json={"username": "worker", "password": "worker-password"}
-    )
+    await client.post("/api/auth/login", json={"username": "worker", "password": "worker-password"})
     assert (await client.get("/api/instructions")).status_code == 200
     assert (await client.delete("/api/instructions/nonexistent-guide")).status_code in (401, 403)
 
     # admin reaches the delete handler (404 for the unknown guide, not 401/403)
     await client.post("/api/auth/logout")
-    await client.post(
-        "/api/auth/login", json={"username": "admin", "password": "admin-password"}
-    )
+    await client.post("/api/auth/login", json={"username": "admin", "password": "admin-password"})
     assert (await client.delete("/api/instructions/nonexistent-guide")).status_code == 404
 
 

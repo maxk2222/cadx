@@ -32,7 +32,9 @@ from kiara.guide.state import (
 )
 
 
-def _part(pid: str, ports: list[PortInfo] | None = None, bbox=((-10, -10, -10), (10, 10, 10))) -> GuidePart:
+def _part(
+    pid: str, ports: list[PortInfo] | None = None, bbox=((-10, -10, -10), (10, 10, 10))
+) -> GuidePart:
     return GuidePart(
         id=pid,
         name=pid,
@@ -58,13 +60,27 @@ def test_kind_mismatch_never_mates() -> None:
     """A plane/flat face cannot accept a cylindrical rim — the gender
     gate alone used to let adapter face_* 'mate' casing rims."""
     moving = _part(
-        "m", [PortInfo(name="p", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, 1], radius=5, gender="male")]
+        "m",
+        [
+            PortInfo(
+                name="p", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, 1], radius=5, gender="male"
+            )
+        ],
     )
     fixed = _part(
         "f",
         [
-            PortInfo(name="face", kind="plane", pos=[0, 0, 0], axis=[0, 0, -1], radius=5, gender="flat"),
-            PortInfo(name="rim", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, -1], radius=5, gender="female"),
+            PortInfo(
+                name="face", kind="plane", pos=[0, 0, 0], axis=[0, 0, -1], radius=5, gender="flat"
+            ),
+            PortInfo(
+                name="rim",
+                kind="cylinder",
+                pos=[0, 0, 0],
+                axis=[0, 0, -1],
+                radius=5,
+                gender="female",
+            ),
         ],
     )
     cands = solver.find_matching_ports(moving, fixed, include_mismatch=True)
@@ -75,12 +91,33 @@ def test_radius_mismatch_is_opt_in_last_resort() -> None:
     """Strict default rejects radius-incompatible pairs; the planner may
     opt in (representative kits measure collars), but mismatches rank
     below every true match."""
-    m = _part("m", [PortInfo(name="a", pos=[0, 0, 0], axis=[0, 0, 1], radius=5, gender="male", kind="cylinder")])
+    m = _part(
+        "m",
+        [
+            PortInfo(
+                name="a", pos=[0, 0, 0], axis=[0, 0, 1], radius=5, gender="male", kind="cylinder"
+            )
+        ],
+    )
     f = _part(
         "f",
         [
-            PortInfo(name="big", pos=[0, 0, 0], axis=[0, 0, -1], radius=30, gender="female", kind="cylinder"),
-            PortInfo(name="ok", pos=[0, 0, 0], axis=[0, 0, -1], radius=5, gender="female", kind="cylinder"),
+            PortInfo(
+                name="big",
+                pos=[0, 0, 0],
+                axis=[0, 0, -1],
+                radius=30,
+                gender="female",
+                kind="cylinder",
+            ),
+            PortInfo(
+                name="ok",
+                pos=[0, 0, 0],
+                axis=[0, 0, -1],
+                radius=5,
+                gender="female",
+                kind="cylinder",
+            ),
         ],
     )
     assert solver.find_matching_ports(m, f) == [] or all(
@@ -98,15 +135,45 @@ def test_collar_edge_demoted_fixed_side() -> None:
     port would be gender-rejected anyway; sockets are the real case.)"""
     moving = _part(
         "socket_pipe",
-        [PortInfo(name="end", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, 1], radius=5.5, gender="female")],
+        [
+            PortInfo(
+                name="end",
+                kind="cylinder",
+                pos=[0, 0, 0],
+                axis=[0, 0, 1],
+                radius=5.5,
+                gender="female",
+            )
+        ],
     )
     fixed = _part(
         "elbow",
         [
             # socket mouth + its collar edge at the same spot, same axis
-            PortInfo(name="mouth", kind="cylinder", pos=[0, 0, 10], axis=[0, 0, -1], radius=6, gender="female"),
-            PortInfo(name="collar", kind="cylinder", pos=[0, 0, 10.5], axis=[0, 0, -1], radius=6.5, gender="male"),
-            PortInfo(name="other", kind="cylinder", pos=[10, 0, 0], axis=[0, 0, -1], radius=6, gender="female"),
+            PortInfo(
+                name="mouth",
+                kind="cylinder",
+                pos=[0, 0, 10],
+                axis=[0, 0, -1],
+                radius=6,
+                gender="female",
+            ),
+            PortInfo(
+                name="collar",
+                kind="cylinder",
+                pos=[0, 0, 10.5],
+                axis=[0, 0, -1],
+                radius=6.5,
+                gender="male",
+            ),
+            PortInfo(
+                name="other",
+                kind="cylinder",
+                pos=[10, 0, 0],
+                axis=[0, 0, -1],
+                radius=6,
+                gender="female",
+            ),
         ],
     )
     cands = solver.find_matching_ports(moving, fixed)
@@ -121,13 +188,44 @@ def test_collar_moving_side_requires_recess() -> None:
         "spigot_elbow",
         [
             # protruding spigot (extends past its coincident bore lip)
-            PortInfo(name="spigot", kind="cylinder", pos=[0, 0, -10], axis=[0, 0, -1], radius=5, gender="male"),
-            PortInfo(name="bore", kind="cylinder", pos=[0, 0, -9], axis=[0, 0, -1], radius=4.5, gender="female"),
-            PortInfo(name="socket", kind="cylinder", pos=[10, 0, 0], axis=[0, 0, 1], radius=6, gender="female"),
+            PortInfo(
+                name="spigot",
+                kind="cylinder",
+                pos=[0, 0, -10],
+                axis=[0, 0, -1],
+                radius=5,
+                gender="male",
+            ),
+            PortInfo(
+                name="bore",
+                kind="cylinder",
+                pos=[0, 0, -9],
+                axis=[0, 0, -1],
+                radius=4.5,
+                gender="female",
+            ),
+            PortInfo(
+                name="socket",
+                kind="cylinder",
+                pos=[10, 0, 0],
+                axis=[0, 0, 1],
+                radius=6,
+                gender="female",
+            ),
         ],
     )
     fixed = _part(
-        "adapter", [PortInfo(name="mouth", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, 1], radius=5.2, gender="female")]
+        "adapter",
+        [
+            PortInfo(
+                name="mouth",
+                kind="cylinder",
+                pos=[0, 0, 0],
+                axis=[0, 0, 1],
+                radius=5.2,
+                gender="female",
+            )
+        ],
     )
     cands = solver.find_matching_ports(moving, fixed)
     spigot = [c for c in cands if c["moving_port"] == "spigot"]
@@ -160,8 +258,17 @@ def test_host_port_feed_perp_loses_parallel() -> None:
     host = _part(
         "host",
         [
-            PortInfo(name="top", kind="cylinder", pos=[0, 0, 30], axis=[0, 0, 1], radius=5, gender="male"),
-            PortInfo(name="front", kind="cylinder", pos=[0, 20, 0], axis=[0, 1, 0], radius=5, gender="male"),
+            PortInfo(
+                name="top", kind="cylinder", pos=[0, 0, 30], axis=[0, 0, 1], radius=5, gender="male"
+            ),
+            PortInfo(
+                name="front",
+                kind="cylinder",
+                pos=[0, 20, 0],
+                axis=[0, 1, 0],
+                radius=5,
+                gender="male",
+            ),
         ],
         bbox=((-30, -30, -30), (30, 30, 30)),
     )
@@ -178,8 +285,22 @@ def test_host_port_front_default() -> None:
     host = _part(
         "host",
         [
-            PortInfo(name="rear", kind="cylinder", pos=[0, -20, 0], axis=[0, -1, 0], radius=5, gender="male"),
-            PortInfo(name="front", kind="cylinder", pos=[0, 20, 0], axis=[0, 1, 0], radius=5, gender="male"),
+            PortInfo(
+                name="rear",
+                kind="cylinder",
+                pos=[0, -20, 0],
+                axis=[0, -1, 0],
+                radius=5,
+                gender="male",
+            ),
+            PortInfo(
+                name="front",
+                kind="cylinder",
+                pos=[0, 20, 0],
+                axis=[0, 1, 0],
+                radius=5,
+                gender="male",
+            ),
         ],
         bbox=((-30, -30, -30), (30, 30, 30)),
     )
@@ -223,15 +344,23 @@ def test_premount_for_uncovered_side_signature() -> None:
     tasks = [
         {"step": 1, "substep_idx": -1, "part": "base", "target": "", "anchor": True},
         {
-            "step": 2, "substep_idx": 0, "part": "adapter",
-            "target": "base oberer linker", "text": "Adapter am oberen linken Anschluss",
+            "step": 2,
+            "substep_idx": 0,
+            "part": "adapter",
+            "target": "base oberer linker",
+            "text": "Adapter am oberen linken Anschluss",
         },
         {
-            "step": 3, "substep_idx": 0, "part": "adapter",
-            "target": "base oberer rechter", "text": "Adapter am oberen rechten Anschluss",
+            "step": 3,
+            "substep_idx": 0,
+            "part": "adapter",
+            "target": "base oberer rechter",
+            "text": "Adapter am oberen rechten Anschluss",
         },
         {
-            "step": 5, "substep_idx": 0, "part": "elbow",
+            "step": 5,
+            "substep_idx": 0,
+            "part": "elbow",
             "target": "unterer linker vormontierter adapter",
             "text": "Bogen auf unteren linken Adapter",
         },
@@ -254,16 +383,25 @@ def test_no_premount_without_marker() -> None:
     tasks = [
         {"step": 1, "substep_idx": -1, "part": "base", "target": "", "anchor": True},
         {
-            "step": 2, "substep_idx": 0, "part": "adapter",
-            "target": "base oberer linker", "text": "Adapter am oberen linken Anschluss",
+            "step": 2,
+            "substep_idx": 0,
+            "part": "adapter",
+            "target": "base oberer linker",
+            "text": "Adapter am oberen linken Anschluss",
         },
         {
-            "step": 3, "substep_idx": 0, "part": "adapter",
-            "target": "base oberer rechter", "text": "Adapter am oberen rechten Anschluss",
+            "step": 3,
+            "substep_idx": 0,
+            "part": "adapter",
+            "target": "base oberer rechter",
+            "text": "Adapter am oberen rechten Anschluss",
         },
         {
-            "step": 5, "substep_idx": 0, "part": "elbow",
-            "target": "unterer linker adapter", "text": "Bogen auf unteren linken Adapter",
+            "step": 5,
+            "substep_idx": 0,
+            "part": "elbow",
+            "target": "unterer linker adapter",
+            "text": "Bogen auf unteren linken Adapter",
         },
     ]
     out = pa._spawn_premounts(sess, tasks)
@@ -281,15 +419,23 @@ def test_premount_host_falls_back_to_unplaced_registered_part() -> None:
     sess = _sess([host, adapter, elbow])
     tasks = [
         {
-            "step": 2, "substep_idx": 0, "part": "adapter",
-            "target": "casing oberer linker", "text": "Adapter am oberen linken Anschluss",
+            "step": 2,
+            "substep_idx": 0,
+            "part": "adapter",
+            "target": "casing oberer linker",
+            "text": "Adapter am oberen linken Anschluss",
         },
         {
-            "step": 3, "substep_idx": 0, "part": "adapter",
-            "target": "casing oberer rechter", "text": "Adapter am oberen rechten Anschluss",
+            "step": 3,
+            "substep_idx": 0,
+            "part": "adapter",
+            "target": "casing oberer rechter",
+            "text": "Adapter am oberen rechten Anschluss",
         },
         {
-            "step": 5, "substep_idx": 0, "part": "elbow",
+            "step": 5,
+            "substep_idx": 0,
+            "part": "elbow",
             "target": "unterer linker vormontierter adapter",
             "text": "Bogen auf unteren linken Adapter",
         },
@@ -317,20 +463,30 @@ def test_premount_per_side_for_never_placed_target_part() -> None:
     tasks = [
         {"step": 1, "substep_idx": -1, "part": "adapter", "target": "", "anchor": True},
         {
-            "step": 1, "substep_idx": 0, "part": "pipe",
-            "target": "adapter links oben", "text": "Rohr in den linken oberen Adapter",
+            "step": 1,
+            "substep_idx": 0,
+            "part": "pipe",
+            "target": "adapter links oben",
+            "text": "Rohr in den linken oberen Adapter",
         },
         {
-            "step": 2, "substep_idx": 0, "part": "pipe",
-            "target": "adapter rechts oben", "text": "Rohr in den rechten oberen Adapter",
+            "step": 2,
+            "substep_idx": 0,
+            "part": "pipe",
+            "target": "adapter rechts oben",
+            "text": "Rohr in den rechten oberen Adapter",
         },
         {
-            "step": 3, "substep_idx": 0, "part": "elbow",
+            "step": 3,
+            "substep_idx": 0,
+            "part": "elbow",
             "target": "vormontierter adapter links unten",
             "text": "Bogen in den vormontierten linken unteren Adapter",
         },
         {
-            "step": 4, "substep_idx": 0, "part": "elbow",
+            "step": 4,
+            "substep_idx": 0,
+            "part": "elbow",
             "target": "vormontierter adapter rechts unten",
             "text": "Bogen in den vormontierten rechten unteren Adapter",
         },
@@ -340,7 +496,10 @@ def test_premount_per_side_for_never_placed_target_part() -> None:
     assert len(prems) == 4
     assert all(t["part"] == "adapter" and t["target"] == "gehause" for t in prems)
     assert {tuple(t["_ref_sides"]) for t in prems} == {
-        ("l", "u"), ("r", "u"), ("d", "l"), ("d", "r")
+        ("l", "u"),
+        ("r", "u"),
+        ("d", "l"),
+        ("d", "r"),
     }
     # the lone anchor copy is dropped — the four side-matched premounts
     # replace it; the unplaced host gets its own anchor instead
@@ -362,7 +521,9 @@ def test_no_premount_single_side_never_placed() -> None:
     tasks = [
         {"step": 1, "substep_idx": -1, "part": "adapter", "target": "", "anchor": True},
         {
-            "step": 1, "substep_idx": 0, "part": "pipe",
+            "step": 1,
+            "substep_idx": 0,
+            "part": "pipe",
             "target": "vormontierter adapter links",
             "text": "Rohr in den vormontierten linken Adapter",
         },
@@ -383,17 +544,23 @@ def test_premount_subset_side_ref_binds_finer_instance() -> None:
     tasks = [
         {"step": 1, "substep_idx": -1, "part": "adapter", "target": "", "anchor": True},
         {
-            "step": 1, "substep_idx": 0, "part": "pipe",
+            "step": 1,
+            "substep_idx": 0,
+            "part": "pipe",
             "target": "vormontierter adapter links",
             "text": "Rohr in den linken Adapter",
         },
         {
-            "step": 2, "substep_idx": 0, "part": "elbow",
+            "step": 2,
+            "substep_idx": 0,
+            "part": "elbow",
             "target": "vormontierter adapter links unten",
             "text": "Bogen in den linken unteren Adapter",
         },
         {
-            "step": 3, "substep_idx": 0, "part": "elbow",
+            "step": 3,
+            "substep_idx": 0,
+            "part": "elbow",
             "target": "vormontierter adapter rechts unten",
             "text": "Bogen in den rechten unteren Adapter",
         },
@@ -414,12 +581,18 @@ def test_never_placed_unmarked_side_refs_are_features() -> None:
     tasks = [
         {"step": 1, "substep_idx": -1, "part": "base", "target": "", "anchor": True},
         {
-            "step": 2, "substep_idx": 0, "part": "plug",
-            "target": "base linke seite", "text": "Plug in die linke Seite der Basis",
+            "step": 2,
+            "substep_idx": 0,
+            "part": "plug",
+            "target": "base linke seite",
+            "text": "Plug in die linke Seite der Basis",
         },
         {
-            "step": 3, "substep_idx": 0, "part": "plug",
-            "target": "base rechte seite", "text": "Plug in die rechte Seite der Basis",
+            "step": 3,
+            "substep_idx": 0,
+            "part": "plug",
+            "target": "base rechte seite",
+            "text": "Plug in die rechte Seite der Basis",
         },
     ]
     out = pa._spawn_premounts(sess, tasks)
@@ -436,12 +609,16 @@ def test_premount_self_host_keeps_anchor_as_ring_center() -> None:
     tasks = [
         {"step": 1, "substep_idx": -1, "part": "adapter", "target": "", "anchor": True},
         {
-            "step": 2, "substep_idx": 0, "part": "elbow",
+            "step": 2,
+            "substep_idx": 0,
+            "part": "elbow",
             "target": "vormontierter adapter links",
             "text": "Bogen in den vormontierten linken Adapter",
         },
         {
-            "step": 3, "substep_idx": 0, "part": "elbow",
+            "step": 3,
+            "substep_idx": 0,
+            "part": "elbow",
             "target": "vormontierter adapter rechts",
             "text": "Bogen in den vormontierten rechten Adapter",
         },
@@ -463,12 +640,16 @@ def test_premount_same_step_distinct_sigs_both_spawn() -> None:
     tasks = [
         {"step": 1, "substep_idx": -1, "part": "adapter", "target": "", "anchor": True},
         {
-            "step": 2, "substep_idx": 0, "part": "elbow",
+            "step": 2,
+            "substep_idx": 0,
+            "part": "elbow",
             "target": "vormontierter adapter links",
             "text": "Bogen in den vormontierten linken Adapter",
         },
         {
-            "step": 2, "substep_idx": 1, "part": "elbow",
+            "step": 2,
+            "substep_idx": 1,
+            "part": "elbow",
             "target": "vormontierter adapter rechts",
             "text": "Bogen in den vormontierten rechten Adapter",
         },
@@ -493,20 +674,32 @@ def test_second_spawnable_part_hosts_on_outlier_not_dropped_anchor() -> None:
         {"step": 1, "substep_idx": -1, "part": "adapter", "target": "", "anchor": True},
         {"step": 1, "substep_idx": -1, "part": "ventil", "target": "", "anchor": True},
         {
-            "step": 1, "substep_idx": 0, "part": "pipe",
-            "target": "vormontierter adapter links", "text": "Rohr in den linken Adapter",
+            "step": 1,
+            "substep_idx": 0,
+            "part": "pipe",
+            "target": "vormontierter adapter links",
+            "text": "Rohr in den linken Adapter",
         },
         {
-            "step": 2, "substep_idx": 0, "part": "pipe",
-            "target": "vormontierter adapter rechts", "text": "Rohr in den rechten Adapter",
+            "step": 2,
+            "substep_idx": 0,
+            "part": "pipe",
+            "target": "vormontierter adapter rechts",
+            "text": "Rohr in den rechten Adapter",
         },
         {
-            "step": 3, "substep_idx": 0, "part": "pipe",
-            "target": "vormontiertes ventil oben", "text": "Rohr an das obere Ventil",
+            "step": 3,
+            "substep_idx": 0,
+            "part": "pipe",
+            "target": "vormontiertes ventil oben",
+            "text": "Rohr an das obere Ventil",
         },
         {
-            "step": 4, "substep_idx": 0, "part": "pipe",
-            "target": "vormontiertes ventil unten", "text": "Rohr an das untere Ventil",
+            "step": 4,
+            "substep_idx": 0,
+            "part": "pipe",
+            "target": "vormontiertes ventil unten",
+            "text": "Rohr an das untere Ventil",
         },
     ]
     out = pa._spawn_premounts(sess, tasks)
@@ -527,11 +720,7 @@ def test_premount_task_not_already_satisfied_by_step_quota(
 
     adapter = _part("adapter")
     asm = AssemblyState(
-        instances=[
-            AssemblyInstance(
-                part_id="adapter", instance_id="adapter#1", placed_in_step=2
-            )
-        ]
+        instances=[AssemblyInstance(part_id="adapter", instance_id="adapter#1", placed_in_step=2)]
     )
     sess = _sess([adapter], asm)
     task = {
@@ -588,10 +777,22 @@ def test_chain_height_single_chain_stops_at_bridge() -> None:
     ]
     sess = _sess(parts)
     tasks = [
-        {"step": 2, "substep_idx": -1, "part": "adapter", "target": "base", "premount": True,
-         "text": "unterer linker adapter"},
-        {"step": 2, "substep_idx": -1, "part": "adapter", "target": "base", "premount": True,
-         "text": "unterer rechter adapter"},
+        {
+            "step": 2,
+            "substep_idx": -1,
+            "part": "adapter",
+            "target": "base",
+            "premount": True,
+            "text": "unterer linker adapter",
+        },
+        {
+            "step": 2,
+            "substep_idx": -1,
+            "part": "adapter",
+            "target": "base",
+            "premount": True,
+            "text": "unterer rechter adapter",
+        },
         {"step": 3, "substep_idx": 0, "part": "elbow", "target": "adapter"},
         {"step": 4, "substep_idx": 0, "part": "pipe", "target": "elbow"},
         {"step": 5, "substep_idx": 0, "part": "bridge_elbow", "target": "pipe", "target2": "base"},
@@ -607,21 +808,53 @@ def test_coincident_ports_share_occupancy() -> None:
     elbow = _part(
         "elbow",
         [
-            PortInfo(name="rim_2", kind="cylinder", pos=[0, 0, 10], axis=[0, 0, -1], radius=9.2, gender="female"),
-            PortInfo(name="rim_4", kind="cylinder", pos=[0, 0, 10.5], axis=[0, 0, -1], radius=10.7, gender="male"),
-            PortInfo(name="rim_0", kind="cylinder", pos=[10, 0, 0], axis=[1, 0, 0], radius=9.2, gender="female"),
+            PortInfo(
+                name="rim_2",
+                kind="cylinder",
+                pos=[0, 0, 10],
+                axis=[0, 0, -1],
+                radius=9.2,
+                gender="female",
+            ),
+            PortInfo(
+                name="rim_4",
+                kind="cylinder",
+                pos=[0, 0, 10.5],
+                axis=[0, 0, -1],
+                radius=10.7,
+                gender="male",
+            ),
+            PortInfo(
+                name="rim_0",
+                kind="cylinder",
+                pos=[10, 0, 0],
+                axis=[1, 0, 0],
+                radius=9.2,
+                gender="female",
+            ),
         ],
     )
-    inst = AssemblyInstance(part_id="elbow", transform=solver.identity_transform(), placed_in_step=1)
+    inst = AssemblyInstance(
+        part_id="elbow", transform=solver.identity_transform(), placed_in_step=1
+    )
     inst.instance_id = "elbow#1"
-    sess = _sess([elbow], AssemblyState(
-        instances=[inst],
-        joints=[{
-            "step": 1, "moving_part": "pipe", "fixed_part": "elbow",
-            "moving_instance": "pipe#1", "fixed_instance": "elbow#1",
-            "moving_port": "p0", "fixed_port": "rim_2",
-        }],
-    ))
+    sess = _sess(
+        [elbow],
+        AssemblyState(
+            instances=[inst],
+            joints=[
+                {
+                    "step": 1,
+                    "moving_part": "pipe",
+                    "fixed_part": "elbow",
+                    "moving_instance": "pipe#1",
+                    "fixed_instance": "elbow#1",
+                    "moving_port": "p0",
+                    "fixed_port": "rim_2",
+                }
+            ],
+        ),
+    )
     used = pa._used_port_names(sess, inst)
     assert {"rim_2", "rim_4"} <= used
     assert "rim_0" not in used
@@ -638,23 +871,54 @@ def test_pick_target_pairs_symmetric_1to1() -> None:
     adapter = _part(
         "adapter",
         [
-            PortInfo(name="in", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, -1], radius=5, gender="female"),
-            PortInfo(name="out", kind="cylinder", pos=[10, 0, 0], axis=[1, 0, 0], radius=5, gender="female"),
+            PortInfo(
+                name="in",
+                kind="cylinder",
+                pos=[0, 0, 0],
+                axis=[0, 0, -1],
+                radius=5,
+                gender="female",
+            ),
+            PortInfo(
+                name="out",
+                kind="cylinder",
+                pos=[10, 0, 0],
+                axis=[1, 0, 0],
+                radius=5,
+                gender="female",
+            ),
         ],
     )
-    pipe = _part("pipe", [PortInfo(name="e", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, 1], radius=5, gender="male")])
-    i1 = AssemblyInstance(part_id="adapter", transform=solver.identity_transform(), placed_in_step=1)
+    pipe = _part(
+        "pipe",
+        [
+            PortInfo(
+                name="e", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, 1], radius=5, gender="male"
+            )
+        ],
+    )
+    i1 = AssemblyInstance(
+        part_id="adapter", transform=solver.identity_transform(), placed_in_step=1
+    )
     i1.instance_id = "adapter#1"
-    i2 = AssemblyInstance(part_id="adapter", transform=solver.identity_transform(), placed_in_step=1)
+    i2 = AssemblyInstance(
+        part_id="adapter", transform=solver.identity_transform(), placed_in_step=1
+    )
     i2.instance_id = "adapter#2"
     sess = _sess([adapter, pipe], AssemblyState(instances=[i1, i2], joints=[]))
     first = pa._pick_target_instance(sess, "adapter", moving_pid="pipe")
     assert first == "adapter#1"
-    sess.state.assembly.joints.append({
-        "step": 2, "moving_part": "pipe", "fixed_part": "adapter",
-        "moving_instance": "pipe#1", "fixed_instance": "adapter#1",
-        "moving_port": "e", "fixed_port": "out",
-    })
+    sess.state.assembly.joints.append(
+        {
+            "step": 2,
+            "moving_part": "pipe",
+            "fixed_part": "adapter",
+            "moving_instance": "pipe#1",
+            "fixed_instance": "adapter#1",
+            "moving_port": "e",
+            "fixed_port": "out",
+        }
+    )
     second = pa._pick_target_instance(sess, "adapter", moving_pid="pipe")
     assert second == "adapter#2"
 
@@ -674,26 +938,52 @@ def test_port_qualifier_words_do_not_poison_side_signature() -> None:
     sess = _sess(parts)
     tasks = [
         {"step": 1, "substep_idx": -1, "part": "casing", "target": "", "anchor": True},
-        {"step": 2, "substep_idx": 0, "part": "adapter", "target": "Gehäuse",
-         "text": "Adapter auf das Gewinde des linken oberen Anschlusses"},
-        {"step": 3, "substep_idx": 0, "part": "adapter", "target": "Gehäuse",
-         "text": "Adapter auf das Gewinde des rechten oberen Anschlusses"},
-        {"step": 6, "substep_idx": 0, "part": "Rohrbogen DN22, 1x außen 1x innen",
-         "target": "Adapter",
-         "text": "Rohrbogen in den vormontierten Adapter am linken unteren "
-                "Anschluss einstecken, Öffnung zeigt nach oben"},
-        {"step": 7, "substep_idx": 0, "part": "Rohrbogen DN22, 1x außen 1x innen",
-         "target": "Adapter",
-         "text": "Rohrbogen in den vormontierten Adapter am rechten unteren "
-                "Anschluss einstecken, Öffnung zeigt nach oben"},
-        {"step": 8, "substep_idx": 0, "part": "Rohr DN22, l = 500 mm",
-         "target": "Rohrbogen DN22, 1x außen 1x innen",
-         "text": "Rohr DN22 l=500mm in die obere Öffnung des linken unteren "
-                "Rohrbogens einstecken"},
-        {"step": 10, "substep_idx": 0, "part": "Rohr DN22, l = 500 mm",
-         "target": "Rohrbogen DN22, 1x außen 1x innen",
-         "text": "Rohr DN22 l=500mm in die obere Öffnung des rechten unteren "
-                "Rohrbogens einstecken"},
+        {
+            "step": 2,
+            "substep_idx": 0,
+            "part": "adapter",
+            "target": "Gehäuse",
+            "text": "Adapter auf das Gewinde des linken oberen Anschlusses",
+        },
+        {
+            "step": 3,
+            "substep_idx": 0,
+            "part": "adapter",
+            "target": "Gehäuse",
+            "text": "Adapter auf das Gewinde des rechten oberen Anschlusses",
+        },
+        {
+            "step": 6,
+            "substep_idx": 0,
+            "part": "Rohrbogen DN22, 1x außen 1x innen",
+            "target": "Adapter",
+            "text": "Rohrbogen in den vormontierten Adapter am linken unteren "
+            "Anschluss einstecken, Öffnung zeigt nach oben",
+        },
+        {
+            "step": 7,
+            "substep_idx": 0,
+            "part": "Rohrbogen DN22, 1x außen 1x innen",
+            "target": "Adapter",
+            "text": "Rohrbogen in den vormontierten Adapter am rechten unteren "
+            "Anschluss einstecken, Öffnung zeigt nach oben",
+        },
+        {
+            "step": 8,
+            "substep_idx": 0,
+            "part": "Rohr DN22, l = 500 mm",
+            "target": "Rohrbogen DN22, 1x außen 1x innen",
+            "text": "Rohr DN22 l=500mm in die obere Öffnung des linken unteren "
+            "Rohrbogens einstecken",
+        },
+        {
+            "step": 10,
+            "substep_idx": 0,
+            "part": "Rohr DN22, l = 500 mm",
+            "target": "Rohrbogen DN22, 1x außen 1x innen",
+            "text": "Rohr DN22 l=500mm in die obere Öffnung des rechten unteren "
+            "Rohrbogens einstecken",
+        },
     ]
     out = pa._spawn_premounts(sess, tasks)
     prems = [t for t in out if t.get("premount")]
@@ -712,14 +1002,26 @@ def test_shallow_bore_female_port_is_still_a_socket() -> None:
     the solver rejected the real pipe tip and fell back to a recessed
     opening. A female port with a measured bore always receives."""
     nut = PortInfo(
-        name="rim_2", kind="cylinder", pos=[0, 0, 0], axis=[1, 0, 0],
-        radius=15.5, inner_radius=11.06, outer_radius=15.5, depth=0.29,
+        name="rim_2",
+        kind="cylinder",
+        pos=[0, 0, 0],
+        axis=[1, 0, 0],
+        radius=15.5,
+        inner_radius=11.06,
+        outer_radius=15.5,
+        depth=0.29,
         gender="female",
     )
     assert solver._socket_depth(nut) > 0.0
     solid = PortInfo(
-        name="face", kind="cylinder", pos=[0, 0, 0], axis=[1, 0, 0],
-        radius=15.5, inner_radius=0.0, depth=0.29, gender="female",
+        name="face",
+        kind="cylinder",
+        pos=[0, 0, 0],
+        axis=[1, 0, 0],
+        radius=15.5,
+        inner_radius=0.0,
+        depth=0.29,
+        gender="female",
     )
     assert solver._socket_depth(solid) == 0.0
 
@@ -729,13 +1031,25 @@ def test_unmeasured_oversize_plug_rejected_against_measured_socket() -> None:
     nut — its drawn radius is still its outer envelope and can never enter
     the measured bore. One measured side is enough for the physical reject."""
     nut = PortInfo(
-        name="nut", kind="cylinder", pos=[0, 0, 0], axis=[0, 1, 0],
-        radius=15.5, inner_radius=11.06, outer_radius=15.5, depth=0.29,
+        name="nut",
+        kind="cylinder",
+        pos=[0, 0, 0],
+        axis=[0, 1, 0],
+        radius=15.5,
+        inner_radius=11.06,
+        outer_radius=15.5,
+        depth=0.29,
         gender="female",
     )
     fat_stub = PortInfo(
-        name="stub", kind="cylinder", pos=[0, 0, 0], axis=[0, -1, 0],
-        radius=17.4, inner_radius=0.0, depth=0.0, gender="male",
+        name="stub",
+        kind="cylinder",
+        pos=[0, 0, 0],
+        axis=[0, -1, 0],
+        radius=17.4,
+        inner_radius=0.0,
+        depth=0.0,
+        gender="male",
     )
     assert solver._score_pair(nut, fat_stub, include_mismatch=True) < 0.0
     # ...while a genuinely fitting stub stays legal
@@ -753,15 +1067,26 @@ def test_anchor_orientation_turns_connection_hardware_to_front() -> None:
         [
             # exposed pipe tip pointing UP in the asset frame
             PortInfo(
-                name="stub", kind="cylinder", pos=[46.0, 50.0, 70.0],
-                axis=[0, 0, 1], radius=13.0, inner_radius=10.7,
-                outer_radius=13.0, depth=0.0, gender="male",
+                name="stub",
+                kind="cylinder",
+                pos=[46.0, 50.0, 70.0],
+                axis=[0, 0, 1],
+                radius=13.0,
+                inner_radius=10.7,
+                outer_radius=13.0,
+                depth=0.0,
+                gender="male",
             ),
             # a loose funnel mouth facing front — legal but the wrong interface
             PortInfo(
-                name="funnel", kind="cylinder", pos=[0.0, 50.0, 0.0],
-                axis=[0, 1, 0], radius=30.0, inner_radius=27.0,
-                depth=15.0, gender="female",
+                name="funnel",
+                kind="cylinder",
+                pos=[0.0, 50.0, 0.0],
+                axis=[0, 1, 0],
+                radius=30.0,
+                inner_radius=27.0,
+                depth=15.0,
+                gender="female",
             ),
         ],
         bbox=((-100.0, -100.0, -100.0), (100.0, 100.0, 100.0)),
@@ -771,9 +1096,15 @@ def test_anchor_orientation_turns_connection_hardware_to_front() -> None:
         "adapter",
         [
             PortInfo(
-                name="nut", kind="cylinder", pos=[10.0, 0, 0],
-                axis=[1, 0, 0], radius=15.5, inner_radius=14.0,
-                outer_radius=15.5, depth=0.3, gender="female",
+                name="nut",
+                kind="cylinder",
+                pos=[10.0, 0, 0],
+                axis=[1, 0, 0],
+                radius=15.5,
+                inner_radius=14.0,
+                outer_radius=15.5,
+                depth=0.3,
+                gender="female",
             )
         ],
         bbox=((0.0, -16.0, -16.0), (16.0, 16.0, 16.0)),
@@ -781,8 +1112,12 @@ def test_anchor_orientation_turns_connection_hardware_to_front() -> None:
     sess = _sess([host, adapter])
     sess.state.steps = [GuideStep(number=1, title="Adapter montieren")]
     tasks = [
-        {"step": 1, "part": "adapter", "target": "Anschluss am Gehäuse",
-         "text": "Adapter auf den Anschluss schrauben"},
+        {
+            "step": 1,
+            "part": "adapter",
+            "target": "Anschluss am Gehäuse",
+            "text": "Adapter auf den Anschluss schrauben",
+        },
     ]
     rot = pa._anchor_orientation(sess, host, tasks)
     stub_w = rot @ np.array([0.0, 0.0, 1.0])
@@ -797,9 +1132,14 @@ def test_anchor_orientation_never_picks_recessed_port() -> None:
         "gehaeuse",
         [
             PortInfo(
-                name="inner", kind="cylinder", pos=[0.0, 0.0, 0.0],
-                axis=[0, 0, 1], radius=12.0, inner_radius=11.0,
-                depth=100.0, gender="female",
+                name="inner",
+                kind="cylinder",
+                pos=[0.0, 0.0, 0.0],
+                axis=[0, 0, 1],
+                radius=12.0,
+                inner_radius=11.0,
+                depth=100.0,
+                gender="female",
             ),
         ],
         bbox=((-100.0, -100.0, -100.0), (100.0, 100.0, 100.0)),
@@ -809,16 +1149,19 @@ def test_anchor_orientation_never_picks_recessed_port() -> None:
         "rohr",
         [
             PortInfo(
-                name="spigot", kind="cylinder", pos=[0, 0, 0],
-                axis=[0, 0, 1], radius=10.0, gender="male",
+                name="spigot",
+                kind="cylinder",
+                pos=[0, 0, 0],
+                axis=[0, 0, 1],
+                radius=10.0,
+                gender="male",
             )
-        ]
+        ],
     )
     sess = _sess([host, plug_part])
     sess.state.steps = [GuideStep(number=1)]
     tasks = [
-        {"step": 1, "part": "rohr", "target": "Gehäuse",
-         "text": "Rohr in den Anschluss"},
+        {"step": 1, "part": "rohr", "target": "Gehäuse", "text": "Rohr in den Anschluss"},
     ]
     rot = pa._anchor_orientation(sess, host, tasks)
     assert np.allclose(rot, np.eye(3))
@@ -835,27 +1178,52 @@ def test_attach_hint_cannot_outrank_physical_fit() -> None:
         [
             # the real connection: exposed pipe tip on the front face, low
             PortInfo(
-                name="stub", kind="cylinder", pos=[-46.0, 71.0, 50.0],
-                axis=[0, 1, 0], radius=11.9, inner_radius=10.7,
-                outer_radius=13.1, depth=0.0, gender="female",
+                name="stub",
+                kind="cylinder",
+                pos=[-46.0, 71.0, 50.0],
+                axis=[0, 1, 0],
+                radius=11.9,
+                inner_radius=10.7,
+                outer_radius=13.1,
+                depth=0.0,
+                gender="female",
             ),
             # a coarse male stub nested in a top funnel — the 'opening on
             # top' the adapter kept being fitted onto
             PortInfo(
-                name="top_stub", kind="cylinder", pos=[-60.0, -60.0, 355.0],
-                axis=[0, 0, 1], radius=21.4, inner_radius=21.4,
-                outer_radius=21.4, depth=0.0, gender="male", nested_in="funnel",
+                name="top_stub",
+                kind="cylinder",
+                pos=[-60.0, -60.0, 355.0],
+                axis=[0, 0, 1],
+                radius=21.4,
+                inner_radius=21.4,
+                outer_radius=21.4,
+                depth=0.0,
+                gender="male",
+                nested_in="funnel",
             ),
             PortInfo(
-                name="funnel", kind="cylinder", pos=[-60.0, -60.0, 355.0],
-                axis=[0, 0, 1], radius=30.0, inner_radius=27.0,
-                depth=15.0, gender="female",
+                name="funnel",
+                kind="cylinder",
+                pos=[-60.0, -60.0, 355.0],
+                axis=[0, 0, 1],
+                radius=30.0,
+                inner_radius=27.0,
+                depth=15.0,
+                gender="female",
             ),
             # interior junction 130mm inside the body — good fit, unreachable
             PortInfo(
-                name="inner", kind="cylinder", pos=[-46.0, -60.0, 50.0],
-                axis=[0, 1, 0], radius=12.1, inner_radius=3.2,
-                outer_radius=12.1, depth=0.0, gender="male", nested_in="inner_sock",
+                name="inner",
+                kind="cylinder",
+                pos=[-46.0, -60.0, 50.0],
+                axis=[0, 1, 0],
+                radius=12.1,
+                inner_radius=3.2,
+                outer_radius=12.1,
+                depth=0.0,
+                gender="male",
+                nested_in="inner_sock",
             ),
         ],
         bbox=((-125.0, -195.0, 0.0), (125.0, 71.5, 355.0)),
@@ -865,28 +1233,42 @@ def test_attach_hint_cannot_outrank_physical_fit() -> None:
         "adapter",
         [
             PortInfo(
-                name="nut", kind="cylinder", pos=[10.0, 0, 0],
-                axis=[1, 0, 0], radius=15.5, inner_radius=11.06,
-                outer_radius=15.5, depth=0.3, gender="female",
+                name="nut",
+                kind="cylinder",
+                pos=[10.0, 0, 0],
+                axis=[1, 0, 0],
+                radius=15.5,
+                inner_radius=11.06,
+                outer_radius=15.5,
+                depth=0.3,
+                gender="female",
             )
         ],
         bbox=((0.0, -16.0, -16.0), (16.0, 16.0, 16.0)),
     )
     sess = _sess([host, adapter])
     inst = AssemblyInstance(
-        part_id="gehaeuse", instance_id="gehaeuse#1",
-        transform=np.eye(4).tolist(), placed_in_step=1,
+        part_id="gehaeuse",
+        instance_id="gehaeuse#1",
+        transform=np.eye(4).tolist(),
+        placed_in_step=1,
     )
     rows = pa._score_pairs_for_instance(
-        sess, adapter, inst, "gehaeuse#1",
+        sess,
+        adapter,
+        inst,
+        "gehaeuse#1",
         axes=[(0, -1.0), (2, 1.0)],  # "linker oberer Anschluss"
-        open_axes=[], orient=None, feed_perp=None, picked=False,
+        open_axes=[],
+        orient=None,
+        feed_perp=None,
+        picked=False,
     )
     rows.sort(key=lambda t: (t[0], t[1], t[2]), reverse=True)
     assert rows and rows[0][4]["fixed_port"] == "stub"
     picked = {r[4]["fixed_port"] for r in rows}
     assert "inner" not in picked  # recessed past reach — never an interface
-    assert "top_stub" in picked   # legal thread seat — but below the snug stub
+    assert "top_stub" in picked  # legal thread seat — but below the snug stub
     assert rows[0][2] > next(r[2] for r in rows if r[4]["fixed_port"] == "top_stub")
 
 
@@ -975,7 +1357,7 @@ def test_cross_substep_leg_merges_into_bridge() -> None:
 
 
 def test_cross_substep_two_instances_same_host_is_no_leg() -> None:
-    """"Dowel into the panel" twice — same part, SAME target part = two
+    """ "Dowel into the panel" twice — same part, SAME target part = two
     occurrences, never a bridge leg (the merge would swallow one)."""
     sess = _sess([_two_cyl_part("dowel"), _part("panel")])
     tasks = [
@@ -1010,26 +1392,38 @@ def test_lift_correct_shifts_only_host_subtree_and_clamps() -> None:
     host = _part("host")
     floor = _part("floor")
     host_i = AssemblyInstance(
-        part_id="host", instance_id="host#1",
-        transform=np.eye(4).tolist(), placed_in_step=1,
+        part_id="host",
+        instance_id="host#1",
+        transform=np.eye(4).tolist(),
+        placed_in_step=1,
     )
     floor_i = AssemblyInstance(
-        part_id="floor", instance_id="floor#1",
-        transform=np.eye(4).tolist(), placed_in_step=2,
+        part_id="floor",
+        instance_id="floor#1",
+        transform=np.eye(4).tolist(),
+        placed_in_step=2,
     )
     child_i = AssemblyInstance(
-        part_id="floor", instance_id="floor#2",
-        transform=np.eye(4).tolist(), placed_in_step=3,
+        part_id="floor",
+        instance_id="floor#2",
+        transform=np.eye(4).tolist(),
+        placed_in_step=3,
     )
     sess = _sess(
         [host, floor],
         AssemblyState(
             instances=[host_i, floor_i, child_i],
-            joints=[{
-                "step": 3, "moving_part": "floor", "fixed_part": "host",
-                "moving_instance": "floor#2", "fixed_instance": "host#1",
-                "moving_port": "a", "fixed_port": "b",
-            }],
+            joints=[
+                {
+                    "step": 3,
+                    "moving_part": "floor",
+                    "fixed_part": "host",
+                    "moving_instance": "floor#2",
+                    "fixed_instance": "host#1",
+                    "moving_port": "a",
+                    "fixed_port": "b",
+                }
+            ],
         ),
     )
     tasks = [{"bridge_miss": {"resid": [0.0, 5.0, 20.0], "i1": "e", "i2": "host#1", "res": 20.6}}]
@@ -1049,25 +1443,34 @@ def test_retry_bridges_restores_joints_when_still_unclosed() -> None:
     moving = _part("elbow")  # no ports → _bridge_search declines
     target = _part("pipe")
     mi = AssemblyInstance(
-        part_id="elbow", instance_id="elbow#1",
-        transform=np.eye(4).tolist(), placed_in_step=9,
+        part_id="elbow",
+        instance_id="elbow#1",
+        transform=np.eye(4).tolist(),
+        placed_in_step=9,
     )
     ti = AssemblyInstance(
-        part_id="pipe", instance_id="pipe#1",
-        transform=np.eye(4).tolist(), placed_in_step=8,
+        part_id="pipe",
+        instance_id="pipe#1",
+        transform=np.eye(4).tolist(),
+        placed_in_step=8,
     )
     joint = {
-        "step": 9, "moving_part": "elbow", "fixed_part": "pipe",
-        "moving_instance": "elbow#1", "fixed_instance": "pipe#1",
-        "moving_port": "a", "fixed_port": "b",
+        "step": 9,
+        "moving_part": "elbow",
+        "fixed_part": "pipe",
+        "moving_instance": "elbow#1",
+        "fixed_instance": "pipe#1",
+        "moving_port": "a",
+        "fixed_port": "b",
     }
-    sess = _sess(
-        [moving, target], AssemblyState(instances=[mi, ti], joints=[joint])
-    )
+    sess = _sess([moving, target], AssemblyState(instances=[mi, ti], joints=[joint]))
     tasks = [
         {
-            "step": 9, "substep_idx": 0, "part": "elbow",
-            "target": "pipe", "target2": "pipe",
+            "step": 9,
+            "substep_idx": 0,
+            "part": "elbow",
+            "target": "pipe",
+            "target2": "pipe",
             "bridge_miss": {"resid": [0.0, 0.0, 12.0], "i1": "pipe#1", "i2": "pipe#1", "res": 12.0},
         }
     ]
@@ -1089,19 +1492,28 @@ def test_bound_pids_preferred_over_fuzzy_names() -> None:
     state = GuideState(output_dir="/tmp/x")
     state.parts = [
         GuidePart(
-            id="elbow_io", name="Rohrbogen DN22 1x aussen 1x innen",
-            bbox_min=[0, 0, 0], bbox_max=[1, 1, 1],
+            id="elbow_io",
+            name="Rohrbogen DN22 1x aussen 1x innen",
+            bbox_min=[0, 0, 0],
+            bbox_max=[1, 1, 1],
         ),
         GuidePart(
-            id="elbow_oo", name="Rohrbogen DN22 2x aussen",
-            bbox_min=[0, 0, 0], bbox_max=[1, 1, 1],
+            id="elbow_oo",
+            name="Rohrbogen DN22 2x aussen",
+            bbox_min=[0, 0, 0],
+            bbox_max=[1, 1, 1],
         ),
     ]
     state.assembly = AssemblyState()
     sess = SimpleNamespace(state=state, _aliases_store={}, state_dir="/tmp/x")
 
-    bound = {"part": "Rohrbogen", "part_pid": "elbow_io",
-             "target": "Rohrbogen", "target_pid": "elbow_oo", "step": 3}
+    bound = {
+        "part": "Rohrbogen",
+        "part_pid": "elbow_io",
+        "target": "Rohrbogen",
+        "target_pid": "elbow_oo",
+        "step": 3,
+    }
     assert _tpart(sess, bound) == "elbow_io"
     assert _ttgt(sess, bound) == "elbow_oo"
     # unbound task falls back to live resolution (ambiguous → None)
@@ -1121,30 +1533,27 @@ def _mk_state_with_instances() -> tuple[SimpleNamespace, list]:
 
     state = GuideState(output_dir="/tmp/x")
     state.parts = [
-        GuidePart(id="elbow_io", name="Rohrbogen DN22 1x aussen 1x innen",
-                  bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]),
-        GuidePart(id="elbow_oo", name="Rohrbogen DN22 2x aussen",
-                  bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]),
-        GuidePart(id="pipe_l70", name="Rohr DN22 l=70mm",
-                  bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]),
-        GuidePart(id="pipe_l500", name="Rohr DN22 l=500mm",
-                  bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]),
+        GuidePart(
+            id="elbow_io",
+            name="Rohrbogen DN22 1x aussen 1x innen",
+            bbox_min=[0, 0, 0],
+            bbox_max=[1, 1, 1],
+        ),
+        GuidePart(
+            id="elbow_oo", name="Rohrbogen DN22 2x aussen", bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]
+        ),
+        GuidePart(id="pipe_l70", name="Rohr DN22 l=70mm", bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]),
+        GuidePart(id="pipe_l500", name="Rohr DN22 l=500mm", bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]),
     ]
     state.assembly = AssemblyState()
     insts = [
         # step 3/4 placed the short pipes, 5/6 the spigot elbows, 7/9 long pipes
-        AssemblyInstance(instance_id="pipe_l70#1", part_id="pipe_l70",
-                         placed_in_step=3),
-        AssemblyInstance(instance_id="pipe_l70#2", part_id="pipe_l70",
-                         placed_in_step=4),
-        AssemblyInstance(instance_id="elbow_io#1", part_id="elbow_io",
-                         placed_in_step=5),
-        AssemblyInstance(instance_id="elbow_io#2", part_id="elbow_io",
-                         placed_in_step=6),
-        AssemblyInstance(instance_id="pipe_l500#1", part_id="pipe_l500",
-                         placed_in_step=7),
-        AssemblyInstance(instance_id="pipe_l500#2", part_id="pipe_l500",
-                         placed_in_step=9),
+        AssemblyInstance(instance_id="pipe_l70#1", part_id="pipe_l70", placed_in_step=3),
+        AssemblyInstance(instance_id="pipe_l70#2", part_id="pipe_l70", placed_in_step=4),
+        AssemblyInstance(instance_id="elbow_io#1", part_id="elbow_io", placed_in_step=5),
+        AssemblyInstance(instance_id="elbow_io#2", part_id="elbow_io", placed_in_step=6),
+        AssemblyInstance(instance_id="pipe_l500#1", part_id="pipe_l500", placed_in_step=7),
+        AssemblyInstance(instance_id="pipe_l500#2", part_id="pipe_l500", placed_in_step=9),
     ]
     state.assembly.instances = insts
     sess = SimpleNamespace(state=state, _aliases_store={}, state_dir="/tmp/x")
@@ -1197,16 +1606,28 @@ def test_kind_pool_step_provenance_pin() -> None:
     sess, _insts = _mk_state_with_instances()
     sess.state.steps = [
         GuideStep(
-            number=3, action_type="assembly", text="linkes Rohr oben",
-            sub_steps=[GuideSubStep(
-                action="insert", part="Rohr DN22 l=70mm", part_pid="pipe_l70",
-            )],
+            number=3,
+            action_type="assembly",
+            text="linkes Rohr oben",
+            sub_steps=[
+                GuideSubStep(
+                    action="insert",
+                    part="Rohr DN22 l=70mm",
+                    part_pid="pipe_l70",
+                )
+            ],
         ),
         GuideStep(
-            number=7, action_type="assembly", text="linkes langes Rohr",
-            sub_steps=[GuideSubStep(
-                action="insert", part="Rohr DN22 l=500mm", part_pid="pipe_l500",
-            )],
+            number=7,
+            action_type="assembly",
+            text="linkes langes Rohr",
+            sub_steps=[
+                GuideSubStep(
+                    action="insert",
+                    part="Rohr DN22 l=500mm",
+                    part_pid="pipe_l500",
+                )
+            ],
         ),
     ]
     assert _kind_pool(sess, "linkes oberes Rohr aus Schritt 3") == {"pipe_l70"}
@@ -1264,23 +1685,29 @@ def test_infer_legs_consumes_orient_substep_declaration() -> None:
     )
 
     cyl = [
-        PortInfo(name=f"r{i}", kind="cylinder", pos=[0, 0, 0],
-                 axis=[0, 0, 1], radius=9, gender="female")
+        PortInfo(
+            name=f"r{i}", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, 1], radius=9, gender="female"
+        )
         for i in range(2)
     ]
     state = GuideState(output_dir="/tmp/x")
     state.parts = [
-        GuidePart(id="elbow_oo", name="Rohrbogen DN22 2x aussen", ports=cyl,
-                  bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]),
-        GuidePart(id="pipe_l500", name="Rohr DN22 l=500mm",
-                  bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]),
-        GuidePart(id="pipe_l70", name="Rohr DN22 l=70mm",
-                  bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]),
+        GuidePart(
+            id="elbow_oo",
+            name="Rohrbogen DN22 2x aussen",
+            ports=cyl,
+            bbox_min=[0, 0, 0],
+            bbox_max=[1, 1, 1],
+        ),
+        GuidePart(id="pipe_l500", name="Rohr DN22 l=500mm", bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]),
+        GuidePart(id="pipe_l70", name="Rohr DN22 l=70mm", bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]),
     ]
     state.assembly = AssemblyState()
     state.steps = [
         GuideStep(
-            number=8, text="Bogen stecken", title="t",
+            number=8,
+            text="Bogen stecken",
+            title="t",
             sub_steps=[
                 GuideSubStep(
                     action="insert",
@@ -1302,10 +1729,13 @@ def test_infer_legs_consumes_orient_substep_declaration() -> None:
     sess = SimpleNamespace(state=state, _aliases_store={}, state_dir="/tmp/x")
     tasks = [
         {
-            "step": 8, "substep_idx": 0,
-            "part": "Rohrbogen DN22 2x aussen", "part_pid": "elbow_oo",
+            "step": 8,
+            "substep_idx": 0,
+            "part": "Rohrbogen DN22 2x aussen",
+            "part_pid": "elbow_oo",
             "target": "oberes Ende des linken vertikalen Rohrs",
-            "target_pid": "pipe_l500", "target2": "",
+            "target_pid": "pipe_l500",
+            "target2": "",
         }
     ]
     _infer_legs(sess, tasks)
@@ -1339,30 +1769,53 @@ def test_feeds_bridge_dir_points_at_placed_partner() -> None:
     state.assembly = AssemblyState(
         instances=[
             AssemblyInstance(
-                instance_id="casing#1", part_id="casing", placed_in_step=1,
+                instance_id="casing#1",
+                part_id="casing",
+                placed_in_step=1,
                 transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
             ),
             AssemblyInstance(
-                instance_id="adapter#1", part_id="adapter", placed_in_step=2,
+                instance_id="adapter#1",
+                part_id="adapter",
+                placed_in_step=2,
                 transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, -50], [0, 0, 0, 1]],
             ),
             AssemblyInstance(
-                instance_id="stub#1", part_id="stub", placed_in_step=3,
+                instance_id="stub#1",
+                part_id="stub",
+                placed_in_step=3,
                 transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 80], [0, 0, 0, 1]],
             ),
         ]
     )
     sess = SimpleNamespace(state=state, _aliases_store={}, state_dir="/tmp/x")
     tasks = [
-        {"step": 4, "part": "elbow", "part_pid": "elbow",
-         "target": "adapter links", "target_pid": "adapter",
-         "text": "Bogen auf den Adapter"},
-        {"step": 5, "part": "pipe", "part_pid": "pipe",
-         "target": "elbow links", "target_pid": "elbow", "text": "Rohr"},
-        {"step": 6, "part": "elbow2", "part_pid": "elbow",
-         "target": "pipe links", "target_pid": "pipe",
-         "target2": "stub links (Schritt 3)", "target2_pid": "stub",
-         "text": "Bogen schließt"},
+        {
+            "step": 4,
+            "part": "elbow",
+            "part_pid": "elbow",
+            "target": "adapter links",
+            "target_pid": "adapter",
+            "text": "Bogen auf den Adapter",
+        },
+        {
+            "step": 5,
+            "part": "pipe",
+            "part_pid": "pipe",
+            "target": "elbow links",
+            "target_pid": "elbow",
+            "text": "Rohr",
+        },
+        {
+            "step": 6,
+            "part": "elbow2",
+            "part_pid": "elbow",
+            "target": "pipe links",
+            "target_pid": "pipe",
+            "target2": "stub links (Schritt 3)",
+            "target2_pid": "stub",
+            "text": "Bogen schließt",
+        },
     ]
     fd = pa._feeds_bridge_dir(sess, tasks, 0, tasks[0], "elbow")
     assert fd, "bridge-feeding elbow must get a direction hint"
@@ -1384,18 +1837,33 @@ def test_feeds_bridge_dir_silent_without_partner() -> None:
     state.assembly = AssemblyState(
         instances=[
             AssemblyInstance(
-                instance_id="casing#1", part_id="casing", placed_in_step=1,
+                instance_id="casing#1",
+                part_id="casing",
+                placed_in_step=1,
                 transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
             ),
         ]
     )
     sess = SimpleNamespace(state=state, _aliases_store={}, state_dir="/tmp/x")
     tasks = [
-        {"step": 4, "part": "elbow", "part_pid": "elbow",
-         "target": "adapter links", "target_pid": "adapter", "text": "x"},
-        {"step": 6, "part": "elbow2", "part_pid": "elbow",
-         "target": "pipe", "target_pid": "pipe",
-         "target2": "stub (Schritt 9)", "target2_pid": "stub", "text": "x"},
+        {
+            "step": 4,
+            "part": "elbow",
+            "part_pid": "elbow",
+            "target": "adapter links",
+            "target_pid": "adapter",
+            "text": "x",
+        },
+        {
+            "step": 6,
+            "part": "elbow2",
+            "part_pid": "elbow",
+            "target": "pipe",
+            "target_pid": "pipe",
+            "target2": "stub (Schritt 9)",
+            "target2_pid": "stub",
+            "text": "x",
+        },
     ]
     assert pa._feeds_bridge_dir(sess, tasks, 0, tasks[0], "elbow") == []
 
@@ -1407,21 +1875,44 @@ def test_used_ports_share_a_mouth_line() -> None:
     different depth; only ports on other axis lines stay free."""
     ports = [
         # mouth A: +X socket, several rims along the axis
-        PortInfo(name="a0", pos=[5.0, 0.0, 0.0], axis=[1.0, 0.0, 0.0], kind="cylinder", gender="female"),
-        PortInfo(name="a1", pos=[30.0, 0.0, 0.0], axis=[1.0, 0.0, 0.0], kind="cylinder", gender="male"),
+        PortInfo(
+            name="a0", pos=[5.0, 0.0, 0.0], axis=[1.0, 0.0, 0.0], kind="cylinder", gender="female"
+        ),
+        PortInfo(
+            name="a1", pos=[30.0, 0.0, 0.0], axis=[1.0, 0.0, 0.0], kind="cylinder", gender="male"
+        ),
         # mouth B: -Z spigot, lips spread along the barrel
-        PortInfo(name="b0", pos=[0.0, 0.0, -25.0], axis=[0.0, 0.0, -1.0], kind="cylinder", gender="female"),
-        PortInfo(name="b1", pos=[0.0, 0.0, -37.0], axis=[0.0, 0.0, -1.0], kind="cylinder", gender="male"),
-        PortInfo(name="b2", pos=[0.0, 0.0, -49.0], axis=[0.0, 0.0, -1.0], kind="cylinder", gender="male"),
+        PortInfo(
+            name="b0",
+            pos=[0.0, 0.0, -25.0],
+            axis=[0.0, 0.0, -1.0],
+            kind="cylinder",
+            gender="female",
+        ),
+        PortInfo(
+            name="b1", pos=[0.0, 0.0, -37.0], axis=[0.0, 0.0, -1.0], kind="cylinder", gender="male"
+        ),
+        PortInfo(
+            name="b2", pos=[0.0, 0.0, -49.0], axis=[0.0, 0.0, -1.0], kind="cylinder", gender="male"
+        ),
     ]
     part = _part("elbow", ports)
     state = GuideState(output_dir="/tmp/x")
     state.parts = [part]
-    inst = AssemblyInstance(instance_id="elbow#1", part_id="elbow", transform=solver.identity_transform())
+    inst = AssemblyInstance(
+        instance_id="elbow#1", part_id="elbow", transform=solver.identity_transform()
+    )
     state.assembly = AssemblyState(
         instances=[inst],
-        joints=[{"moving_instance": "x#1", "fixed_instance": "elbow#1",
-                 "moving_part": "x", "fixed_part": "elbow", "fixed_port": "b2"}],
+        joints=[
+            {
+                "moving_instance": "x#1",
+                "fixed_instance": "elbow#1",
+                "moving_part": "x",
+                "fixed_part": "elbow",
+                "fixed_port": "b2",
+            }
+        ],
     )
     sess = SimpleNamespace(state=state)
     used = pa._used_port_names(sess, inst)
@@ -1433,19 +1924,38 @@ def test_used_ports_pipe_ends_stay_distinct() -> None:
     """A pipe's two ends are collinear on its axis but face OPPOSITE ways —
     same-line grouping must never eat the far end."""
     ports = [
-        PortInfo(name="e0", pos=[0.0, 0.0, 0.0], axis=[0.0, 1.0, 0.0], kind="cylinder", gender="female"),
-        PortInfo(name="e1", pos=[0.0, 500.0, 0.0], axis=[0.0, -1.0, 0.0], kind="cylinder", gender="female"),
+        PortInfo(
+            name="e0", pos=[0.0, 0.0, 0.0], axis=[0.0, 1.0, 0.0], kind="cylinder", gender="female"
+        ),
+        PortInfo(
+            name="e1",
+            pos=[0.0, 500.0, 0.0],
+            axis=[0.0, -1.0, 0.0],
+            kind="cylinder",
+            gender="female",
+        ),
         # a lip 8mm behind e0 on the same mouth, same direction
-        PortInfo(name="lip", pos=[0.0, -8.0, 0.0], axis=[0.0, 1.0, 0.0], kind="cylinder", gender="female"),
+        PortInfo(
+            name="lip", pos=[0.0, -8.0, 0.0], axis=[0.0, 1.0, 0.0], kind="cylinder", gender="female"
+        ),
     ]
     part = _part("pipe", ports)
     state = GuideState(output_dir="/tmp/x")
     state.parts = [part]
-    inst = AssemblyInstance(instance_id="pipe#1", part_id="pipe", transform=solver.identity_transform())
+    inst = AssemblyInstance(
+        instance_id="pipe#1", part_id="pipe", transform=solver.identity_transform()
+    )
     state.assembly = AssemblyState(
         instances=[inst],
-        joints=[{"moving_instance": "y#1", "fixed_instance": "pipe#1",
-                 "moving_part": "y", "fixed_part": "pipe", "fixed_port": "e0"}],
+        joints=[
+            {
+                "moving_instance": "y#1",
+                "fixed_instance": "pipe#1",
+                "moving_part": "y",
+                "fixed_part": "pipe",
+                "fixed_port": "e0",
+            }
+        ],
     )
     sess = SimpleNamespace(state=state)
     used = pa._used_port_names(sess, inst)
@@ -1457,10 +1967,16 @@ def test_cardinal_rolls_reach_free_mouth() -> None:
     """A 90° elbow's free socket must be able to face straight up even when
     the solver's roll baseline is tilted — cardinal snaps alone can't get
     there, the analytic rolls can."""
-    mp = PortInfo(name="spigot", pos=[0.0, 0.0, -49.0], axis=[0.0, 0.0, -1.0], kind="cylinder", gender="male")
-    sk = PortInfo(name="socket", pos=[30.0, 0.0, 0.0], axis=[1.0, 0.0, 0.0], kind="cylinder", gender="female")
+    mp = PortInfo(
+        name="spigot", pos=[0.0, 0.0, -49.0], axis=[0.0, 0.0, -1.0], kind="cylinder", gender="male"
+    )
+    sk = PortInfo(
+        name="socket", pos=[30.0, 0.0, 0.0], axis=[1.0, 0.0, 0.0], kind="cylinder", gender="female"
+    )
     elbow = _part("elbow", [mp, sk])
-    host_port = PortInfo(name="stub", pos=[0.0, 0.0, 0.0], axis=[0.0, 1.0, 0.0], kind="cylinder", gender="female")
+    host_port = PortInfo(
+        name="stub", pos=[0.0, 0.0, 0.0], axis=[0.0, 1.0, 0.0], kind="cylinder", gender="female"
+    )
     host = _part("host", [host_port])
     tf = solver.identity_transform()
     cands = solver.cardinal_roll_candidates(elbow, "spigot", host, tf, "stub")
@@ -1480,13 +1996,25 @@ def test_cardinal_rolls_skip_single_axis_part() -> None:
     """A straight pipe has no roll DOF — every roll produces the same free
     ends, so no extra candidates are generated."""
     ports = [
-        PortInfo(name="e0", pos=[0.0, 0.0, 0.0], axis=[0.0, 1.0, 0.0], kind="cylinder", gender="female"),
-        PortInfo(name="e1", pos=[0.0, 500.0, 0.0], axis=[0.0, -1.0, 0.0], kind="cylinder", gender="female"),
+        PortInfo(
+            name="e0", pos=[0.0, 0.0, 0.0], axis=[0.0, 1.0, 0.0], kind="cylinder", gender="female"
+        ),
+        PortInfo(
+            name="e1",
+            pos=[0.0, 500.0, 0.0],
+            axis=[0.0, -1.0, 0.0],
+            kind="cylinder",
+            gender="female",
+        ),
     ]
     pipe = _part("pipe", ports)
-    host_port = PortInfo(name="stub", pos=[0.0, 0.0, 0.0], axis=[0.0, 0.0, 1.0], kind="cylinder", gender="female")
+    host_port = PortInfo(
+        name="stub", pos=[0.0, 0.0, 0.0], axis=[0.0, 0.0, 1.0], kind="cylinder", gender="female"
+    )
     host = _part("host", [host_port])
-    assert solver.cardinal_roll_candidates(pipe, "e0", host, solver.identity_transform(), "stub") == []
+    assert (
+        solver.cardinal_roll_candidates(pipe, "e0", host, solver.identity_transform(), "stub") == []
+    )
 
 
 def test_side_signature_feature_phrases() -> None:
@@ -1496,19 +2024,17 @@ def test_side_signature_feature_phrases() -> None:
     NOT features: their side words locate the connector itself."""
     # 'obere freie Öffnung' — 'obere' is a feature qualifier (must drop)
     sig = pa._task_side_signature(
-        {"target": "Rohrbogen DN 22, linker (aus Schritt 5, in Höhe des linken unteren Anschlusses)",
-         "text": "Langes Rohr vertikal in die obere freie Öffnung des Rohrbogens"}
+        {
+            "target": "Rohrbogen DN 22, linker (aus Schritt 5, in Höhe des linken unteren Anschlusses)",
+            "text": "Langes Rohr vertikal in die obere freie Öffnung des Rohrbogens",
+        }
     )
     assert sig == {"l", "d"}, sig
     # 'rechte untere Bohrung' — a bore is a MOUNT POINT: both words locate it
-    sig = pa._task_side_signature(
-        {"target": "Adapter an der rechten unteren Bohrung", "text": ""}
-    )
+    sig = pa._task_side_signature({"target": "Adapter an der rechten unteren Bohrung", "text": ""})
     assert sig == {"r", "d"}, sig
     # 'linkes Ende' — end is a feature, the side word describes it
-    sig = pa._task_side_signature(
-        {"target": "Rohr", "text": "Muffe auf das linke Ende des Rohrs"}
-    )
+    sig = pa._task_side_signature({"target": "Rohr", "text": "Muffe auf das linke Ende des Rohrs"})
     assert "l" not in sig, sig
 
 
@@ -1519,22 +2045,28 @@ def test_side_signature_mount_point_owned_by_located_part() -> None:
     its socket. But 'linker Anschluss des Gehäuses' keeps {l}: nothing
     else locates that connector."""
     sig = pa._task_side_signature(
-        {"target": "Rohrbogen DN22, Anschluss 1x außen 1x innen links unten",
-         "text": "Langes Rohr in die obere Anschlussstelle des linken "
-                 "unteren Rohrbogens stecken, bis zum Anschlag."}
+        {
+            "target": "Rohrbogen DN22, Anschluss 1x außen 1x innen links unten",
+            "text": "Langes Rohr in die obere Anschlussstelle des linken "
+            "unteren Rohrbogens stecken, bis zum Anschlag.",
+        }
     )
     assert sig == {"d", "l"}, sig
     sig = pa._task_side_signature(
-        {"target": "Rohrbogen DN22, Anschluss 1x außen 1x innen rechts unten",
-         "text": "Langes Rohr in die obere Anschlussstelle des rechten "
-                 "unteren Rohrbogens stecken."}
+        {
+            "target": "Rohrbogen DN22, Anschluss 1x außen 1x innen rechts unten",
+            "text": "Langes Rohr in die obere Anschlussstelle des rechten "
+            "unteren Rohrbogens stecken.",
+        }
     )
     assert sig == {"d", "r"}, sig
     # the connector itself is the located object — its side word is the
     # ONLY discriminator and must survive
     sig = pa._task_side_signature(
-        {"target": "linker Anschluss des Gehäuses",
-         "text": "Adapter am linken Anschluss des Gehäuses anschrauben."}
+        {
+            "target": "linker Anschluss des Gehäuses",
+            "text": "Adapter am linken Anschluss des Gehäuses anschrauben.",
+        }
     )
     assert sig == {"l"}, sig
 
@@ -1564,8 +2096,7 @@ def test_side_signature_sentence_end_bounds_target_clause() -> None:
     sig = pa._task_side_signature(
         {
             "target": "Rohr DN22, l = 500 mm links unten",
-            "text": "In das obere Ende des linken Rohrs einführen. "
-            "Der Bogen verläuft nach oben.",
+            "text": "In das obere Ende des linken Rohrs einführen. Der Bogen verläuft nach oben.",
         }
     )
     assert sig == {"d", "l"}, sig
@@ -1621,15 +2152,26 @@ def test_feeds_bridge_reach_returns_partner_tips() -> None:
             PortInfo(name="free", pos=[0, 35, 0], axis=[0, 1, 0], kind="cylinder", radius=5),
         ],
     )
-    state.parts = [_part("casing"), _part("adapter"), _part("elbow"), _part("pipe"), bridge_part, tip_part]
+    state.parts = [
+        _part("casing"),
+        _part("adapter"),
+        _part("elbow"),
+        _part("pipe"),
+        bridge_part,
+        tip_part,
+    ]
     state.assembly = AssemblyState(
         instances=[
             AssemblyInstance(
-                instance_id="casing#1", part_id="casing", placed_in_step=1,
+                instance_id="casing#1",
+                part_id="casing",
+                placed_in_step=1,
                 transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
             ),
             AssemblyInstance(
-                instance_id="tip#1", part_id="tip", placed_in_step=3,
+                instance_id="tip#1",
+                part_id="tip",
+                placed_in_step=3,
                 transform=[[1, 0, 0, -40], [0, 1, 0, 100], [0, 0, 1, 500], [0, 0, 0, 1]],
                 joints=[],
             ),
@@ -1637,19 +2179,40 @@ def test_feeds_bridge_reach_returns_partner_tips() -> None:
     )
     sess = SimpleNamespace(state=state, _aliases_store={}, state_dir="/tmp/x")
     tasks = [
-        {"step": 4, "part": "elbow", "part_pid": "elbow",
-         "target": "adapter links", "target_pid": "adapter", "text": "x"},
-        {"step": 5, "part": "pipe", "part_pid": "pipe",
-         "target": "elbow links", "target_pid": "elbow", "text": "x"},
-        {"step": 6, "part": "bridge", "part_pid": "bridge",
-         "target": "pipe links", "target_pid": "pipe",
-         "target2": "tip links", "target2_pid": "tip", "text": "x"},
+        {
+            "step": 4,
+            "part": "elbow",
+            "part_pid": "elbow",
+            "target": "adapter links",
+            "target_pid": "adapter",
+            "text": "x",
+        },
+        {
+            "step": 5,
+            "part": "pipe",
+            "part_pid": "pipe",
+            "target": "elbow links",
+            "target_pid": "elbow",
+            "text": "x",
+        },
+        {
+            "step": 6,
+            "part": "bridge",
+            "part_pid": "bridge",
+            "target": "pipe links",
+            "target_pid": "pipe",
+            "target2": "tip links",
+            "target2_pid": "tip",
+            "text": "x",
+        },
     ]
     tips, arm = pa._feeds_bridge_reach(sess, tasks, 0, tasks[0], "elbow", 2)
     assert arm > 0.0, f"bridge arm span expected — {arm}"
     assert len(tips) == 2, f"both free cylinder tips surface — {tips}"
     assert any(
-        abs(pos[0] - (-40.0)) < 1 and abs(pos[1] - 135.0) < 1 and abs(pos[2] - 500.0) < 1
+        abs(pos[0] - (-40.0)) < 1
+        and abs(pos[1] - 135.0) < 1
+        and abs(pos[2] - 500.0) < 1
         and abs(axis[1] - 1.0) < 1e-6
         for pos, axis in tips
     ), f"world tip pos+axis must track the partner transform — {tips}"
@@ -1738,24 +2301,57 @@ def test_bridge_onto_tip_prefers_outside_family() -> None:
     stub = _part(
         "stub",
         [
-            PortInfo(name="seat", pos=[0, 0, 0], axis=[0, -1, 0], kind="cylinder", radius=6, gender="female"),
-            PortInfo(name="tip", pos=[0, 50, 0], axis=[0, 1, 0], kind="cylinder", radius=6, gender="female"),
+            PortInfo(
+                name="seat",
+                pos=[0, 0, 0],
+                axis=[0, -1, 0],
+                kind="cylinder",
+                radius=6,
+                gender="female",
+            ),
+            PortInfo(
+                name="tip",
+                pos=[0, 50, 0],
+                axis=[0, 1, 0],
+                kind="cylinder",
+                radius=6,
+                gender="female",
+            ),
         ],
         bbox=((-10, -10, -10), (10, 60, 10)),
     )
     elbow = _part(
         "elbow",
         [
-            PortInfo(name="mouthA", pos=[49, 0, 0], axis=[1, 0, 0], kind="cylinder", radius=5.5, gender="male"),
-            PortInfo(name="mouthB", pos=[0, 0, -49], axis=[0, 0, -1], kind="cylinder", radius=5.5, gender="male"),
+            PortInfo(
+                name="mouthA",
+                pos=[49, 0, 0],
+                axis=[1, 0, 0],
+                kind="cylinder",
+                radius=5.5,
+                gender="male",
+            ),
+            PortInfo(
+                name="mouthB",
+                pos=[0, 0, -49],
+                axis=[0, 0, -1],
+                kind="cylinder",
+                radius=5.5,
+                gender="male",
+            ),
         ],
         bbox=((-10, -10, -55), (55, 10, 10)),
     )
     tip_port = next(p for p in stub.ports if p.name == "tip")
     snaps = [float(a) for a in range(0, 360, 15)]
     r = pa._solve_bridge_onto_tip(
-        elbow, [p for p in elbow.ports if p.kind == "cylinder"], stub,
-        np.eye(4), [tip_port], np.array([0.0, 0.0, -1.0]), snaps,
+        elbow,
+        [p for p in elbow.ports if p.kind == "cylinder"],
+        stub,
+        np.eye(4),
+        [tip_port],
+        np.array([0.0, 0.0, -1.0]),
+        snaps,
     )
     assert r is not None
     _s, m, other = r
@@ -1792,19 +2388,27 @@ def test_bridge_pools_narrow_to_declared_pids() -> None:
     state.assembly = AssemblyState(
         instances=[
             AssemblyInstance(
-                instance_id="pipe_l70#1", part_id="pipe_l70", placed_in_step=3,
+                instance_id="pipe_l70#1",
+                part_id="pipe_l70",
+                placed_in_step=3,
                 transform=[[1, 0, 0, -50], [0, 1, 0, 100], [0, 0, 1, 500], [0, 0, 0, 1]],
             ),
             AssemblyInstance(
-                instance_id="pipe_l70#2", part_id="pipe_l70", placed_in_step=4,
+                instance_id="pipe_l70#2",
+                part_id="pipe_l70",
+                placed_in_step=4,
                 transform=[[1, 0, 0, 50], [0, 1, 0, 100], [0, 0, 1, 500], [0, 0, 0, 1]],
             ),
             AssemblyInstance(
-                instance_id="pipe_l500#1", part_id="pipe_l500", placed_in_step=7,
+                instance_id="pipe_l500#1",
+                part_id="pipe_l500",
+                placed_in_step=7,
                 transform=[[1, 0, 0, -50], [0, 1, 0, 200], [0, 0, 1, 0], [0, 0, 0, 1]],
             ),
             AssemblyInstance(
-                instance_id="pipe_l500#2", part_id="pipe_l500", placed_in_step=9,
+                instance_id="pipe_l500#2",
+                part_id="pipe_l500",
+                placed_in_step=9,
                 transform=[[1, 0, 0, 50], [0, 1, 0, 200], [0, 0, 1, 0], [0, 0, 0, 1]],
             ),
         ]
@@ -1841,25 +2445,74 @@ def test_bridge_search_rejects_same_instance_legs() -> None:
     elbow = _part(
         "bridge",
         [
-            PortInfo(name="m1", pos=[49, 0, 0], axis=[1, 0, 0], kind="cylinder", radius=5.5, gender="male"),
-            PortInfo(name="m2", pos=[0, 0, -49], axis=[0, 0, -1], kind="cylinder", radius=5.5, gender="male"),
-            PortInfo(name="m2b", pos=[0, 1, -49], axis=[0, 0, -1], kind="cylinder", radius=5.5, gender="male"),
+            PortInfo(
+                name="m1",
+                pos=[49, 0, 0],
+                axis=[1, 0, 0],
+                kind="cylinder",
+                radius=5.5,
+                gender="male",
+            ),
+            PortInfo(
+                name="m2",
+                pos=[0, 0, -49],
+                axis=[0, 0, -1],
+                kind="cylinder",
+                radius=5.5,
+                gender="male",
+            ),
+            PortInfo(
+                name="m2b",
+                pos=[0, 1, -49],
+                axis=[0, 0, -1],
+                kind="cylinder",
+                radius=5.5,
+                gender="male",
+            ),
         ],
         bbox=((-10, -10, -55), (55, 10, 10)),
     )
     short = _part(
         "pipe_short",
         [
-            PortInfo(name="near", pos=[0, -35, 0], axis=[0, -1, 0], kind="cylinder", radius=5, gender="female"),
-            PortInfo(name="tip", pos=[0, 35, 0], axis=[0, 1, 0], kind="cylinder", radius=5, gender="female"),
+            PortInfo(
+                name="near",
+                pos=[0, -35, 0],
+                axis=[0, -1, 0],
+                kind="cylinder",
+                radius=5,
+                gender="female",
+            ),
+            PortInfo(
+                name="tip",
+                pos=[0, 35, 0],
+                axis=[0, 1, 0],
+                kind="cylinder",
+                radius=5,
+                gender="female",
+            ),
         ],
         bbox=((-10, -40, -10), (10, 40, 10)),
     )
     tall = _part(
         "pipe_tall",
         [
-            PortInfo(name="top", pos=[0, 0, 500], axis=[0, 0, 1], kind="cylinder", radius=5, gender="female"),
-            PortInfo(name="bot", pos=[0, 0, 0], axis=[0, 0, -1], kind="cylinder", radius=5, gender="female"),
+            PortInfo(
+                name="top",
+                pos=[0, 0, 500],
+                axis=[0, 0, 1],
+                kind="cylinder",
+                radius=5,
+                gender="female",
+            ),
+            PortInfo(
+                name="bot",
+                pos=[0, 0, 0],
+                axis=[0, 0, -1],
+                kind="cylinder",
+                radius=5,
+                gender="female",
+            ),
         ],
         bbox=((-10, -10, 0), (10, 10, 500)),
     )
@@ -1867,18 +2520,27 @@ def test_bridge_search_rejects_same_instance_legs() -> None:
     state.assembly = AssemblyState(
         instances=[
             AssemblyInstance(
-                instance_id="pipe_short#1", part_id="pipe_short", placed_in_step=3,
+                instance_id="pipe_short#1",
+                part_id="pipe_short",
+                placed_in_step=3,
                 transform=[[1, 0, 0, -47], [0, 1, 0, 120], [0, 0, 1, 500], [0, 0, 0, 1]],
             ),
             AssemblyInstance(
-                instance_id="pipe_tall#1", part_id="pipe_tall", placed_in_step=7,
+                instance_id="pipe_tall#1",
+                part_id="pipe_tall",
+                placed_in_step=7,
                 transform=[[1, 0, 0, -47], [0, 1, 0, 205], [0, 0, 1, 0], [0, 0, 0, 1]],
             ),
         ],
         joints=[
             # the short pipe's near end is already mated — its free tip is rim_1-equivalent 'tip'
-            {"moving_instance": "pipe_short#1", "fixed_instance": "casing#1",
-             "moving_port": "near", "fixed_port": "x", "step": 3},
+            {
+                "moving_instance": "pipe_short#1",
+                "fixed_instance": "casing#1",
+                "moving_port": "near",
+                "fixed_port": "x",
+                "step": 3,
+            },
         ],
     )
     sess = SimpleNamespace(state=state, _aliases_store={}, state_dir="/tmp/x")
@@ -1897,7 +2559,10 @@ def test_bridge_search_rejects_same_instance_legs() -> None:
     _key, _res, _m, (i1, _p1), (i2, _p2), _rv, _f1, _n2 = best
     assert i1.instance_id != i2.instance_id, "self-loop leg pair must be filtered"
     # the only real close: tall top <-> short tip
-    assert i1.part_id == "pipe_tall" and i2.part_id == "pipe_short", (i1.instance_id, i2.instance_id)
+    assert i1.part_id == "pipe_tall" and i2.part_id == "pipe_short", (
+        i1.instance_id,
+        i2.instance_id,
+    )
 
 
 def test_candidate_burial_exempts_both_bridge_legs() -> None:
@@ -1926,8 +2591,22 @@ def test_candidate_burial_exempts_both_bridge_legs() -> None:
     elbow = _part(
         "elbow",
         [
-            PortInfo(name="mA", pos=[49, 0, 0], axis=[1, 0, 0], kind="cylinder", radius=5.5, gender="male"),
-            PortInfo(name="mB", pos=[0, 0, -49], axis=[0, 0, -1], kind="cylinder", radius=5.5, gender="male"),
+            PortInfo(
+                name="mA",
+                pos=[49, 0, 0],
+                axis=[1, 0, 0],
+                kind="cylinder",
+                radius=5.5,
+                gender="male",
+            ),
+            PortInfo(
+                name="mB",
+                pos=[0, 0, -49],
+                axis=[0, 0, -1],
+                kind="cylinder",
+                radius=5.5,
+                gender="male",
+            ),
         ],
         bbox=((-10, -10, -55), (55, 10, 10)),
     )
@@ -1937,11 +2616,15 @@ def test_candidate_burial_exempts_both_bridge_legs() -> None:
     state.assembly = AssemblyState(
         instances=[
             AssemblyInstance(
-                instance_id="pipe_l70#1", part_id="pipe_l70", placed_in_step=3,
+                instance_id="pipe_l70#1",
+                part_id="pipe_l70",
+                placed_in_step=3,
                 transform=[[1, 0, 0, -47], [0, 1, 0, 120], [0, 0, 1, 505], [0, 0, 0, 1]],
             ),
             AssemblyInstance(
-                instance_id="pipe_l500#1", part_id="pipe_l500", placed_in_step=7,
+                instance_id="pipe_l500#1",
+                part_id="pipe_l500",
+                placed_in_step=7,
                 transform=[[1, 0, 0, -47], [0, 1, 0, 204], [0, 0, 1, 5], [0, 0, 0, 1]],
             ),
         ]
@@ -1976,24 +2659,59 @@ def test_mid_link_prefers_downstream_progress() -> None:
     pipe = _part(
         "pipe",
         [
-            PortInfo(name="top", pos=[0, 0, 500], axis=[0, 0, 1], kind="cylinder", radius=6, gender="female"),
-            PortInfo(name="bot", pos=[0, 0, 0], axis=[0, 0, -1], kind="cylinder", radius=6, gender="female"),
+            PortInfo(
+                name="top",
+                pos=[0, 0, 500],
+                axis=[0, 0, 1],
+                kind="cylinder",
+                radius=6,
+                gender="female",
+            ),
+            PortInfo(
+                name="bot",
+                pos=[0, 0, 0],
+                axis=[0, 0, -1],
+                kind="cylinder",
+                radius=6,
+                gender="female",
+            ),
         ],
         bbox=((-10, -10, 0), (10, 10, 500)),
     )
     elbow = _part(
         "elbow",
         [
-            PortInfo(name="socket", pos=[0, 0, 49], axis=[0, 0, 1], kind="cylinder", radius=5.5, gender="male"),
-            PortInfo(name="spigot", pos=[0, -49, 0], axis=[0, -1, 0], kind="cylinder", radius=5.5, gender="male"),
+            PortInfo(
+                name="socket",
+                pos=[0, 0, 49],
+                axis=[0, 0, 1],
+                kind="cylinder",
+                radius=5.5,
+                gender="male",
+            ),
+            PortInfo(
+                name="spigot",
+                pos=[0, -49, 0],
+                axis=[0, -1, 0],
+                kind="cylinder",
+                radius=5.5,
+                gender="male",
+            ),
         ],
         bbox=((-10, -55, -10), (10, 10, 55)),
     )
-    sess = SimpleNamespace(state=SimpleNamespace(part_by_id=lambda i: {"elbow": elbow, "pipe": pipe}.get(i)))
+    sess = SimpleNamespace(
+        state=SimpleNamespace(part_by_id=lambda i: {"elbow": elbow, "pipe": pipe}.get(i))
+    )
     prev_m = np.eye(4)
     r = pa._solve_mid_link(
-        sess, "elbow", pipe, prev_m, "bot",
-        np.array([0.0, 0.0, -1.0]), np.array([0.0, 1.0, 0.0]),
+        sess,
+        "elbow",
+        pipe,
+        prev_m,
+        "bot",
+        np.array([0.0, 0.0, -1.0]),
+        np.array([0.0, 1.0, 0.0]),
         [float(a) for a in range(0, 360, 15)],
     )
     assert r is not None
@@ -2002,10 +2720,7 @@ def test_mid_link_prefers_downstream_progress() -> None:
     # inverted mount would continue with the socket mouth instead
     assert nxt == "spigot", nxt
     nxt_p = next(p for p in elbow.ports if p.name == nxt)
-    mp_p = next(
-        p for p in elbow.ports
-        if p.name != nxt and p.kind == "cylinder"
-    )
+    mp_p = next(p for p in elbow.ports if p.name != nxt and p.kind == "cylinder")
     mm = np.asarray(m)
     nw = mm[0:3, 0:3] @ np.asarray(nxt_p.pos) + mm[0:3, 3]
     mw = mm[0:3, 0:3] @ np.asarray(mp_p.pos) + mm[0:3, 3]

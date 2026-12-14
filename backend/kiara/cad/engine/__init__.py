@@ -236,6 +236,8 @@ def render_existing(
     res.ok = True
     res.timings["total_s"] = round(time.monotonic() - t0, 2)
     return res
+
+
 def run_mesh_candidates(*, mesh_path: Path, out_dir: Path, size: int = 512) -> dict[str, Any]:
     """Render the 6 up-axis orientation candidates into a labelled contact sheet.
 
@@ -307,6 +309,8 @@ def run_mesh_candidates(*, mesh_path: Path, out_dir: Path, size: int = 512) -> d
     out["sheet"] = sheet_path.name
     out["ok"] = True
     return out
+
+
 def run_mesh_pipeline(  # noqa: C901
     *,
     mesh_path: Path,
@@ -614,6 +618,8 @@ def run_mesh_pipeline(  # noqa: C901
     res.timings["total_s"] = round(time.monotonic() - t0, 2)
     # canonical conformance report — reads only evidence already in res
     return _done()
+
+
 def run_mesh_preview(
     *, mesh_path: Path, out_dir: Path, views: tuple[str, ...] = ("iso", "front", "top")
 ) -> dict[str, Any]:
@@ -653,6 +659,8 @@ def run_mesh_preview(
     except Exception as e:
         out["error"] = f"preview render failed: {e}"
     return out
+
+
 def run_pipeline(  # noqa: C901
     *,
     code: str,

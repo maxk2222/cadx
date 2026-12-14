@@ -593,9 +593,7 @@ class GuideToolSession(ToolSession):
         try:
             if name == "update_step":
                 st = self.state.step_by_number(int(args.get("number", 0)))
-                return (
-                    {"title": st.title, "text": st.text[:200]} if st else {"missing": True}
-                )
+                return {"title": st.title, "text": st.text[:200]} if st else {"missing": True}
             if name == "update_sub_step":
                 st = self.state.step_by_number(int(args.get("step", 0)))
                 idx = int(args.get("index", -1))
@@ -719,9 +717,7 @@ class GuideToolSession(ToolSession):
         qnorm = f"{mission}|{' '.join(qtext.lower().split())[:120]}"
         asked = getattr(getattr(self, "state", None), "asked_questions", None)
         mission_asks = (
-            sum(1 for q in asked if q.startswith(f"{mission}|"))
-            if asked is not None
-            else 0
+            sum(1 for q in asked if q.startswith(f"{mission}|")) if asked is not None else 0
         )
         if asked is not None and (qnorm in asked or mission_asks >= 3):
             return {

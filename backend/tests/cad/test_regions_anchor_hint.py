@@ -534,9 +534,7 @@ def _lug_with_x_bore() -> trimesh.Trimesh:
     body = trimesh.creation.box(extents=[100.0, 80.0, 40.0])
     body.apply_translation([0.0, 0.0, 20.0])
     bore = trimesh.creation.cylinder(radius=4.0, height=30.0, sections=32)
-    bore.apply_transform(
-        trimesh.transformations.rotation_matrix(np.pi / 2, [0, 1, 0])
-    )
+    bore.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [0, 1, 0]))
     # through the +x lug wall: bore spans x in [40, 55]
     bore.apply_translation([47.5, -12.0, 25.0])
     return body.difference(bore, engine="manifold")

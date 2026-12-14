@@ -79,6 +79,7 @@ if TYPE_CHECKING:
 
 log = get_logger(__name__)
 
+
 def run_fem_pipeline(
     *,
     mesh_path: Path,
@@ -204,6 +205,8 @@ def run_fem_pipeline(
     if target_volfrac is not None:
         fem_d["recommended_target_volfrac"] = target_volfrac
     return {"ok": True, "fem": fem_d}
+
+
 def run_infill_pipeline(  # noqa: C901
     *,
     mesh_path: Path,
@@ -1605,6 +1608,8 @@ def run_infill_pipeline(  # noqa: C901
     _attach_verify_spec(res, spec, ProjectSettings(), s, envelope_bound_only=True)
     res.timings["total_s"] = round(time.monotonic() - t0, 2)
     return res
+
+
 def run_organic_pipeline(
     *,
     mesh_path: Path,
@@ -1741,6 +1746,8 @@ def run_organic_pipeline(
     res.ok = True
     res.timings["total_s"] = round(time.monotonic() - t0, 2)
     return res
+
+
 def run_refine(
     *,
     mesh_path: Path,
@@ -1965,14 +1972,18 @@ def run_refine(
     res.timings["total_s"] = round(time.monotonic() - t0, 2)
     return res
 
-def _pad_cells(pitch: float,
+
+def _pad_cells(
+    pitch: float,
     *,
     grow_mm,
-)-> int:
+) -> int:
     return math.ceil(grow_mm / max(float(pitch), 1e-6)) if grow_mm > 0 else 0
 
 
-def _resolve_cases_on(dom: Any, warn: bool = True,
+def _resolve_cases_on(
+    dom: Any,
+    warn: bool = True,
     *,
     anchors,
     cases,
@@ -1994,13 +2005,15 @@ def _resolve_cases_on(dom: Any, warn: bool = True,
     )
 
 
-def _cancelled_pass(out: dict[str, Any], phase: str,
+def _cancelled_pass(
+    out: dict[str, Any],
+    phase: str,
     *,
     opt_dir,
     out_dir,
     res,
     storage,
-)-> ExecResult:
+) -> ExecResult:
     _mark_cancelled(res)
     res.topopt["cancelled_phase"] = phase
     result = out.get("result")
@@ -2037,7 +2050,10 @@ def _cancelled_pass(out: dict[str, Any], phase: str,
 
 
 def _verify_one_pass_export(
-    opt_mesh: Any, fem_suffix: str, p: TopOptParams, verify: Any,
+    opt_mesh: Any,
+    fem_suffix: str,
+    p: TopOptParams,
+    verify: Any,
     *,
     anchors,
     cancelled,
@@ -2051,7 +2067,7 @@ def _verify_one_pass_export(
     out_dir,
     res,
     s,
-)-> tuple[dict[str, Any] | None, Any]:
+) -> tuple[dict[str, Any] | None, Any]:
     try:
         info = _verify_export_structure(
             candidate_mesh=opt_mesh,
@@ -2129,7 +2145,7 @@ def _one_pass(
     eff_robust,
     max_elements,
     res,
-)-> dict[str, Any]:
+) -> dict[str, Any]:
     """One SIMP run at `volfrac` + extraction, smoothing and both FEM
     verifications. Returns the pieces needed for artifacts/retry.
     `warm` overrides the run-level x0 (retry passes warm-start from the
@@ -2380,7 +2396,24 @@ def _one_pass(
     # The shared helper adds the eroded/dilated realization sweep
     # (sf_verified), optional mesh-shift probe and load-path
     # certificate on top of the nominal export solve.
-    info, verify_exp = _verify_one_pass_export(opt_mesh, fem_suffix, params, verify, anchors=anchors, cancelled=cancelled, cases=cases, design_pitch=design_pitch, eff_robust=eff_robust, keep_list=keep_list, mat=mat, mat_name=mat_name, max_elements=max_elements, out_dir=out_dir, res=res, s=s)
+    info, verify_exp = _verify_one_pass_export(
+        opt_mesh,
+        fem_suffix,
+        params,
+        verify,
+        anchors=anchors,
+        cancelled=cancelled,
+        cases=cases,
+        design_pitch=design_pitch,
+        eff_robust=eff_robust,
+        keep_list=keep_list,
+        mat=mat,
+        mat_name=mat_name,
+        max_elements=max_elements,
+        out_dir=out_dir,
+        res=res,
+        s=s,
+    )
     if info and info.get("cancelled"):
         out["cancelled_phase"] = info.get("phase", "export_verify")
         out["cancelled_report"] = info.get("report")
@@ -2392,6 +2425,7 @@ def _one_pass(
     out["verify_export"] = verify_exp
     out["export_verify_info"] = info
     return out
+
 
 def run_topopt_pipeline(  # noqa: C901
     *,
@@ -2583,7 +2617,6 @@ def run_topopt_pipeline(  # noqa: C901
     # designable space only in `design_domain` below
     grow_mm = float(getattr(opt, "grow_mm", 0.0) or 0.0)
 
-
     try:
         domain = voxelize(
             mesh,
@@ -2728,14 +2761,13 @@ def run_topopt_pipeline(  # noqa: C901
     # --- resolve load cases (with direction-cone expansion for robustness) ---
     max_cases = s.fem_max_effective_cases
 
-
     resolved, case_weights, fixed_node_masks, load_node_masks, unresolved = _resolve_cases_on(
         domain,
         anchors=anchors,
-            cases=cases,
-            mat=mat,
-            max_cases=max_cases,
-            res=res,
+        cases=cases,
+        mat=mat,
+        max_cases=max_cases,
+        res=res,
     )
     if unresolved:
         res.error = (
@@ -3076,7 +3108,15 @@ def run_topopt_pipeline(  # noqa: C901
             if coarse.cell_count >= domain.cell_count // 2:
                 res.topopt["warnings"].append("multires: coarse grid not much coarser — skipped")
             else:
-                res_c, w_c, fix_c, load_nm_c, _unres_c = _resolve_cases_on(coarse, warn=False, anchors=anchors, cases=cases, mat=mat, max_cases=max_cases, res=res)
+                res_c, w_c, fix_c, load_nm_c, _unres_c = _resolve_cases_on(
+                    coarse,
+                    warn=False,
+                    anchors=anchors,
+                    cases=cases,
+                    mat=mat,
+                    max_cases=max_cases,
+                    res=res,
+                )
                 if not res_c:
                     res.topopt["warnings"].append(
                         "multires: no solvable case on the coarse grid — skipped"
@@ -3129,9 +3169,6 @@ def run_topopt_pipeline(  # noqa: C901
     opt_dir.mkdir(parents=True, exist_ok=True)
     base_flat = is_flat_bottom(mesh)
 
-
-
-
     p1 = _one_pass(
         params.volfrac,
         pass_idx=1,
@@ -3175,7 +3212,9 @@ def run_topopt_pipeline(  # noqa: C901
         res=res,
     )
     if p1.get("cancelled_phase"):
-        return _cancelled_pass(p1, p1["cancelled_phase"], opt_dir=opt_dir, out_dir=out_dir, res=res, storage=storage)
+        return _cancelled_pass(
+            p1, p1["cancelled_phase"], opt_dir=opt_dir, out_dir=out_dir, res=res, storage=storage
+        )
     res.timings["simp_s"] = p1["simp_s"]
     res.timings["verify_s"] = p1["verify_s"]
     best = p1
@@ -3296,7 +3335,14 @@ def run_topopt_pipeline(  # noqa: C901
                 res=res,
             )
             if p2.get("cancelled_phase"):
-                return _cancelled_pass(best, p2["cancelled_phase"], opt_dir=opt_dir, out_dir=out_dir, res=res, storage=storage)
+                return _cancelled_pass(
+                    best,
+                    p2["cancelled_phase"],
+                    opt_dir=opt_dir,
+                    out_dir=out_dir,
+                    res=res,
+                    storage=storage,
+                )
             sf_exp2 = p2["verify_export"].worst_safety_factor
             sf_gate2 = _gate_sf(p2.get("export_verify_info"), p2["verify_export"])
             trigger_reasons = [
@@ -3676,7 +3722,14 @@ def run_topopt_pipeline(  # noqa: C901
     )
 
     if _is_cancelled(cancelled):
-        return _cancelled_pass(best, "before_final_density_persist", opt_dir=opt_dir, out_dir=out_dir, res=res, storage=storage)
+        return _cancelled_pass(
+            best,
+            "before_final_density_persist",
+            opt_dir=opt_dir,
+            out_dir=out_dir,
+            res=res,
+            storage=storage,
+        )
     np.savez_compressed(
         opt_dir / "density.npz",
         density=result.density.astype(np.float32),
@@ -3709,7 +3762,9 @@ def run_topopt_pipeline(  # noqa: C901
 
     # --- artifacts: STL/GLB/3MF + STL copy used for renders/analysis ----------
     if _is_cancelled(cancelled):
-        return _cancelled_pass(best, "before_final_exports", opt_dir=opt_dir, out_dir=out_dir, res=res, storage=storage)
+        return _cancelled_pass(
+            best, "before_final_exports", opt_dir=opt_dir, out_dir=out_dir, res=res, storage=storage
+        )
     run_dir = out_dir / "_run"
     run_dir.mkdir(parents=True, exist_ok=True)
     stl_path = run_dir / "model.stl"
@@ -3796,6 +3851,8 @@ def run_topopt_pipeline(  # noqa: C901
     _attach_verify_spec(res, spec, ProjectSettings(), s, envelope_bound_only=True)
     res.timings["total_s"] = round(time.monotonic() - t0, 2)
     return res
+
+
 def run_topopt_resample(  # noqa: C901
     *,
     density_relpath: str,

@@ -205,8 +205,7 @@ def _bridge_pools(
                 pool = [i for i in pool if i.part_id == decl]
         if pool == []:
             task["target_miss"] = (
-                f"bridge target '{ref[:60]}' names a placed "
-                "instance but nothing placed matches it"
+                f"bridge target '{ref[:60]}' names a placed instance but nothing placed matches it"
             )
         out.append(pool)
     return out[0], out[1]
@@ -588,6 +587,7 @@ def _premount_host_pid(
     Availability: anchors (re-)step freely to the spawn step and
     unplanned parts get a fresh anchor there — both always available.
     A part normally placed at step S only exists for spawns AFTER S."""
+
     def _vol(p: Any) -> float:
         lo, hi = p.bbox_min or [0, 0, 0], p.bbox_max or [0, 0, 0]
         return float(np.prod([abs(hi[k] - lo[k]) for k in range(3)]))
@@ -606,9 +606,11 @@ def _premount_host_pid(
     if tpid in anchor_set:
         candidates.append(tpid)
     candidates += [
-        p.id for p in sorted(
+        p.id
+        for p in sorted(
             (p for p in sess.state.parts if p.id not in planned_pids and p.id != tpid),
-            key=_vol, reverse=True,
+            key=_vol,
+            reverse=True,
         )
     ]
     candidates += anchor_pids + ([tasks[0]["part"]] if tasks else [])
@@ -803,16 +805,31 @@ def _spawn_premounts(sess: GuideToolSession, tasks: list[dict[str, Any]]) -> lis
         elif not _premount_unplaced_gate(tpid, ref, spawnable, spawned):
             continue
         host_pid = _premount_host_pid(
-            sess, tpid, task["step"], anchor_pids, planned_pids, placed_step,
-            host_outlier, tasks, set(spawnable) - {host_outlier},
+            sess,
+            tpid,
+            task["step"],
+            anchor_pids,
+            planned_pids,
+            placed_step,
+            host_outlier,
+            tasks,
+            set(spawnable) - {host_outlier},
         )
         if not host_pid or (host_pid == tpid and tpid not in anchor_pids):
             continue
         _premount_commit(
-            sess, task, tpid, ref, host_pid,
-            anchor_tasks=anchor_tasks, planned_pids=planned_pids,
-            planned_sigs=planned_sigs, spawned=spawned, extra=extra,
-            new_anchors=new_anchors, drop_anchors=drop_anchors,
+            sess,
+            task,
+            tpid,
+            ref,
+            host_pid,
+            anchor_tasks=anchor_tasks,
+            planned_pids=planned_pids,
+            planned_sigs=planned_sigs,
+            spawned=spawned,
+            extra=extra,
+            new_anchors=new_anchors,
+            drop_anchors=drop_anchors,
         )
     for pid, step_no in new_anchors.items():
         extra.append(
@@ -821,9 +838,7 @@ def _spawn_premounts(sess: GuideToolSession, tasks: list[dict[str, Any]]) -> lis
     if drop_anchors:
         # the spawned per-side instances replace the bare anchor copy —
         # side-matched references bind them, the anchor would only orphan
-        tasks = [
-            t for t in tasks if not (t.get("anchor") and t["part"] in drop_anchors)
-        ]
+        tasks = [t for t in tasks if not (t.get("anchor") and t["part"] in drop_anchors)]
     return sorted(
         tasks + extra,
         key=lambda t: (t["step"], not t.get("anchor"), not t.get("premount")),
@@ -1954,9 +1969,7 @@ async def run_preassembly(sess: GuideToolSession) -> dict[str, Any]:
             if t.get("target_miss")
         ],
         "pid_conflicts": [
-            {"step": t["step"], **c}
-            for t in tasks
-            for c in (t.get("pid_conflicts") or [])
+            {"step": t["step"], **c} for t in tasks for c in (t.get("pid_conflicts") or [])
         ],
         "trials": trials,
         "plan_dedup": getattr(sess, "_plan_dedup", None) or [],
@@ -2599,22 +2612,24 @@ def _used_port_names(sess: GuideToolSession, inst: Any, *, owner: str | None = N
     Ports RESERVED by a pending bridge leg count as occupied for every
     task except the owner that declared the mate — a greedy later attach
     must not steal the mouth a missed bridge still intends to close."""
-    used = {
-        str(j.get("fixed_port"))
-        for j in sess.state.assembly.joints
-        if j.get("fixed_instance") == inst.instance_id
-        or (not j.get("fixed_instance") and j.get("fixed_part") == inst.part_id)
-    } | {
-        str(j.get("moving_port"))
-        for j in sess.state.assembly.joints
-        if j.get("moving_instance") == inst.instance_id
-    } | {
-        p
-        for p, o in getattr(sess, "_reserved_ports", {}).get(
-            str(inst.instance_id), {}
-        ).items()
-        if o != owner
-    }
+    used = (
+        {
+            str(j.get("fixed_port"))
+            for j in sess.state.assembly.joints
+            if j.get("fixed_instance") == inst.instance_id
+            or (not j.get("fixed_instance") and j.get("fixed_part") == inst.part_id)
+        }
+        | {
+            str(j.get("moving_port"))
+            for j in sess.state.assembly.joints
+            if j.get("moving_instance") == inst.instance_id
+        }
+        | {
+            p
+            for p, o in getattr(sess, "_reserved_ports", {}).get(str(inst.instance_id), {}).items()
+            if o != owner
+        }
+    )
     fp = sess.state.part_by_id(inst.part_id)
     if fp is None:
         return used
@@ -2704,11 +2719,15 @@ def _bridge_search(
             if fixed2 is None:
                 continue
             p1s = solver.find_matching_ports(
-                moving, fixed1, used_fixed_ports=_used(sess, i1, owner=owner),
+                moving,
+                fixed1,
+                used_fixed_ports=_used(sess, i1, owner=owner),
                 include_mismatch=True,
             )[:4]
             p2s = solver.find_matching_ports(
-                moving, fixed2, used_fixed_ports=_used(sess, i2, owner=owner),
+                moving,
+                fixed2,
+                used_fixed_ports=_used(sess, i2, owner=owner),
                 include_mismatch=True,
             )[:4]
             for p1 in p1s:
@@ -3821,8 +3840,14 @@ def _premount_host_gap(
         return None
     pc = _bbox_corners_world(part.bbox_min, part.bbox_max, tr)
     hc = _bbox_corners_world(host.bbox_min, host.bbox_max, host_inst.transform)
-    pa = (tuple(min(c[i] for c in pc) for i in range(3)), tuple(max(c[i] for c in pc) for i in range(3)))
-    ha = (tuple(min(c[i] for c in hc) for i in range(3)), tuple(max(c[i] for c in hc) for i in range(3)))
+    pa = (
+        tuple(min(c[i] for c in pc) for i in range(3)),
+        tuple(max(c[i] for c in pc) for i in range(3)),
+    )
+    ha = (
+        tuple(min(c[i] for c in hc) for i in range(3)),
+        tuple(max(c[i] for c in hc) for i in range(3)),
+    )
     return float(_bbox_gap(pa, ha))
 
 
@@ -3917,11 +3942,11 @@ def _premount_pose_pick(
     cand_fps: list[Any | None] = [
         fp for _s, fp in _score_host_ports(host_view, xy_axes, feed_perp)
     ][:6] or [None]
-    best: tuple[tuple[float, float, float], Any | None, list[list[float]], float | None, float] | None = None
+    best: (
+        tuple[tuple[float, float, float], Any | None, list[list[float]], float | None, float] | None
+    ) = None
     for ci, fp in enumerate(cand_fps):
-        tr_i, out_port_i = _premount_heuristic_tr(
-            sess, task, part, host_view, fp, axes, tasks, ti
-        )
+        tr_i, out_port_i = _premount_heuristic_tr(sess, task, part, host_view, fp, axes, tasks, ti)
         res_i: float | None = None
         cross_i = 0.0
         if tasks is not None:

@@ -141,9 +141,7 @@ class GuideRepository:
 
     def find_by_source_file_id(self, source_file_id: str) -> dict[str, Any] | None:
         with _sessionmaker()() as s:
-            row = s.exec(
-                select(Guide).where(Guide.source_file_id == str(source_file_id))
-            ).first()
+            row = s.exec(select(Guide).where(Guide.source_file_id == str(source_file_id))).first()
         if row is None:
             return None
         return self._row_to_doc(row, fallback_guide_id=row.guide_id)
@@ -165,9 +163,7 @@ class GuideRepository:
         """The guide doc whose published content came from this version —
         the identity check edit-routes use before republishing."""
         with _sessionmaker()() as s:
-            row = s.exec(
-                select(Guide).where(Guide.source_version_id == version_id)
-            ).first()
+            row = s.exec(select(Guide).where(Guide.source_version_id == version_id)).first()
         if row is None:
             return None
         return self._row_to_doc(row, fallback_guide_id=row.guide_id)
@@ -226,9 +222,7 @@ class GuideRepository:
         gid = str(guide_id or "").strip()
         with _sessionmaker()() as s:
             if _supports_for_update():
-                row = s.exec(
-                    select(Guide).where(Guide.guide_id == gid).with_for_update()
-                ).first()
+                row = s.exec(select(Guide).where(Guide.guide_id == gid).with_for_update()).first()
             else:
                 row = s.exec(select(Guide).where(Guide.guide_id == gid)).first()
             try:
@@ -260,7 +254,9 @@ class GuideRepository:
             try:
                 from datetime import datetime
 
-                setattr(row, col, datetime.fromisoformat(str(normalized[fld]).replace("Z", "+00:00")))
+                setattr(
+                    row, col, datetime.fromisoformat(str(normalized[fld]).replace("Z", "+00:00"))
+                )
             except (KeyError, ValueError):
                 pass
         s.add(row)

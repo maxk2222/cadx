@@ -157,10 +157,12 @@ def _joint_metrics(state: Any) -> tuple[dict[int, dict], dict[str, float], dict[
         )
     joint_pairs: list[tuple[str, str]] = []
     for j in state.assembly.joints:
-        joint_pairs.append((
-            _ikey(j.get("moving_instance") or j.get("moving_part")),
-            _ikey(j.get("fixed_instance") or j.get("fixed_part")),
-        ))
+        joint_pairs.append(
+            (
+                _ikey(j.get("moving_instance") or j.get("moving_part")),
+                _ikey(j.get("fixed_instance") or j.get("fixed_part")),
+            )
+        )
     if state.guide_mode == "blender":
         # no declared joints exist in a free-scene build — physical
         # contact IS the joint graph; without it correct insertions emit
@@ -180,11 +182,19 @@ def _joint_metrics(state: Any) -> tuple[dict[int, dict], dict[str, float], dict[
         mv = insts.get(_ikey(j.get("moving_instance") or j.get("moving_part")))
         fx = insts.get(_ikey(j.get("fixed_instance") or j.get("fixed_part")))
         mp = next(
-            (p for p in (parts.get(mv.part_id).ports if mv else []) if p.name == j.get("moving_port")),
+            (
+                p
+                for p in (parts.get(mv.part_id).ports if mv else [])
+                if p.name == j.get("moving_port")
+            ),
             None,
         )
         tp = next(
-            (p for p in (parts.get(fx.part_id).ports if fx else []) if p.name == j.get("fixed_port")),
+            (
+                p
+                for p in (parts.get(fx.part_id).ports if fx else [])
+                if p.name == j.get("fixed_port")
+            ),
             None,
         )
         m: dict[str, Any] = {}
@@ -470,13 +480,19 @@ def build_unity_guide(state) -> dict[str, Any]:
         joints_for_arrows = [
             j
             for j in joint_by_step.get(step.number, [])
-            if not ({str(j.get("moving_instance") or ""), str(j.get("moving_part") or "")}
-                    & ann_arrow_pids)
+            if not (
+                {str(j.get("moving_instance") or ""), str(j.get("moving_part") or "")}
+                & ann_arrow_pids
+            )
         ]
         arrows = _joint_arrows(joints_for_arrows, inst_by_id, parts)
         arrows += _annotation_arrows(state.annotations, step.number, inst_by_id, parts)
         texts = _annotation_texts(
-            state.annotations, step.number, inst_by_id, parts, visible,
+            state.annotations,
+            step.number,
+            inst_by_id,
+            parts,
+            visible,
             getattr(state, "world_frame", "z_up"),
         )
         # synthetic step caption: display_text rendered in-scene as a text
@@ -573,9 +589,7 @@ def build_unity_guide(state) -> dict[str, Any]:
             "score": state.review.score,
             "iterations": state.review.iteration,
             "visual_comparison": state.review.visual_comparison,
-            "blockers": [
-                f.text for f in state.review.findings if f.severity == "blocker"
-            ],
+            "blockers": [f.text for f in state.review.findings if f.severity == "blocker"],
         },
     }
 

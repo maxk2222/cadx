@@ -48,7 +48,6 @@ from kiara.logging import get_logger
 log = get_logger(__name__)
 
 
-
 # --- re-exports: keep every `from kiara.agent.orchestrator import ...` path stable ---
 from kiara.agent.orchestrator.cad_pipeline import (  # noqa: E402,F401
     _attempt_history,
@@ -202,6 +201,8 @@ async def _apply_flat_back(
             )
         return flat_result, flat_post
     return exec_result, post
+
+
 async def _autogen_hero_image(ctx: AgentCtx, spec: PartSpec | None, plan: Any) -> None:
     """Synthesise a hero reference image for mesh/hybrid runs without inputs.
 
@@ -342,6 +343,8 @@ async def _autogen_hero_image(ctx: AgentCtx, spec: PartSpec | None, plan: Any) -
     finally:
         for d in tmp_dirs:
             shutil.rmtree(d, ignore_errors=True)
+
+
 def _bottom_bow_mm(stl_path: Path) -> float:
     """Depth of the bottom-surface bow: the mesh's lowest surface per XY cell
     forms a height map — its P95 minus the absolute min is the sagging depth
@@ -369,6 +372,8 @@ def _bottom_bow_mm(stl_path: Path) -> float:
         return min(bow, 0.45 * float(mx[2] - mn[2]))
     except Exception:
         return 0.0
+
+
 async def _clip_mesh_to_measured(
     ctx: AgentCtx,
     it: int,
@@ -438,6 +443,8 @@ async def _clip_mesh_to_measured(
         return res_c, post_c
     await ctx.emit("meshprocess", it, f"footprint clip rejected (IoU {iou:.2f} → {iou2:.2f})")
     return exec_result, post
+
+
 def _flat_back_ops(post: MeshPostParams, bow_mm: float, smooth_iters: int) -> list[dict[str, Any]]:
     """Ops appended to flatten a bowed -z back, optionally followed by a
     floor-pinned smoothing pass (voxel rebuild leaves stair-step striations)."""
@@ -448,6 +455,8 @@ def _flat_back_ops(post: MeshPostParams, bow_mm: float, smooth_iters: int) -> li
     if smooth_iters > 0:
         ops.append(MeshOp(op="smooth_preserve", args={"iterations": smooth_iters}).model_dump())
     return ops
+
+
 def _hybrid_prefers_cad(spec: PartSpec) -> bool:
     """A mesh-only rescue after a failed mesh->solid conversion is only a
     real fallback for organic parts — a dimensioned or optimization spec
@@ -455,6 +464,8 @@ def _hybrid_prefers_cad(spec: PartSpec) -> bool:
     (observed: a lattice scaffold that couldn't sew into a solid was still
     committed as the 'mesh' answer for a dimensioned L-bracket spec)."""
     return stated_dim_count(spec) >= 2 or (spec.optimize is not None and spec.optimize.enabled)
+
+
 def _merge_features(old: list[Feature], new: list[Feature]) -> list[Feature]:
     """Merge second-chance extraction results into the existing spec list.
 
@@ -471,6 +482,8 @@ def _merge_features(old: list[Feature], new: list[Feature]) -> list[Feature]:
             seen.add(key)
             merged.append(f)
     return merged
+
+
 def _outline_iou_mm(mesh_outline: list[list[float]], image_outline: list[list[float]]) -> float:
     """IoU of a processed-mesh footprint and the measured image outline — both
     in centred Frame mm, so directly comparable."""
@@ -485,6 +498,8 @@ def _outline_iou_mm(mesh_outline: list[list[float]], image_outline: list[list[fl
         return float(a.intersection(b).area / union) if union > 0 else 0.0
     except Exception:
         return 0.0
+
+
 def _persist_hybrid_mesh(ctx: AgentCtx, it: int) -> None:
     """Best-effort early persistence of the mesh intermediates into
     versions/<vid>/mesh/ — a codegen crash in the following CAD loop must not
@@ -493,6 +508,8 @@ def _persist_hybrid_mesh(ctx: AgentCtx, it: int) -> None:
     with contextlib.suppress(Exception):
         _copy_mesh_artifacts(ctx.project_id, ctx.version_id, it, ctx.mesh_info.get("_prep_art_dir"))
         _write_mesh_json(ctx.project_id, ctx.version_id, ctx.mesh_info)
+
+
 async def _prepare_hybrid_mesh(
     ctx: AgentCtx,
     spec: PartSpec,
@@ -660,10 +677,14 @@ async def _prepare_hybrid_mesh(
         ctx.mesh_info["_pre_result_exec"] = exec_result
         ctx.mesh_info["_pre_result_mesh_rel"] = mesh_rel
     return False, "mesh-to-solid conversion failed"
+
+
 def _prompt_hints_optimize(prompt: str) -> bool:
     """The prompt itself asking for optimization is a valid trigger — weak
     models regularly leave plan.optimize / spec.optimize unset."""
     return bool(re.search(r"optimi|topolog|leicht|light|gewicht|weight", prompt or "", re.I))
+
+
 async def _reuse_parent_mesh_assets(ctx: AgentCtx, it: int) -> bool:
     """Copy the parent version's mesh intermediates into this version so the
     child is self-contained; wire ctx.hybrid_solid/mesh_info. Returns True."""
@@ -685,6 +706,8 @@ async def _reuse_parent_mesh_assets(ctx: AgentCtx, it: int) -> bool:
     }
     await ctx.emit("meshgen", it, "reusing parent mesh solid")
     return True
+
+
 async def _run_approach(
     ctx: AgentCtx,
     outcome: RunOutcome,
@@ -826,6 +849,8 @@ async def _run_approach(
             **kwargs,
         )
     return outcome
+
+
 async def _run_strategy(
     ctx: AgentCtx,
     outcome: RunOutcome,
@@ -922,11 +947,15 @@ async def _run_strategy(
         best.mode_note += f" | strategy: {' → '.join(used)}"
     ctx.resolved_mode = best.resolved_mode or used[-1]
     return best
+
+
 def _spec_wants_flat_bottom(spec: PartSpec) -> bool:
     """Text cue: spec demands a planar -z face (mounting/flat back)."""
     texts = [spec.name or "", spec.summary or ""]
     texts += [f"{f.name} {f.description}" for f in active_features(spec)]
     return any(_FLAT_BOTTOM_CUE.search(t) for t in texts)
+
+
 def _viable_approaches(ctx: AgentCtx, mode: str, plan: Any) -> tuple[list[str], int]:
     """Ordered approach list with resolve_mode's guards applied per entry.
 
@@ -950,6 +979,8 @@ def _viable_approaches(ctx: AgentCtx, mode: str, plan: Any) -> tuple[list[str], 
                 continue  # resolve_mode's guards, applied per strategy entry
         viable.append(a)
     return viable or [mode], len(approaches)
+
+
 def _wants_optimize(ctx: AgentCtx, plan: Any, spec: Any, prompt_hints_opt: bool) -> bool:
     """Decide whether the OPTIMIZE phase runs after base generation.
 
@@ -968,6 +999,8 @@ def _wants_optimize(ctx: AgentCtx, plan: Any, spec: Any, prompt_hints_opt: bool)
         or (spec is not None and spec.optimize is not None and spec.optimize.enabled)
         or prompt_hints_opt
     )
+
+
 def adaptive_max_iterations(
     spec: PartSpec, requested: int, *, n_images: int = 0, organic: bool = False
 ) -> int:
@@ -985,6 +1018,8 @@ def adaptive_max_iterations(
     if stated >= 1 and n_features <= 6:
         return min(requested, 15)
     return requested
+
+
 def build_feedback(
     critique: Critique | None, dim_issues: list[str], dfm: dict[str, Any] | None
 ) -> str:
@@ -999,6 +1034,8 @@ def build_feedback(
             if w.get("severity") == "high":
                 items.append(f"dfm: {w['message']}")
     return "\n".join(f"{i + 1}. {x}" for i, x in enumerate(items[:12]))
+
+
 def resolve_mode(ctx: AgentCtx) -> tuple[str, str]:
     """Decide the effective generation mode (cad | mesh | hybrid) + reason.
 
@@ -1047,6 +1084,8 @@ def resolve_mode(ctx: AgentCtx) -> tuple[str, str]:
         note = f"auto: planner chose '{approach}'" + (f" — {reason}" if reason else "")
         return approach, note
     return "cad", "auto: planner chose CAD"
+
+
 async def run_generation(ctx: AgentCtx) -> RunOutcome:  # noqa: C901
     s = ctx.runtime_settings
     outcome = RunOutcome()

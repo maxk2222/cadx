@@ -269,8 +269,7 @@ def _seed_state(project, vid, n_steps=2):
     guide_dir.mkdir(parents=True, exist_ok=True)
     st = GuideState()
     st.steps = [
-        GuideStep(number=i + 1, title=f"s{i + 1}", text=f"step {i + 1}")
-        for i in range(n_steps)
+        GuideStep(number=i + 1, title=f"s{i + 1}", text=f"step {i + 1}") for i in range(n_steps)
     ]
     st.save(guide_dir)
     return guide_dir
@@ -308,9 +307,7 @@ async def test_annotation_crud_and_renumber(_db):
         guide_dir = _seed_state(project, v.id)
         r = await add_annotation(
             v.id,
-            AnnotationIn(
-                kind="arrow", step=2, part_id="p1", direction="down", label="push"
-            ),
+            AnnotationIn(kind="arrow", step=2, part_id="p1", direction="down", label="push"),
             db,
         )
         assert r["ok"] is True and r["index"] == 0
@@ -353,9 +350,7 @@ async def test_annotation_axis_normalization(_db):
             db,
         )
         assert r["ok"] is True
-        r = await add_annotation(
-            v.id, AnnotationIn(kind="arrow", step=1, direction="right"), db
-        )
+        r = await add_annotation(v.id, AnnotationIn(kind="arrow", step=1, direction="right"), db)
         assert r["ok"] is True
 
     from kiara.guide.state import GuideState
@@ -425,29 +420,41 @@ def _seed_joint_state(project, vid):
     st.steps = [GuideStep(number=1, text="a"), GuideStep(number=2, text="b")]
     st.parts.append(
         GuidePart(
-            id="host", name="Host", bbox_min=[-20, -20, 0], bbox_max=[20, 20, 20],
+            id="host",
+            name="Host",
+            bbox_min=[-20, -20, 0],
+            bbox_max=[20, 20, 20],
             ports=[PortInfo(name="mouth", pos=[0, 0, 20], axis=[0, 0, 1], gender="female")],
         )
     )
     st.parts.append(
         GuidePart(
-            id="plug", name="Plug", bbox_min=[-5, -5, 0], bbox_max=[5, 5, 100],
+            id="plug",
+            name="Plug",
+            bbox_min=[-5, -5, 0],
+            bbox_max=[5, 5, 100],
             ports=[PortInfo(name="tip", pos=[0, 0, 100], axis=[0, 0, -1], gender="male")],
         )
     )
     st.assembly.instances.append(
-        AssemblyInstance(instance_id="host#1", part_id="host",
-                         transform=np.eye(4).tolist(), placed_in_step=1)
+        AssemblyInstance(
+            instance_id="host#1", part_id="host", transform=np.eye(4).tolist(), placed_in_step=1
+        )
     )
     st.assembly.instances.append(
-        AssemblyInstance(instance_id="plug#1", part_id="plug",
-                         transform=np.eye(4).tolist(), placed_in_step=2)
+        AssemblyInstance(
+            instance_id="plug#1", part_id="plug", transform=np.eye(4).tolist(), placed_in_step=2
+        )
     )
     st.assembly.joints.append(
         {
-            "step": 2, "moving_part": "plug", "fixed_part": "host",
-            "moving_instance": "plug#1", "fixed_instance": "host#1",
-            "moving_port": "tip", "fixed_port": "mouth",
+            "step": 2,
+            "moving_part": "plug",
+            "fixed_part": "host",
+            "moving_instance": "plug#1",
+            "fixed_instance": "host#1",
+            "moving_port": "tip",
+            "fixed_port": "mouth",
             "approach_axis": [0.0, 0.0, 1.0],
         }
     )

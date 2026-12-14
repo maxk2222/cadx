@@ -36,11 +36,11 @@ from kiara.api.routers import (
     versions,
 )
 from kiara.api.routers import auth as auth_router
+from kiara.api.routers.edge_link import router as edge_link_router
 from kiara.auth import require_admin, require_user
 from kiara.config import get_settings
 from kiara.logging import configure_logging, get_logger
 from kiara.mcpserver.http import MCPDispatchMiddleware, mcp_asgi_app
-from kiara.api.routers.edge_link import router as edge_link_router
 from kiara.sync_auth import SyncAuthMiddleware
 
 log = get_logger(__name__)

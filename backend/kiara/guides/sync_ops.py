@@ -80,14 +80,18 @@ def check_sync_conflict(payload: GuideSchema) -> SyncConflictResponse:
     server_doc = guide_repository.find_by_guide_id(payload.guideId)
 
     if not server_doc:
-        return SyncConflictResponse(hasConflict=False, conflictType="none", recommendedAction="upload")
+        return SyncConflictResponse(
+            hasConflict=False, conflictType="none", recommendedAction="upload"
+        )
 
     try:
         server_version = mutation.current_version(server_doc)
         client_base = payload.baseVersion if payload.baseVersion is not None else payload.version
 
         if client_base is not None and int(client_base) == server_version:
-            return SyncConflictResponse(hasConflict=False, conflictType="none", recommendedAction="upload")
+            return SyncConflictResponse(
+                hasConflict=False, conflictType="none", recommendedAction="upload"
+            )
 
         return SyncConflictResponse(
             hasConflict=True,
@@ -115,7 +119,15 @@ def _incoming_document(payload: GuideSchema, guide_id: str) -> dict:
     """
     incoming = payload.model_dump(by_alias=True, exclude_unset=True)
 
-    server_owned = {"version", "baseVersion", "contentHash", "_id", "databaseId", "createdAt", "updatedAt"}
+    server_owned = {
+        "version",
+        "baseVersion",
+        "contentHash",
+        "_id",
+        "databaseId",
+        "createdAt",
+        "updatedAt",
+    }
     doc = {key: value for key, value in incoming.items() if key not in server_owned}
     doc["guideId"] = guide_id
 
@@ -165,9 +177,9 @@ def _with_stored_identity(current: dict, incoming: dict) -> dict:
         for obj in step["objects"]:
             matches = stored_by_id.get(obj.get("objectId")) if isinstance(obj, dict) else None
             stored = matches.pop(0) if matches else None
-            if stored is not None and prefab_without_clone(obj.get("prefabName")) == prefab_without_clone(
-                stored.get("prefabName")
-            ):
+            if stored is not None and prefab_without_clone(
+                obj.get("prefabName")
+            ) == prefab_without_clone(stored.get("prefabName")):
                 obj = dict(obj)
                 if not obj.get("assetId") and stored.get("assetId"):
                     obj["assetId"] = stored["assetId"]
@@ -427,6 +439,7 @@ def _rewrite_source_media_references(
     whether the copy needs it: true unless only `/api/assets/…` refers to it (C2 §2k, review R5).
     """
     if isinstance(value, str):
+
         def _replace(match: re.Match[str]) -> str:
             key = (match.group(2), match.group(3))
             found[key] = found.get(key, False) or match.group(1) != "/api/assets/"
@@ -439,7 +452,9 @@ def _rewrite_source_media_references(
             for key, item in value.items()
         }
     if isinstance(value, list):
-        return [_rewrite_source_media_references(item, pattern, new_guide_id, found) for item in value]
+        return [
+            _rewrite_source_media_references(item, pattern, new_guide_id, found) for item in value
+        ]
     return value
 
 
@@ -498,7 +513,10 @@ def _remove_conflict_copy_target(target_root: Any) -> None:
         if target_root.exists():
             shutil.rmtree(target_root)
     except Exception as exc:
-        log.error(f"Konfliktkopie: Zielordner {target_root} konnte nicht entfernt werden: {exc}", exc_info=True)
+        log.error(
+            f"Konfliktkopie: Zielordner {target_root} konnte nicht entfernt werden: {exc}",
+            exc_info=True,
+        )
 
 
 def create_conflict_copy(source_guide_id: str, document: dict[str, Any]) -> dict:
@@ -548,7 +566,9 @@ def create_conflict_copy(source_guide_id: str, document: dict[str, Any]) -> dict
                 if not required:
                     log.warning(
                         "Konfliktkopie aus %s: generierte Datei '%s/%s' fehlt und wird übersprungen.",
-                        source_id, asset_type, file_name,
+                        source_id,
+                        asset_type,
+                        file_name,
                     )
                     continue
                 raise ConflictCopySourceMissingError(
@@ -562,7 +582,9 @@ def create_conflict_copy(source_guide_id: str, document: dict[str, Any]) -> dict
                 if not required:
                     log.warning(
                         "Konfliktkopie aus %s: generierte Datei '%s/%s' fehlt und wird übersprungen.",
-                        source_id, asset_type, file_name,
+                        source_id,
+                        asset_type,
+                        file_name,
                     )
                     continue
                 raise ConflictCopySourceMissingError(
@@ -588,7 +610,9 @@ def create_conflict_copy(source_guide_id: str, document: dict[str, Any]) -> dict
 
     log.info(
         "Konfliktkopie %s aus %s angelegt (%d Mediendatei(en) kopiert).",
-        new_guide_id, source_id, len(copied),
+        new_guide_id,
+        source_id,
+        len(copied),
     )
     return created
 
@@ -596,6 +620,7 @@ def create_conflict_copy(source_guide_id: str, document: dict[str, Any]) -> dict
 # =========================================================================
 #  Auto-Retranslation: nur geänderte Texte neu übersetzen
 # =========================================================================
+
 
 def _extract_text_fields(guide: dict | None) -> dict[str, str]:
     """
@@ -666,10 +691,14 @@ def retranslate_changed_texts_task(
 
     log.info(
         "[AUTO-RETRANSLATE] Guide %s: %d geänderte Text(e), title_changed=%s, %d Sprache(n)",
-        guide_id, len(changed_texts), title_changed, len(translations),
+        guide_id,
+        len(changed_texts),
+        title_changed,
+        len(translations),
     )
 
     from kiara.guides.translate import GuideTranslator as OllamaClient
+
     ollama = OllamaClient()
 
     old_texts_map = _extract_text_fields(old_guide)
@@ -678,15 +707,22 @@ def retranslate_changed_texts_task(
     for lang, snapshot in translations.items():
         try:
             _retranslate_single_language(
-                guide_id, lang, snapshot,
-                old_texts_map, new_texts_map,
-                changed_texts, title_changed,
+                guide_id,
+                lang,
+                snapshot,
+                old_texts_map,
+                new_texts_map,
+                changed_texts,
+                title_changed,
                 ollama,
             )
         except Exception as exc:
             log.warning(
                 "[AUTO-RETRANSLATE] Fehler beim Neu-Übersetzen von %s für Guide %s: %s",
-                lang, guide_id, exc, exc_info=True,
+                lang,
+                guide_id,
+                exc,
+                exc_info=True,
             )
 
 
@@ -725,6 +761,7 @@ def _retranslate_single_language(
         new_title = str(new_texts_map.get("__title__") or "")
         # Use the new guide title directly
         from kiara.guides.repository import guide_repository as _repo
+
         current_guide = _repo.find_by_guide_id(guide_id)
         new_title = str((current_guide or {}).get("title") or "")
         if new_title:
@@ -759,13 +796,16 @@ def _retranslate_single_language(
     #    guide never advertises a translation whose Unity output has not been produced yet.
     try:
         from kiara.guides.translate import translate_unity_guide
+
         unity_path = translate_unity_guide(guide_id, language, snapshot)
         if unity_path:
             snapshot["unityGuidePath"] = unity_path
     except Exception as exc:
         log.warning(
             "[AUTO-RETRANSLATE] Unity-Guide-Update für %s/%s fehlgeschlagen: %s",
-            guide_id, language, exc,
+            guide_id,
+            language,
+            exc,
         )
 
     # 6. F7 FIX — the short derived commit.
@@ -795,5 +835,8 @@ def _retranslate_single_language(
 
     log.info(
         "[AUTO-RETRANSLATE] Guide %s: Übersetzung '%s' aktualisiert (%d Text(e), title=%s)",
-        guide_id, language, len(translated_texts), title_changed,
+        guide_id,
+        language,
+        len(translated_texts),
+        title_changed,
     )

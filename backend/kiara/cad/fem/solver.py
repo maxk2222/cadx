@@ -762,9 +762,11 @@ def _rigid_gaps(
             deficient.append(int(c))
             detail.append(f"{ncell}-cell component: {6 - miss}/6 rigid modes pinned")
             U, s, _ = np.linalg.svd(B)
-            rank = int(
-                np.sum(s > (float(s[0]) * B.shape[1] * np.finfo(float).eps))
-            ) if s.size and s[0] > 0 else 0
+            rank = (
+                int(np.sum(s > (float(s[0]) * B.shape[1] * np.finfo(float).eps)))
+                if s.size and s[0] > 0
+                else 0
+            )
             # free rigid modes = left null space of B (m with B^T m = 0) —
             # they carry the component's underpinned translations/rotations
             comp_dofs = used_dofs[node_comp[used_dofs // 3] == c]
@@ -812,9 +814,7 @@ def reduce_case(
         Kf = sparse.csr_matrix((0, 0))
         return CaseSolve(free=free, Kf=Kf, factor=None, M=None, warnings=warnings)
 
-    deficient_dofs, gap_detail, free_modes = _rigid_gaps(
-        domain, used_dofs, fixed_dofs, active
-    )
+    deficient_dofs, gap_detail, free_modes = _rigid_gaps(domain, used_dofs, fixed_dofs, active)
     if gap_detail:
         warnings.append(f"rigid-mode check: {gap_detail}")
     Kf = K[free][:, free]

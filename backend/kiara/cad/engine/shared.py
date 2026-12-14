@@ -54,6 +54,7 @@ _INFILL_SHELL_MM = 2.0
 _INFILL_LATTICE_MIN_OCCUPANCY = 0.25
 _THIN_PART_INFILL_FLOOR = 0.8
 
+
 class ExecResult:
     def __init__(self) -> None:
         self.ok: bool = False
@@ -147,6 +148,8 @@ class ExecResult:
         r.warnings = list(d.get("warnings") or [])
         r.geometry_at_failure = list(d.get("geometry_at_failure") or [])
         return r
+
+
 @dataclasses.dataclass
 class _GridRef:
     """Minimal VoxelDomain-shaped grid descriptor for resampling a persisted
@@ -155,6 +158,8 @@ class _GridRef:
     origin: np.ndarray
     pitch: float
     dims: tuple[int, ...]
+
+
 def _attach_verify_spec(
     res: ExecResult,
     spec_dict: dict[str, Any] | None,
@@ -225,6 +230,8 @@ def _attach_verify_spec(
     except Exception as e:
         log.warning("verify_spec.failed", error=str(e)[:200])
     return res
+
+
 def _audit_refined_features(res: ExecResult, out: trimesh.Trimesh) -> None:
     """Feature audit on the shipped refined mesh: tunnels from the mesh
     scan plus the verified blind pockets only the refine probes can see —
@@ -250,6 +257,8 @@ def _audit_refined_features(res: ExecResult, out: trimesh.Trimesh) -> None:
         )
     except Exception as e:
         log.warning("refine.features_measure_failed", error=str(e)[:160])
+
+
 def _auto_keep_dicts(
     anchors: list[dict[str, Any]] | None, margin_mm: float
 ) -> list[dict[str, Any]]:
@@ -264,6 +273,8 @@ def _auto_keep_dicts(
         for i, a in enumerate(anchors or [])
         if is_fastener_anchor(a)
     ]
+
+
 def _auto_warm_density(out_dir: Path, domain: Any) -> tuple[np.ndarray | None, str | None]:
     """Opportunistic SIMP warm start, three candidate tiers in order:
 
@@ -338,10 +349,14 @@ def _auto_warm_density(out_dir: Path, domain: Any) -> tuple[np.ndarray | None, s
         except Exception:
             continue
     return None, None
+
+
 def _cancelled_pipeline_result(res: ExecResult, phase: str) -> ExecResult:
     _mark_cancelled(res)
     res.topopt["cancelled_phase"] = phase
     return res
+
+
 def _clip_export_to_spec_envelope(
     mesh: trimesh.Trimesh,
     spec_dims_mm: list[float | None] | None,
@@ -364,6 +379,8 @@ def _clip_export_to_spec_envelope(
     if report.get("warning"):
         warnings.append(f"{label} could not be clipped to the spec envelope: {report['warning']}")
     return clipped, report, not bool(report.get("warning")), warnings
+
+
 def _compact_history(history: list[dict[str, Any]], cap: int = 200) -> list[dict[str, Any]]:
     """Frontend chart series for a SIMP run: one ``{it, compliance, volfrac,
     change, solve_s}`` dict per iteration, decimated to `cap` entries (first
@@ -381,6 +398,8 @@ def _compact_history(history: list[dict[str, Any]], cap: int = 200) -> list[dict
         }
         for h in history
     ]
+
+
 def _cone_expand_case(c: Any, budget: int, warn: bool, warn_list: list[str]) -> list[Any]:
     """Tilted copies of case `c`: for every load with direction_cone_deg,
     each rim sample rotates ALL its directional fields (force_n, moment_nm,
@@ -412,6 +431,8 @@ def _cone_expand_case(c: Any, budget: int, warn: bool, warn_list: list[str]) -> 
             vc.loads[li].direction_cone_deg = None
             out.append(vc)
     return out
+
+
 def _early_loadpath_cert(
     export_domain: Any,
     cases: list[Any],
@@ -463,6 +484,8 @@ def _early_loadpath_cert(
     except Exception as e:
         warnings.append(f"load-path certificate failed: {str(e)[:80]}")
         return None, None, None, None
+
+
 def _export_degeneracy(
     disp_mm: float | None,
     max_vm_mpa: float | None,
@@ -518,6 +541,8 @@ def _export_degeneracy(
                 "load regions) — sf_export not trustworthy"
             )
     return valid, warnings
+
+
 def _feature_floor_pitch(anchors: list[dict] | None) -> float | None:
     """Upper bound the design pitch must keep so the smallest anchored bore
     still spans ~3.5 cells. None when no anchor carries a measured diameter
@@ -525,6 +550,8 @@ def _feature_floor_pitch(anchors: list[dict] | None) -> float | None:
     only)."""
     dias = [float(a.get("dia") or 0.0) for a in (anchors or []) if float(a.get("dia") or 0.0) > 0]
     return min(dias) / _FEATURE_CELLS_PER_DIA if dias else None
+
+
 def _gate_sf(info: dict[str, Any] | None, report: Any) -> float | None:
     """Effective export safety factor for gating: the verified worst-case
     realization when the hardened export sweep produced one, else the
@@ -533,6 +560,8 @@ def _gate_sf(info: dict[str, Any] | None, report: Any) -> float | None:
     or-chained — a solved SF of 0.0 IS a verdict."""
     sf = (info or {}).get("sf_verified")
     return sf if sf is not None else report.worst_safety_factor
+
+
 def _guard_export_grooves(
     exports: dict[str, str | None],
     exp_dir: Path,
@@ -549,6 +578,8 @@ def _guard_export_grooves(
         fname = exports.get(fmt)
         if fname:
             recut_exported_threads(exp_dir / fname, feats, rep)
+
+
 def _guide_beso_er(volfrac: float, iters: int, er_min: float = 0.02) -> float:
     """Adaptive BESO evolutionary ratio for a guide pass.
 
@@ -561,6 +592,8 @@ def _guide_beso_er(volfrac: float, iters: int, er_min: float = 0.02) -> float:
     if iters <= 0 or volfrac <= 0:
         return er_min
     return max(float(er_min), 1.0 - float(volfrac) ** (1.0 / iters))
+
+
 def _infill_volfrac_floor(dims: Any, pitch: float, fill_ratio: float | None) -> float | None:
     """Optimistic lower bound on the exported volfrac a shell+lattice run can
     reach: the closed skin preserves the silhouette and only the core deeper
@@ -578,6 +611,8 @@ def _infill_volfrac_floor(dims: Any, pitch: float, fill_ratio: float | None) -> 
     for e in extents:
         core_frac *= max(0.0, (e - 2.0 * _INFILL_SHELL_MM) / e)
     return 1.0 - core_frac * (1.0 - _INFILL_LATTICE_MIN_OCCUPANCY)
+
+
 def _is_cancelled(cancelled: Callable[[], bool] | None) -> bool:
     """Poll the optional cancellation checker — never raises (a flaky
     checker must not fail the pipeline)."""
@@ -585,6 +620,8 @@ def _is_cancelled(cancelled: Callable[[], bool] | None) -> bool:
         return bool(cancelled is not None and cancelled())
     except Exception:
         return False
+
+
 def _load_pins_nodes(load: Any) -> bool:
     """Whether a load's region must be pinned in the passive mask — a
     g_load-only body force travels WITH the design (pinning it would freeze
@@ -604,18 +641,26 @@ def _load_pins_nodes(load: Any) -> bool:
     if load.g_load and not concentrated:
         return False
     return getattr(load.region, "kind", "") != "all"
+
+
 def _mark_cancelled(res: ExecResult) -> None:
     """Same 'cancelled' error shape the task-level checks produce."""
     res.ok = False
     res.error = "cancelled"
+
+
 def _mark_step(key: str | None, name: str) -> None:
     if key is not None:
         _PIPELINE_STEPS[key] = (name, time.monotonic())
+
+
 def _npz_kind(npz: Any) -> str:
     try:
         return str(np.asarray(npz["kind"]).item())
     except Exception:
         return ""
+
+
 def _opt_cancel_pair(cancelled: Any, deadline: float | None):
     """Optimizer stop predicate + 'it was the deadline, not a cancel' flag.
     TopOpt tails treat a deadline stop as 'budget_exhausted' (still a
@@ -632,6 +677,8 @@ def _opt_cancel_pair(cancelled: Any, deadline: float | None):
         return False
 
     return _opt_cancelled, lambda: hit[0]
+
+
 def _pitch_feature_warn(res: Any, domain: Any, anchors: list[dict] | None) -> None:
     """Feature-vs-pitch check: a bore only survives the design grid when its
     diameter spans a few cells — auto-coarsening past ~dia/3.5 rasterizes
@@ -655,6 +702,8 @@ def _pitch_feature_warn(res: Any, domain: Any, anchors: list[dict] | None) -> No
         "anchored holes may extract undersized; raise fem_spsolve_dofs or "
         "request a coarser min_member for a finer grid"
     )
+
+
 def _post_extract_finish(
     opt_mesh: trimesh.Trimesh,
     *,
@@ -722,6 +771,8 @@ def _post_extract_finish(
         return refined, report_dict, warnings
     except Exception as e:
         return opt_mesh, None, [f"post-extraction restore/re-cut failed: {str(e)[:180]}"]
+
+
 def _realization_case_details(
     report: Any, *, span_mm: float, yield_mpa: float | None
 ) -> list[dict[str, Any]]:
@@ -746,6 +797,8 @@ def _realization_case_details(
             }
         )
     return details
+
+
 def _recommend_structure_mode(
     report: Any,
     *,
@@ -832,6 +885,8 @@ def _recommend_structure_mode(
                 "target itself is infeasible for the structure"
             )
     return mode, reasons
+
+
 def _record_lost_load_regions(
     domain: Any,
     cases: list[Any],
@@ -861,6 +916,8 @@ def _record_lost_load_regions(
                 f"case {case_i}: {role} region '{label}' fully removed by "
                 "the optimizer — its load path cannot verify"
             )
+
+
 def _refine_analytic_step(
     res: ExecResult,
     out: trimesh.Trimesh,
@@ -926,11 +983,15 @@ def _refine_analytic_step(
     res.features["refine"]["step_features"] = step_res.get("step_features") or []
     warnings += step_res.get("warnings") or []
     res.features["refine"]["warnings"] = warnings
+
+
 def _render_quality(detail_mode: str) -> tuple[int, bool]:
     """(size, ghosts) for attempt vs export renders — preview attempts are
     judged on the contact sheet (512px tiles anyway) and internal x-ray
     shots only pay off on the winning export re-render."""
     return (1024, True) if detail_mode == "export" else (512, False)
+
+
 def _repair_analysis_mesh(analysis: Analysis, stl_path: Path) -> None:
     """A leaky tessellation must not be handed to the slicer as-is — repair the
     analysis STL in place so downstream consumers (renders, DfM, critique)
@@ -945,6 +1006,8 @@ def _repair_analysis_mesh(analysis: Analysis, stl_path: Path) -> None:
     except Exception as e:
         log.warning("export.repair_failed", error=str(e)[:200])
         analysis.watertight_after_repair = False
+
+
 def _repair_export_meshes(exports: dict[str, str | None], exp_dir: Path) -> None:
     """Apply the same in-place repair to the shipped mesh formats."""
     for fmt in ("stl", "3mf", "glb"):
@@ -954,6 +1017,8 @@ def _repair_export_meshes(exports: dict[str, str | None], exp_dir: Path) -> None
                 repair_mesh_file(exp_dir / fname)
             except Exception as e:
                 log.warning("export.repair_failed", fmt=fmt, error=str(e)[:200])
+
+
 def _resolve_topopt_cases(
     domain: Any,
     cases: list[Any],
@@ -1018,6 +1083,8 @@ def _resolve_topopt_cases(
     for f3, _ in r_resolved:
         r_fixed_nm.append(np.asarray(f3).any(axis=1) if np.ndim(f3) == 2 else f3)
     return r_resolved, r_weights, r_fixed_nm, r_load_nm, r_unresolved
+
+
 def _scan_anchors(mesh: Any, anchors: list[dict] | None, *, enabled: bool = True) -> list[dict]:
     """Merge mesh-scanned feature anchors (+x/+y/+z) into the declared list.
 
@@ -1034,6 +1101,8 @@ def _scan_anchors(mesh: Any, anchors: list[dict] | None, *, enabled: bool = True
         log.warning("fem.anchor_scan_failed", error=str(e)[:200])
         scanned = []
     return merge_anchor_lists(list(anchors or []), scanned)
+
+
 def _sf_basis(
     sf_realizations: dict[str, float | None],
     sf_realization_detail: dict[str, list[dict[str, Any]]],
@@ -1054,6 +1123,8 @@ def _sf_basis(
     ):
         return "mechanism"
     return "stress"
+
+
 def _snap_pitch_under_floor(
     eff_span: np.ndarray,
     floor: float,
@@ -1077,6 +1148,8 @@ def _snap_pitch_under_floor(
         max_elements=max_elements,
     )
     return min(float(p), float(floor)), warn
+
+
 def _solver_tier_gate(
     domain: Any, n_cases: int, s: RuntimeSettings, mem_budget: float
 ) -> tuple[int, dict[str, Any]]:
@@ -1113,6 +1186,8 @@ def _solver_tier_gate(
         return 0, info
     info["tier"] = "direct"
     return cap, info
+
+
 def _spec_dims_from_dict(spec: dict[str, Any] | None) -> list[float | None] | None:
     """Stated [X,Y,Z] envelope dimensions from an executor spec payload."""
     if not isinstance(spec, dict):
@@ -1124,6 +1199,8 @@ def _spec_dims_from_dict(spec: dict[str, Any] | None) -> list[float | None] | No
         source = row.get("source") if isinstance(row, dict) else None
         dims.append(float(value) if source == "stated" and isinstance(value, int | float) else None)
     return dims if any(d is not None for d in dims) else None
+
+
 def _spec_envelope_bounds(
     spec_dims_mm: list[float | None], mesh_bounds: np.ndarray
 ) -> np.ndarray | None:
@@ -1147,6 +1224,8 @@ def _spec_envelope_bounds(
         else:
             lo[ax], hi[ax] = -float(d) / 2.0, float(d) / 2.0
     return np.stack([lo, hi]) if constrained else None
+
+
 def _tier_warning(info: dict[str, Any]) -> str | None:
     """Human-readable reason the direct tier was skipped (None when direct)."""
     if info.get("tier") != "iterative" or info.get("reason") == "dofs_cap":
@@ -1157,6 +1236,8 @@ def _tier_warning(info: dict[str, Any]) -> str | None:
         f"(budget {info.get('budget_mb')} MB, headroom {info.get('headroom_mb')} MB) — "
         "CG/AMG tier engages, expect slower iterations"
     )
+
+
 def _uniform_baseline_check(
     solver: str,
     design_domain: Any,
@@ -1203,6 +1284,8 @@ def _uniform_baseline_check(
     if achieved_c is not None:
         out["worse_than_uniform"] = bool(achieved_c > base_c * 1.02)
     return out
+
+
 def _upsample_density(
     rho_c: np.ndarray,
     dom_c: Any,
@@ -1222,6 +1305,8 @@ def _upsample_density(
     # edge cell's value instead of attenuating towards 0
     vals = ndimage.map_coordinates(rho_c.astype(float), [gi, gj, gk], order=1, mode="nearest")
     return np.clip(vals.ravel(), 0.0, 1.0)
+
+
 def _verify_export_structure(  # noqa: C901
     *,
     candidate_mesh: Any,
@@ -1593,12 +1678,16 @@ def _verify_export_structure(  # noqa: C901
         "sf_mesh_sensitive": sf_mesh_sensitive,
         "warnings": warnings,
     }
+
+
 def copy_artifacts(src: Path, dst: Path, names: list[str]) -> None:
     dst.mkdir(parents=True, exist_ok=True)
     for n in names:
         s = src / n
         if s.exists():
             shutil.copy2(s, dst / n)
+
+
 def export_from_brep(
     brep_path: Path, out_dir: Path, name: str = "model", flat_brep: Path | None = None
 ) -> dict[str, str | None]:
@@ -1610,6 +1699,8 @@ def export_from_brep(
     # STL/3MF/GLB must not leak a tessellation seam to the slicer
     _repair_export_meshes(out, out_dir)
     return out
+
+
 def export_from_mesh(
     stl_path: Path, out_dir: Path, name: str = "model", *, max_faces: int | None = None
 ) -> dict[str, str | None]:
@@ -1620,6 +1711,8 @@ def export_from_mesh(
     out["svg"] = None
     _repair_export_meshes(out, out_dir)
     return out
+
+
 def normalize_mesh_to_spec_envelope(
     mesh: trimesh.Trimesh,
     spec_dims_mm: list[float | None],
@@ -1700,9 +1793,13 @@ def normalize_mesh_to_spec_envelope(
             report["warning"] += " — fell back to uniform scale-to-fit"
             return out, report
     return mesh, report
+
+
 def pipeline_step(key: str) -> tuple[str, float] | None:
     """Last heartbeat of the run identified by `key` (its out_dir) or None."""
     return _PIPELINE_STEPS.get(key)
+
+
 def write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")

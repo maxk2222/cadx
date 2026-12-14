@@ -23,8 +23,8 @@ A rejected precondition raises before step 4 — nothing mutates (§7a.6).
 
 from __future__ import annotations
 
-import shutil
 import logging
+import shutil
 import threading
 from collections.abc import Callable
 from copy import deepcopy
@@ -189,9 +189,7 @@ def create_guide(doc: dict[str, Any]) -> dict[str, Any]:
 
     with _lock_for(guide_id), guide_repository.locked(guide_id) as (s, row):
         if row is not None:
-            raise GuideAlreadyExistsError(
-                f"Guide with guideId '{guide_id}' already exists."
-            )
+            raise GuideAlreadyExistsError(f"Guide with guideId '{guide_id}' already exists.")
 
         fresh = deepcopy(doc)
         fresh["guideId"] = guide_id
@@ -270,9 +268,7 @@ def mutate_guide(
         if derived_only:
             mutated["version"] = current_version(existing)
             mutated["baseVersion"] = existing.get("baseVersion", current_version(existing))
-            mutated["contentHash"] = existing.get("contentHash") or authoring_content_hash(
-                existing
-            )
+            mutated["contentHash"] = existing.get("contentHash") or authoring_content_hash(existing)
             mutated["updatedAt"] = now_iso()
             changed = True
         else:

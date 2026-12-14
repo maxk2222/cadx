@@ -27,8 +27,12 @@ def upgrade() -> None:
     op.alter_column("version", "options", existing_type=sa.JSON(), nullable=True)
     op.execute("UPDATE guide SET created_at = now() WHERE created_at IS NULL")
     op.execute("UPDATE guide SET updated_at = now() WHERE updated_at IS NULL")
-    op.alter_column("guide", "created_at", existing_type=sa.TIMESTAMP(timezone=True), nullable=False)
-    op.alter_column("guide", "updated_at", existing_type=sa.TIMESTAMP(timezone=True), nullable=False)
+    op.alter_column(
+        "guide", "created_at", existing_type=sa.TIMESTAMP(timezone=True), nullable=False
+    )
+    op.alter_column(
+        "guide", "updated_at", existing_type=sa.TIMESTAMP(timezone=True), nullable=False
+    )
 
 
 def downgrade() -> None:

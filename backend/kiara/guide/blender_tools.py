@@ -106,9 +106,7 @@ def _checkpoint_nudge(s: GuideToolSession) -> str | None:
     )
 
 
-def _wait_for_file(
-    path: Path, expected_bytes: int | None = None, timeout_s: float = 15.0
-) -> bool:
+def _wait_for_file(path: Path, expected_bytes: int | None = None, timeout_s: float = 15.0) -> bool:
     """Blender writes on the HOST; the worker reads through the shared
     mount, where visibility is eventually consistent — exists() can pass
     while only the file header has synced (trimesh then dies on a
@@ -133,6 +131,7 @@ def _wait_for_file(
         return path.stat().st_size > 0
     except OSError:
         return False
+
 
 # enforced before every agent exec — the mm contract is a gate, not a
 # prompt wish: 1 BU = 1 mm, scale_length makes the glTF exporter emit
@@ -267,7 +266,7 @@ async def blender_exec(s: GuideToolSession, a: dict[str, Any]) -> dict[str, Any]
             "synced the scene itself so tagged work is durable.",
             "sync": sync_res,
         }
-    elif (nudge := _checkpoint_nudge(s)):
+    elif nudge := _checkpoint_nudge(s):
         result["checkpoint"] = nudge
     return result
 
@@ -343,12 +342,16 @@ async def _export_register(
         info = _kiara_payload(info_out)
         found = info.get("found") or {}
         if not found:
-            return None, [], {
-                "ok": False,
-                "error": f"none of {names} exists in the Blender scene "
-                "(bpy.data.objects has no such object) — check the exact "
-                "object names via blender_exec print(list(bpy.data.objects))",
-            }
+            return (
+                None,
+                [],
+                {
+                    "ok": False,
+                    "error": f"none of {names} exists in the Blender scene "
+                    "(bpy.data.objects has no such object) — check the exact "
+                    "object names via blender_exec print(list(bpy.data.objects))",
+                },
+            )
         missing = [n for n in names if n not in found]
         glb_path = _blender_dir(s) / f"{pid}.glb"
         res = client.export_scene(
@@ -359,11 +362,15 @@ async def _export_register(
         return None, [], _err(exc)
     expected = res.get("bytes") if isinstance(res, dict) else None
     if not _wait_for_file(glb_path, expected_bytes=expected):
-        return None, missing, {
-            "ok": False,
-            "error": "export_scene returned success but the GLB never "
-            "reached the shared data dir — check KIARA_DATA_HOST_ROOT",
-        }
+        return (
+            None,
+            missing,
+            {
+                "ok": False,
+                "error": "export_scene returned success but the GLB never "
+                "reached the shared data dir — check KIARA_DATA_HOST_ROOT",
+            },
+        )
 
     import trimesh
 
@@ -374,23 +381,31 @@ async def _export_register(
         if hasattr(m, "to_geometry"):
             m = m.to_geometry()
         if m.bounds is None:
-            return None, missing, {
-                "ok": False,
-                "error": f"exported GLB for '{pid}' has no geometry — the "
-                "named objects carry no mesh data (empties/group parents) or "
-                "are not linked into the scene collection. Register the mesh "
-                "objects themselves (or join the group into one mesh first).",
-            }
+            return (
+                None,
+                missing,
+                {
+                    "ok": False,
+                    "error": f"exported GLB for '{pid}' has no geometry — the "
+                    "named objects carry no mesh data (empties/group parents) or "
+                    "are not linked into the scene collection. Register the mesh "
+                    "objects themselves (or join the group into one mesh first).",
+                },
+            )
         # bake inverse of the FIRST object's matrix_world -> local frame;
         # the mesh lives in glTF coords, so the matrix converts first
         first_matrix = _np.asarray(next(iter(found.values())), dtype=float)
         m.apply_transform(_np.linalg.inv(_np.asarray(_to_gltf_frame(first_matrix))))
         m.export(str(glb_path))
     except Exception as exc:
-        return None, missing, {
-            "ok": False,
-            "error": f"exported GLB failed to load: {exc!r}"[:400],
-        }
+        return (
+            None,
+            missing,
+            {
+                "ok": False,
+                "error": f"exported GLB failed to load: {exc!r}"[:400],
+            },
+        )
 
     # scale guard — the exported mesh lives in the LOCAL frame
     # (mesh_world x inv(matrix_world), glTF axes), so compare like with
@@ -403,12 +418,7 @@ async def _export_register(
         lo = _np.asarray(scene_min, dtype=float)
         hi = _np.asarray(scene_max, dtype=float)
         corners = _np.array(
-            [
-                [x, y, z, 1.0]
-                for x in (lo[0], hi[0])
-                for y in (lo[1], hi[1])
-                for z in (lo[2], hi[2])
-            ]
+            [[x, y, z, 1.0] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
         )
         inv_local = _np.linalg.inv(_np.asarray(first_matrix, dtype=float))
         local = (inv_local @ corners.T).T[:, :3]
@@ -416,12 +426,16 @@ async def _export_register(
         glb_dims = sorted(float(v) for v in (m.bounds[1] - m.bounds[0]))
         for sd, gd in zip(scene_dims, glb_dims, strict=True):
             if sd > 1e-6 and not (sd / 1.15 <= gd <= sd * 1.15):
-                return None, missing, {
-                    "ok": False,
-                    "error": f"scale guard: Blender local extents {scene_dims} vs "
-                    f"exported GLB extents {glb_dims} disagree — verify the "
-                    "1 BU = 1 mm contract",
-                }
+                return (
+                    None,
+                    missing,
+                    {
+                        "ok": False,
+                        "error": f"scale guard: Blender local extents {scene_dims} vs "
+                        f"exported GLB extents {glb_dims} disagree — verify the "
+                        "1 BU = 1 mm contract",
+                    },
+                )
     mesh_path = _guide_mesh(s, glb_path)
     part = GuidePart(
         id=pid,
@@ -723,8 +737,10 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "placed object with obj['kiara_part']='part_id', obj['kiara_step']="
         "the step number placing it (0 = already mounted at start), and "
         "obj['kiara_premount']=True for initial-state hardware.",
-        {"code": _s("Blender Python source (bpy available)"),
-         "timeout_s": _num("max seconds to wait, <=300")},
+        {
+            "code": _s("Blender Python source (bpy available)"),
+            "timeout_s": _num("max seconds to wait, <=300"),
+        },
         ["code"],
     ),
     "blender_screenshot": _fn(
@@ -745,9 +761,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
             "part_id": _s("short slug id, e.g. 'pipe_l70'"),
             "name": _s("display name for the guide"),
             "quantity": _num("total copies the kit ships (Stückliste Menge)"),
-            "object_names": _arr(
-                _s("object name"), "exact bpy.data.objects names to export"
-            ),
+            "object_names": _arr(_s("object name"), "exact bpy.data.objects names to export"),
         },
         ["part_id", "object_names"],
     ),

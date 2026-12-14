@@ -133,6 +133,4 @@ def test_extracted_mesh_is_solver_frame(tmp_path) -> None:
     # Z-up mm: the 70mm tube stands along Z, not meters along Y
     assert g.extents[2] == pytest.approx(70.0, abs=0.5)
     # and bounds match the reported BRep bbox exactly
-    assert np.allclose(
-        g.bounds, [res["bbox_min"], res["bbox_max"]], atol=0.5
-    )
+    assert np.allclose(g.bounds, [res["bbox_min"], res["bbox_max"]], atol=0.5)

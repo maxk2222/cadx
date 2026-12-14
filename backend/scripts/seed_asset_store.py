@@ -55,7 +55,11 @@ def read_manifest(folder: Path) -> list[dict[str, Any]]:
             if not isinstance(model.get(field), str):
                 raise ManifestError(f"{MANIFEST_FILE}: model {index} has no {field}.")
 
-    repeated = [name for name, count in Counter(model["prefabName"] for model in models).items() if count > 1]
+    repeated = [
+        name
+        for name, count in Counter(model["prefabName"] for model in models).items()
+        if count > 1
+    ]
     if repeated:
         raise ManifestError(f"{MANIFEST_FILE} lists {', '.join(repeated)} more than once.")
     return models
@@ -88,7 +92,9 @@ def seed_model(folder: Path, model: dict[str, Any]) -> str:
         print(f"failed    {prefab_name}: {exc} Nothing changed.")
         return "failed"
 
-    print(f"{outcome:<9} {prefab_name}: {record['assetId']}, {record['sizeBytes']} bytes, {record['currentHash'][:12]}")
+    print(
+        f"{outcome:<9} {prefab_name}: {record['assetId']}, {record['sizeBytes']} bytes, {record['currentHash'][:12]}"
+    )
     for warning in warnings:
         print(f"          warning: {warning}")
     return outcome

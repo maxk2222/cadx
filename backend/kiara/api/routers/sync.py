@@ -94,7 +94,9 @@ def _parse_guide_upload(body: dict) -> tuple[GuideSchema, int | None]:
 
 
 @router.post("/guide", response_model=GuideSchemaForDB)
-def sync_guide_route(body: dict = Body(...), force: bool = False, background_tasks: BackgroundTasks = None):
+def sync_guide_route(
+    body: dict = Body(...), force: bool = False, background_tasks: BackgroundTasks = None
+):
     """
     §7c.1 — the compare-and-swap guide upload. This route is SYNCHRONOUS: FastAPI runs it in a
     worker thread, so it may take the mutation primitive's per-guide lock directly (§7b, F8).
@@ -110,12 +112,14 @@ def sync_guide_route(body: dict = Body(...), force: bool = False, background_tas
     if force:
         log.warning(
             "POST /guide?force=true for %s — 'force' is inert under C1 §7: the compare-and-swap "
-            "precondition still decides.", payload.guideId,
+            "precondition still decides.",
+            payload.guideId,
         )
 
     log.info(
         "--> POST /guide - Anleitung %s (expectedBaseVersion=%s).",
-        payload.guideId, expected_base_version,
+        payload.guideId,
+        expected_base_version,
     )
 
     try:
@@ -131,7 +135,9 @@ def sync_guide_route(body: dict = Body(...), force: bool = False, background_tas
         mutation.log_version_conflict(exc, path="push")
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=conflict_detail(exc.guide_id, exc.expected, exc.current, serialize_guide(exc.current)),
+            detail=conflict_detail(
+                exc.guide_id, exc.expected, exc.current, serialize_guide(exc.current)
+            ),
         ) from exc
     except mutation.GuideAlreadyExistsError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
@@ -242,7 +248,9 @@ def create_guide_upload_attempt_route(payload: GuideUploadAttemptRequest = Body(
     """
     log.info(
         "--> POST /guide-upload-attempts - guide %s, %d media, expectedBaseVersion=%s.",
-        payload.guideId, len(payload.media), payload.expectedBaseVersion,
+        payload.guideId,
+        len(payload.media),
+        payload.expectedBaseVersion,
     )
     try:
         manifest = attempts.create_attempt(
@@ -325,7 +333,9 @@ def commit_guide_upload_attempt_route(
         mutation.log_version_conflict(exc, path="push")
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=conflict_detail(exc.guide_id, exc.expected, exc.current, serialize_guide(exc.current)),
+            detail=conflict_detail(
+                exc.guide_id, exc.expected, exc.current, serialize_guide(exc.current)
+            ),
         ) from exc
     except mutation.GuideAlreadyExistsError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
@@ -400,13 +410,17 @@ def delete_guide_route(guide_id: str, expectedBaseVersion: int | None = None):
     writer. When the caller supplies the version it was looking at, a concurrent edit makes the
     delete fail with 409 instead of silently discarding that edit.
     """
-    log.info(f"--> DELETE /guide/{guide_id} - full deletion started (expectedBaseVersion={expectedBaseVersion}).")
+    log.info(
+        f"--> DELETE /guide/{guide_id} - full deletion started (expectedBaseVersion={expectedBaseVersion})."
+    )
     try:
         delete_guide(guide_id, expected_base_version=expectedBaseVersion)
     except mutation.GuideVersionConflictError as exc:
         mutation.log_version_conflict(exc, path="delete")
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=conflict_detail(exc.guide_id, exc.expected, exc.current, serialize_guide(exc.current)),
+            detail=conflict_detail(
+                exc.guide_id, exc.expected, exc.current, serialize_guide(exc.current)
+            ),
         ) from exc
     return

@@ -67,10 +67,12 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "parts list page and step texts). These names drive CAD matching. "
         "Include the Stückliste quantity when the parts list gives one — "
         "as '2x Rohr DN22', 'Rohr DN22 (2x)' or {name, qty}.",
-        {"names": _arr(
-            _s("part name as written in the manual, optionally with quantity"),
-            "part names",
-        )},
+        {
+            "names": _arr(
+                _s("part name as written in the manual, optionally with quantity"),
+                "part names",
+            )
+        },
         ["names"],
     ),
 }
@@ -178,7 +180,8 @@ async def classify_pages(s: GuideToolSession, a: dict[str, Any]) -> dict[str, An
 
 _PREMOUNT_WORDS = _re_mod.compile(
     r"vormontiert|premount|pre-mount|preinstall|pre-install|bereits montiert|"
-    r"already mounted|factory.?fit", _re_mod.I
+    r"already mounted|factory.?fit",
+    _re_mod.I,
 )
 
 
@@ -214,7 +217,10 @@ def _split_name_qty(item: Any) -> tuple[str, int | None, int]:
         (r"^(\d+)\s*[x\u00d7]\s+(.+)$", True),  # "2x Rohr DN22"
         (r"^(.+?)\s*[\(\[]\s*(\d+)\s*(?:x|\u00d7)\s*[\)\]]\s*$", False),  # "Rohr (2x)"
         (r"^(.+?)\s*(?:x|\u00d7)\s*(\d+)\s*$", False),  # "Rohr x2"
-        (r"^(.+?)[\-\u2013\u2014:,]+\s*(\d+)\s*(?:St\u00fcck|Stk\.?|pcs?\.?|x)\s*$", False),  # "Rohr — 2 Stück"
+        (
+            r"^(.+?)[\-\u2013\u2014:,]+\s*(\d+)\s*(?:St\u00fcck|Stk\.?|pcs?\.?|x)\s*$",
+            False,
+        ),  # "Rohr — 2 Stück"
     ):
         m = _re.match(pat, raw, _re.I)
         if m:

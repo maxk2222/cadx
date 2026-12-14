@@ -131,9 +131,7 @@ def test_sidecar_builtin_dialect_when_bodies_empty():
     The built-in dialect emits enable_thinking=false for off calls and a
     bounded reasoning_effort for on calls."""
     ctx = _ctx(llm_backend="sidecar", llm_thinking="off")
-    assert thinking_body(ctx, "repair") == {
-        "chat_template_kwargs": {"enable_thinking": False}
-    }
+    assert thinking_body(ctx, "repair") == {"chat_template_kwargs": {"enable_thinking": False}}
     ctx = _ctx(llm_backend="sidecar", llm_thinking="always")
     assert thinking_body(ctx, "critique") == {
         "reasoning_effort": "low",

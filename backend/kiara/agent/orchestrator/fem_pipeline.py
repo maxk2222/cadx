@@ -73,6 +73,8 @@ def _normalize_topopt_base(
         spec_bbox=report.get("spec_bbox"),
     )
     return dst, report
+
+
 def _promote_topopt_exports(ctx: AgentCtx, iteration: int, res: dict[str, Any]) -> dict[str, str]:
     """Copy the winning optimize iteration's ``exports/model.*`` up to the
     version-level ``exports/`` dir so API/UI serve the optimized part, not the
@@ -91,6 +93,8 @@ def _promote_topopt_exports(ctx: AgentCtx, iteration: int, res: dict[str, Any]) 
             shutil.copy2(src, dst)
         out[f"export:{fmt}"] = storage.relpath(dst)
     return out
+
+
 async def _run_topopt_phase(
     ctx: AgentCtx, outcome: RunOutcome, spec: PartSpec, t0: float
 ) -> RunOutcome:
@@ -225,6 +229,8 @@ async def _run_topopt_phase(
         f"worst SF {worst}, {top.get('iterations')} iterations",
     )
     return outcome
+
+
 def _stated_spec_dims(spec: PartSpec) -> list[float | None]:
     """[length_x, width_y, height_z] in mm for the axes the user actually
     stated — assumed/inferred dims are declared intent, not a hard envelope
@@ -233,6 +239,8 @@ def _stated_spec_dims(spec: PartSpec) -> list[float | None]:
         float(d.value) if d is not None and d.source == "stated" and (d.value or 0) > 0 else None
         for d in (spec.length_x, spec.width_y, spec.height_z)
     ]
+
+
 def _topopt_headline_sf(top: dict[str, Any], fem: dict[str, Any] | None) -> float | None:
     """Headline SF for a topopt outcome: the verified realization worst-case,
     then the printed-geometry export SF, then the voxel-mask report — the
@@ -250,6 +258,8 @@ def _topopt_headline_sf(top: dict[str, Any], fem: dict[str, Any] | None) -> floa
         ]
         worst = min(mask_sfs) if mask_sfs else None
     return worst
+
+
 def _topopt_optimize_payload(
     ctx: AgentCtx, spec: PartSpec, spec_dims: list[float | None]
 ) -> dict[str, Any]:

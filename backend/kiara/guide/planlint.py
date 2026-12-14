@@ -259,10 +259,7 @@ def _lint_required_resolvable(sess: GuideToolSession, st: Any) -> list[dict[str,
                 "mission": "parts",
                 "severity": "blocker",
                 "text": f"step {st.number}: required_parts '{name}' "
-                "matches no registered part"
-                + _suggest(sess, name)
-                + " — "
-                + remedy,
+                "matches no registered part" + _suggest(sess, name) + " — " + remedy,
             }
         )
     return findings
@@ -289,9 +286,7 @@ def _lint_target(sess: GuideToolSession, st: Any, i: int, name: str) -> list[dic
         # the only repair that lets the mate resolve is aliasing the
         # feature onto the registered part it actually denotes
         retarget = (
-            ""
-            if ctx_tok
-            else ", or mark_context_part it only if the substep gets retargeted"
+            "" if ctx_tok else ", or mark_context_part it only if the substep gets retargeted"
         )
         return [
             {
@@ -495,7 +490,7 @@ def _lint_phantom_sizes(sess: GuideToolSession, steps: list[Any]) -> list[dict[s
 
     kit_sizes: set[str] = set()
     doc = getattr(sess.state, "document", None)
-    for n in (getattr(doc, "detected_part_names", None) or []):
+    for n in getattr(doc, "detected_part_names", None) or []:
         _, t = _sig(n)
         kit_sizes |= {x for x in t if x.startswith("l")}
     # registered parts count as kit evidence only when they carry a real
@@ -752,8 +747,7 @@ def _lint_detected_coverage(sess: GuideToolSession, steps: list[Any]) -> list[di
                         + (
                             "which is signature-INCONSISTENT — "
                             if bound - consistent
-                            else "which is ambiguous across several "
-                            "consistent candidates — "
+                            else "which is ambiguous across several consistent candidates — "
                         )
                         if bound
                         else "cannot resolve at all. "
@@ -842,12 +836,7 @@ def _lint_quantities(sess: GuideToolSession) -> list[dict[str, Any]]:
         reg = p.quantity
         bound = reg if reg is not None else det_qty
         need = totals.get(p.id, 0)
-        if (
-            reg is not None
-            and det_qty is not None
-            and reg != det_qty
-            and need <= bound
-        ):
+        if reg is not None and det_qty is not None and reg != det_qty and need <= bound:
             findings.append(
                 {
                     "mission": "parts",
@@ -861,11 +850,7 @@ def _lint_quantities(sess: GuideToolSession) -> list[dict[str, Any]]:
         if bound is None or need <= bound:
             continue
         where = sites.get(p.id) or []
-        under_counted = (
-            det_qty is not None
-            and det_qty >= need
-            and (reg or 0) < det_qty
-        )
+        under_counted = det_qty is not None and det_qty >= need and (reg or 0) < det_qty
         if under_counted and recheck.get(p.id) != reg:
             recheck[p.id] = reg
             findings.append(
@@ -926,8 +911,7 @@ def _lint_duplicate_occurrences(sess: GuideToolSession, steps: list[Any]) -> lis
         if dpid:
             detected[dpid] = qty
     bounds = {
-        p.id: p.quantity if p.quantity is not None else detected.get(p.id)
-        for p in sess.state.parts
+        p.id: p.quantity if p.quantity is not None else detected.get(p.id) for p in sess.state.parts
     }
     counts: dict[str, int] = {}
     seen: dict[tuple[str, str, str, str], tuple[int, int, str]] = {}
@@ -1291,14 +1275,11 @@ def _axes_label(axes: dict[int, float]) -> str:
         2: {-1: "bottom", 1: "top"},
     }
     return "/".join(
-        names.get(a, {}).get(int(sg), f"ax{a}{int(sg):+d}")
-        for a, sg in sorted(axes.items())
+        names.get(a, {}).get(int(sg), f"ax{a}{int(sg):+d}") for a, sg in sorted(axes.items())
     )
 
 
-def _pin_ref_conflict(
-    sess: GuideToolSession, pinned: Any, tgt: str
-) -> dict[str, Any] | None:
+def _pin_ref_conflict(sess: GuideToolSession, pinned: Any, tgt: str) -> dict[str, Any] | None:
     """Deterministic contradiction between a '(Schritt N)' pinned ref and
     the pinned step's content — shared between planlint and the
     sub-step write path so an inconsistent ref is refused when it is
@@ -1325,9 +1306,7 @@ def _pin_ref_conflict(
         if not pid:
             continue
         provided.add(pid)
-        if pss.action in _PLACE_ACTIONS and (
-            not ref_pool or pid in ref_pool
-        ):
+        if pss.action in _PLACE_ACTIONS and (not ref_pool or pid in ref_pool):
             kind_sides.append(
                 dict(_dir_axes(_clean_side_text(f"{pss.target or ''} {pss.part or ''}")))
             )
@@ -1344,9 +1323,10 @@ def _pin_ref_conflict(
     # side check: a ref naming 'rechter … (Schritt N)' is consistent iff
     # SOME kind-compatible substep of step N carries no opposite sign on
     # any ref axis
-    if ref_axes and kind_sides and not any(
-        not any(ks.get(a) == -sg for a, sg in ref_axes.items())
-        for ks in kind_sides
+    if (
+        ref_axes
+        and kind_sides
+        and not any(not any(ks.get(a) == -sg for a, sg in ref_axes.items()) for ks in kind_sides)
     ):
         return {"kind": "side", "ref_axes": ref_axes, "kind_sides": kind_sides}
     return None
@@ -1522,9 +1502,7 @@ def _lint_bridge_reach(sess: GuideToolSession, steps: list[Any]) -> list[dict[st
         for ss in st.sub_steps or []:
             if ss.action not in _PLACE_ACTIONS or not ss.target2:
                 continue
-            f = _bridge_leg_finding(
-                sess, ss, st.number, placements, by_no, earliest
-            )
+            f = _bridge_leg_finding(sess, ss, st.number, placements, by_no, earliest)
             if f:
                 findings.append(f)
     return findings
@@ -1724,12 +1702,8 @@ def canonicalize_refs(sess: GuideToolSession) -> None:
     for st in sess.state.steps:
         for ss in st.sub_steps:
             ss.part_pid = _resolve_part(sess, ss.part, st.number) if ss.part else None
-            ss.target_pid = (
-                _resolve_part(sess, ss.target, st.number) if ss.target else None
-            )
-            ss.target2_pid = (
-                _resolve_part(sess, ss.target2, st.number) if ss.target2 else None
-            )
+            ss.target_pid = _resolve_part(sess, ss.target, st.number) if ss.target else None
+            ss.target2_pid = _resolve_part(sess, ss.target2, st.number) if ss.target2 else None
 
 
 def plan_lint(sess: GuideToolSession) -> list[dict[str, Any]]:

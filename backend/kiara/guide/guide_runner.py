@@ -60,9 +60,7 @@ def _repair_owner(state: GuideState, mission: str) -> str:
     return "assembly" if mission == "build" else mission
 
 
-def _resolve_auto_mode(
-    state: GuideState, assets: list[dict[str, Any]], state_dir: Path
-) -> None:
+def _resolve_auto_mode(state: GuideState, assets: list[dict[str, Any]], state_dir: Path) -> None:
     """Decide guide_mode=="auto" once, durably: blender only when the run
     ships zero CAD assets AND a Blender MCP endpoint answers — 'auto'
     falls back honestly to cad when Blender is not running."""
@@ -75,11 +73,11 @@ def _resolve_auto_mode(
         in cadmeta._BREP_EXTS | cadmeta._MESH_EXTS
         for x in assets
     )
-    state.guide_mode = (
-        "cad" if has_cad or blender_client.probe_client() is None else "blender"
-    )
+    state.guide_mode = "cad" if has_cad or blender_client.probe_client() is None else "blender"
     state.save(state_dir)
     log.info("guide.mode_resolved", mode=state.guide_mode, has_cad=has_cad)
+
+
 _MAX_CALLS = {
     "doc": 24,
     "steps": 60,
@@ -180,8 +178,7 @@ def _retry_nudge(
         "efficiently this time: batch reads, no redundant checks, "
         "finish the mission promptly"
         if last_reason in ("budget", "turns")
-        else "it ended without done_mission "
-        f"({last_reason or 'no reason'})"
+        else f"it ended without done_mission ({last_reason or 'no reason'})"
     )
     nudge = (f"{notes}\n\n" if notes else "") + (
         f"CONTINUATION: the previous session is gone — {cause}. "
@@ -216,10 +213,7 @@ def _retry_nudge(
             )
 
             open_items = _completeness_issues(sess)
-            stray = [
-                d["instance"]
-                for d in joint_geometry_audit(sess)["disconnected_instances"]
-            ]
+            stray = [d["instance"] for d in joint_geometry_audit(sess)["disconnected_instances"]]
             scope: list[str] = []
             if open_items:
                 scope.append(
@@ -236,8 +230,7 @@ def _retry_nudge(
                 nudge += (
                     "\nScoped repair list — ONLY fix these; every "
                     "other placed instance is already correct and "
-                    "must stay untouched (no unplace/duplicates):\n"
-                    + "\n".join(scope)
+                    "must stay untouched (no unplace/duplicates):\n" + "\n".join(scope)
                 )
         except Exception:
             log.exception("guide.assembly_scope_failed")
@@ -455,9 +448,12 @@ def _mission_prompt(
             "there — remaining unregistered parts first."
         )
     if mission == "steps" and not state.allow_part_generation:
-        kit = ", ".join(
-            a["filename"] for a in (_guide_assets(ctx) if ctx else []) if a["kind"] != "pdf"
-        ) or "(no CAD uploads)"
+        kit = (
+            ", ".join(
+                a["filename"] for a in (_guide_assets(ctx) if ctx else []) if a["kind"] != "pdf"
+            )
+            or "(no CAD uploads)"
+        )
         ctx_lines.append(
             "PART GENERATION IS DISABLED for this run — the kit is fixed "
             f"to the uploaded CAD assets: {kit}. The parts mission "
@@ -533,9 +529,7 @@ async def _emit_artifacts(
                 artifacts[key] = storage.relpath(extra)
         if state.blender_manifest:
             manifest_path = out_dir / "blender_manifest.json"
-            manifest_path.write_text(
-                json.dumps(state.blender_manifest, indent=1), encoding="utf-8"
-            )
+            manifest_path.write_text(json.dumps(state.blender_manifest, indent=1), encoding="utf-8")
             artifacts["guide:blender_manifest"] = storage.relpath(manifest_path)
     artifacts.update(await _emit_assembly_artifacts(state, out_dir, executor))
     state.save(state_dir)
@@ -673,9 +667,9 @@ def _review_verdict(
         )
         return "fail", ""
     order = _mission_order(state)
-    flagged = {
-        m for f in blockers if (m := _repair_owner(state, f.mission)) in order
-    } or {"build" if state.guide_mode == "blender" else "assembly"}
+    flagged = {m for f in blockers if (m := _repair_owner(state, f.mission)) in order} or {
+        "build" if state.guide_mode == "blender" else "assembly"
+    }
     notes = "\n".join(f"- [{f.severity}] {f.text}" for f in blockers)[:2000]
     # "review" must reopen too — the repaired assembly needs a FRESH verdict
     # (rep.iteration only advances inside write_review_report; keeping review
@@ -719,9 +713,7 @@ def _plan_lint_reopen(
     state.lint_cycles = [
         *state.lint_cycles[-11:],
         {
-            "cycle": (state.lint_cycles[-1].get("cycle", 0) + 1)
-            if state.lint_cycles
-            else 1,
+            "cycle": (state.lint_cycles[-1].get("cycle", 0) + 1) if state.lint_cycles else 1,
             "blockers": [f["text"] for f in blockers],
             "missions": sorted({f["mission"] for f in blockers}),
             "warnings": n_warnings,
@@ -811,9 +803,7 @@ async def _plan_gate(
         # targets/pins) the blender pipeline never consumes — scene gate
         # + review are the physical authorities in this mode
         return None
-    notes, fatal = _plan_lint_reopen(
-        lint_sess, state, state_dir, allow_reopen=lint_cycles < 2
-    )
+    notes, fatal = _plan_lint_reopen(lint_sess, state, state_dir, allow_reopen=lint_cycles < 2)
     if fatal:
         return RunOutcome(
             status="failed",
@@ -909,9 +899,7 @@ async def _mission_completed_on_floor(
                 if not (await finalize_steps(sess, {})).get("ok"):
                     return False
         except Exception:
-            log.exception(
-                "guide.done_guard_autocomplete_failed", mission=mission
-            )
+            log.exception("guide.done_guard_autocomplete_failed", mission=mission)
             return False
         log.warning(
             "guide.mission_autocompleted",
@@ -987,9 +975,7 @@ async def _run_mission(
             assembly_snapshot = state.assembly.model_copy(deep=True)
         nudge = notes
         if attempt:
-            nudge = _retry_nudge(
-                mission, sess, notes, last_reason, last_failures
-            )
+            nudge = _retry_nudge(mission, sess, notes, last_reason, last_failures)
         calls_budget = _calls_budget(mission, state)
         try:
             result = await run_session(
@@ -1067,9 +1053,7 @@ async def _run_mission(
     return None
 
 
-async def _maybe_apply_audience_rewrite(
-    state: GuideState, state_dir: Path, ctx: AgentCtx
-) -> None:
+async def _maybe_apply_audience_rewrite(state: GuideState, state_dir: Path, ctx: AgentCtx) -> None:
     """Spawn-time audience choice: rewrite the step text BEFORE emit so
     the shipped unity_guide.json already carries the variant. One extra
     LLM call — a failure must never kill a finished guide, ship the
@@ -1228,9 +1212,7 @@ async def run_guide(
     await _maybe_apply_audience_rewrite(state, state_dir, ctx)
 
     artifacts = await _emit_artifacts(state, state_dir, ctx.executor)
-    unresolved = [
-        f.text for f in state.review.findings if f.severity == "blocker"
-    ][:8]
+    unresolved = [f.text for f in state.review.findings if f.severity == "blocker"][:8]
     outcome = RunOutcome(
         # a review that never reached target with blockers open ships as
         # needs_review — evidence stays, the verdict stays honest

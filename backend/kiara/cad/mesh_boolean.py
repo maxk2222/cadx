@@ -444,9 +444,7 @@ def _material_intervals(shape: Any, u: float, v: float, axis: str) -> list[tuple
     return edges
 
 
-def _probe_span(
-    h: dict[str, Any], idx: int, axis: str, shape: Any
-) -> tuple[float, float] | None:
+def _probe_span(h: dict[str, Any], idx: int, axis: str, shape: Any) -> tuple[float, float] | None:
     """Axial interval a re-cut anchor must keep open: the declared bore
     interval, else the mouth region for a depth-less blind anchor."""
     span = _declared_axial_span(h, idx)

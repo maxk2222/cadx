@@ -73,6 +73,8 @@ async def _adapter_default_steps(ctx: AgentCtx, model: str | None) -> int | None
             pass
         ctx.mesh_info["_model_steps"] = defaults
     return defaults.get(model)
+
+
 def _ahash(path: Path) -> int | None:
     """8x8 grayscale average-hash — cheap perceptual fingerprint."""
     try:
@@ -84,6 +86,8 @@ def _ahash(path: Path) -> int | None:
         return sum(1 << i for i, v in enumerate(px) if v > avg)
     except Exception:
         return None
+
+
 async def _arrange_gen_images(
     ctx: AgentCtx,
     iteration: int,
@@ -140,6 +144,8 @@ async def _arrange_gen_images(
         images = images[:img_cap]
         roles = roles[:img_cap]
     return model, images, roles
+
+
 def _assign_synth_roles(
     ordered: list[Any], roles: list[str], synth_roles: dict[str, str]
 ) -> list[str]:
@@ -150,6 +156,8 @@ def _assign_synth_roles(
         if a.asset_id in synth_roles and roles[i] == "other" and free:
             roles[i] = free.pop(0)
     return roles
+
+
 def _base_seed(ctx: AgentCtx) -> int:
     """Job's deterministic base seed — stable across restarts.
 
@@ -166,6 +174,8 @@ def _base_seed(ctx: AgentCtx) -> int:
     for aid in sorted(a.asset_id for a in ctx.assets if a.kind in IMAGE_INPUT_KINDS):
         h.update(str(aid).encode())
     return int.from_bytes(h.digest()[:4]) % 100_000
+
+
 async def _bootstrap_concept_images(
     ctx: AgentCtx, iteration: int, spec: PartSpec, plan: Any
 ) -> list[Any]:
@@ -214,8 +224,12 @@ async def _bootstrap_concept_images(
         "no input images — generated concept reference for the mesh generator",
     )
     return list(out)
+
+
 def _cand_key(seed: int, model: str | None) -> str:
     return f"{seed}|{model or ''}"
+
+
 async def _candidate_adapters(ctx: AgentCtx, n: int) -> list[str]:
     """Adapter ids competing in best-of-N screening.
 
@@ -249,6 +263,8 @@ async def _candidate_adapters(ctx: AgentCtx, n: int) -> list[str]:
     device = health.device if health else ""
     models.sort(key=lambda m: (m.device == device, m.supports_multiview), reverse=True)
     return [m.id for m in models[:n]]
+
+
 async def _candidate_seed(  # noqa: C901
     ctx: AgentCtx, iteration: int, spec: PartSpec, plan: Any, t0: float
 ) -> int | None:
@@ -386,6 +402,8 @@ async def _candidate_seed(  # noqa: C901
             if sc is not None:
                 scores[(seed_i, model_i)] = sc
     return await _select_candidate(ctx, iteration, scores, hf)
+
+
 def _canonical_up_axis(ctx: AgentCtx) -> str | None:
     model = str(
         (ctx.mesh_info.get("generation") or {}).get("model")
@@ -397,6 +415,8 @@ def _canonical_up_axis(ctx: AgentCtx) -> str | None:
         if needle in model:
             return axis
     return None
+
+
 def _dedupe_near_identical(ctx: AgentCtx, ordered: list[Any]) -> list[Any]:
     """Drop near-duplicate conditioning images (same pose uploaded twice).
     A duplicate view adds nothing but wastes a conditioning slot — the
@@ -422,6 +442,8 @@ def _dedupe_near_identical(ctx: AgentCtx, ordered: list[Any]) -> list[Any]:
     if dropped:
         log.info("mesh.dedupe_dropped", assets=dropped)
     return out
+
+
 async def _ensure_synth_views(
     ctx: AgentCtx, iteration: int, spec: PartSpec | None, front_asset: Any
 ) -> list[Any]:
@@ -510,6 +532,8 @@ async def _ensure_synth_views(
             f"generated {len(roles)} synthetic side view(s) for multiview conditioning",
         )
     return list(out)
+
+
 async def _fit_mesh_to_stated(
     ctx: AgentCtx,
     it: int,
@@ -565,6 +589,8 @@ async def _fit_mesh_to_stated(
         if not compare_dims(spec, ana, tol_pct, tol_mm):
             return cur_result, cur_post
     return None
+
+
 def _fit_ops_to_stated(spec: PartSpec, bbox: list[float] | None) -> tuple[list[MeshOp], str]:
     """Deterministic rescue for a dimensionally-off organic base mesh.
 
@@ -613,6 +639,8 @@ def _fit_ops_to_stated(spec: PartSpec, bbox: list[float] | None) -> tuple[list[M
     if not ops:
         return [], ""
     return ops, "; ".join(notes)
+
+
 def _gate_generated_images(
     ordered: list[Any], spec: PartSpec | None, logged: set[str] | None = None
 ) -> list[Any]:
@@ -657,6 +685,8 @@ def _gate_generated_images(
         if new_dropped:
             log.info("mesh.aspect_gate_dropped", assets=new_dropped)
     return kept
+
+
 def _gen_view_roles(
     ctx: AgentCtx,
     ordered: list[Any],
@@ -694,6 +724,8 @@ def _gen_view_roles(
     if synth_roles:
         roles = _assign_synth_roles(ordered, roles, synth_roles)
     return ordered, roles
+
+
 async def _generate_mesh(  # noqa: C901
     ctx: AgentCtx,
     iteration: int,
@@ -892,6 +924,8 @@ async def _generate_mesh(  # noqa: C901
     gen["images"] = [a.asset_id for a in images]
     ctx.mesh_info["generation"] = gen
     return rel
+
+
 async def _generate_mesh_batch(  # noqa: C901
     ctx: AgentCtx,
     iteration: int,
@@ -1053,11 +1087,15 @@ async def _generate_mesh_batch(  # noqa: C901
         "images": [a.asset_id for a in images],
     }
     return rels
+
+
 def _is_flat_spec_dims(dims: tuple[float, float, float]) -> bool:
     """Flat = Z dramatically thinner than BOTH horizontal dims (plate-like).
     Comparing against max() misclassifies any elongated part — a 130x32x32
     grip is not flat just because it is long."""
     return dims[2] > 0 and dims[2] < 0.3 * min(dims[0], dims[1])
+
+
 def _map_gen_roles(
     ordered: list[Any], intake_roles: dict[str, str], flat: bool
 ) -> tuple[list[Any], list[str]]:
@@ -1096,6 +1134,8 @@ def _map_gen_roles(
     if roles and "front" not in roles and roles[0] != "scribble":
         roles[0] = "front"
     return ordered, roles
+
+
 def _measured_plan_outline(ctx: AgentCtx) -> list[list[float]] | None:
     """Best measured plan-view outline for orientation, footprint scoring
     and clipping.
@@ -1114,6 +1154,8 @@ def _measured_plan_outline(ctx: AgentCtx) -> list[list[float]] | None:
         if conf >= 0.5 and len(outline) >= 3 and (best is None or conf > best[0]):
             best = (conf, outline)
     return best[1] if best else None
+
+
 async def _mesh_cache_lookup(
     ctx: AgentCtx,
     iteration: int,
@@ -1162,6 +1204,8 @@ async def _mesh_cache_lookup(
         "images": [a.asset_id for a in images],
     }
     return key, True
+
+
 def _mesh_payload(
     ctx: AgentCtx,
     iteration: int,
@@ -1193,6 +1237,8 @@ def _mesh_payload(
         "full_exports": full_exports,
         "name": "model",
     }
+
+
 def _mesh_progress(ctx: AgentCtx, iteration: int):
     """Shared emit-closure for meshgen progress — both the batch path and
     the single-generate path reported identical nested closures."""
@@ -1207,6 +1253,8 @@ def _mesh_progress(ctx: AgentCtx, iteration: int):
         )
 
     return on_progress
+
+
 def _mesh_source_images(
     ctx: AgentCtx, iteration: int, spec: PartSpec | None = None
 ) -> tuple[list[Any], list[str]]:
@@ -1256,8 +1304,12 @@ def _mesh_source_images(
     if iteration > 1 and len(ordered) > 1:
         ordered = _rotate_hero(ordered, synth_roles)
     return _gen_view_roles(ctx, ordered, synth_roles, iteration, spec)
+
+
 async def _none() -> None:
     return None
+
+
 def _omni_control(model: str | None, spec: PartSpec | None) -> tuple[str | None, Any]:
     """Hunyuan3D-Omni bbox conditioning: stated dims as `control_input` —
     the adapter normalises proportions internally so plain mm values work.
@@ -1268,6 +1320,8 @@ def _omni_control(model: str | None, spec: PartSpec | None) -> tuple[str | None,
     if not all(d and float(d) > 0 for d in dims):
         return None, None
     return "bbox", [round(float(d), 3) for d in dims]
+
+
 def _only_dim_issues(dim_issues: list[str], issues: list[dict[str, Any]]) -> bool:
     """True when dimension mismatches are the ONLY major problem — the
     deterministic fit already ran, so an LLM refine session on pure dims just
@@ -1275,6 +1329,8 @@ def _only_dim_issues(dim_issues: list[str], issues: list[dict[str, Any]]) -> boo
     return bool(dim_issues) and not any(
         i.get("severity") == "major" and i.get("source") != "dims" for i in issues
     )
+
+
 async def _orient_mesh(ctx: AgentCtx, iteration: int, mesh_rel: str) -> dict[str, str]:
     """ORIENT step (once per job). Returns {up, front, mirror_x}.
 
@@ -1380,6 +1436,8 @@ async def _orient_mesh(ctx: AgentCtx, iteration: int, mesh_rel: str) -> dict[str
     ctx.mesh_orientation = choice
     ctx.mesh_info["orientation_source"] = ctx.mesh_info.get("orientation_source") or "llm"
     return ctx.mesh_orientation
+
+
 def _orientation_decisive(llm_bad: tuple[int, float], det_bad: tuple[int, float]) -> bool:
     """Whether the deterministic top pick may override the LLM orientation.
 
@@ -1389,6 +1447,8 @@ def _orientation_decisive(llm_bad: tuple[int, float], det_bad: tuple[int, float]
     LLM's semantic judgement (or the canonical-up prior) stands.
     """
     return det_bad[0] < llm_bad[0] or (det_bad[0] == llm_bad[0] and llm_bad[1] - det_bad[1] >= 0.15)
+
+
 def _orientation_ranking(
     mesh_rel: str,
     spec: PartSpec,
@@ -1473,6 +1533,8 @@ def _orientation_ranking(
     except Exception as e:
         log.warning("orient.sanity_failed", error=str(e)[:200])
         return None, None
+
+
 async def _parametrize_best(
     ctx: AgentCtx,
     best: Candidate,
@@ -1557,6 +1619,8 @@ async def _parametrize_best(
             }
     await ctx.emit("parametrize", best.iteration, f"parametric reconstruction skipped ({reason})")
     return None
+
+
 def _prepped_gen_images(ctx: AgentCtx, it_dir: Path, images: list[Any]) -> list[Any]:
     """Crop/background-isolate generation inputs when mesh_prep_images is on."""
     if not ctx.runtime_settings.mesh_prep_images:
@@ -1573,6 +1637,8 @@ def _prepped_gen_images(ctx: AgentCtx, it_dir: Path, images: list[Any]) -> list[
             log.warning("mesh.prep_failed", asset=a.asset_id, error=str(e)[:160])
             prepped.append(a)
     return prepped
+
+
 async def _process_mesh(
     ctx: AgentCtx,
     iteration: int,
@@ -1618,6 +1684,8 @@ async def _process_mesh(
             " — rebuild both images",
         )
     return res
+
+
 def _ref_side_mask(ctx: AgentCtx, iteration: int, spec: PartSpec | None) -> tuple[Any, str | None]:
     """Subject mask of the best *side* reference image (+ its stored PNG rel).
 
@@ -1665,6 +1733,8 @@ def _ref_side_mask(ctx: AgentCtx, iteration: int, spec: PartSpec | None) -> tupl
     except Exception as e:
         log.debug("orient.ref_mask_failed", error=str(e)[:160])
     return mask, rel
+
+
 async def _resolve_mesh_adapter(
     ctx: AgentCtx, n_images: int, prefer: str | None = None, spec: Any | None = None
 ) -> tuple[str, int]:
@@ -1724,6 +1794,8 @@ async def _resolve_mesh_adapter(
     if bench is None and n_images <= 1:
         return "auto", n_images  # no data — keep server-side device preference
     return pick.id, (pick.max_images if n_images > 1 else n_images)
+
+
 def _revolve_axis(spec: PartSpec, analysis: dict[str, Any]) -> str | None:
     """Rotation axis of a revolve-like part, or None when not provable.
 
@@ -1752,6 +1824,8 @@ def _revolve_axis(spec: PartSpec, analysis: dict[str, Any]) -> str | None:
         if dev < best_dev:
             best_axis, best_dev = axis, dev
     return best_axis if best_dev <= 0.2 else None
+
+
 def _rotate_hero(ordered: list[Any], synth_roles: dict[str, str]) -> list[Any]:
     """Iteration>1 hero rotation among REAL images only — a synthesised side
     view must never slide into the generator's front slot."""
@@ -1760,6 +1834,8 @@ def _rotate_hero(ordered: list[Any], synth_roles: dict[str, str]) -> list[Any]:
         return ordered
     synth = [a for a in ordered if a.asset_id in synth_roles]
     return real[1:] + real[:1] + synth
+
+
 async def _run_mesh(  # noqa: C901
     ctx: AgentCtx,
     outcome: RunOutcome,
@@ -2505,6 +2581,8 @@ async def _run_mesh(  # noqa: C901
     outcome.mesh["best_iteration"] = best.iteration
     _write_mesh_json(ctx.project_id, ctx.version_id, outcome.mesh)
     return outcome
+
+
 def _score_candidate_mesh(
     rel: str,
     spec: PartSpec,
@@ -2551,6 +2629,8 @@ def _score_candidate_mesh(
     except Exception as e:
         log.warning("mesh.candidate_score_failed", rel=rel, error=str(e)[:160])
         return None
+
+
 async def _select_candidate(
     ctx: AgentCtx,
     iteration: int,
@@ -2624,6 +2704,8 @@ async def _select_candidate(
     if best_key is None or ctx.mesh_info.get("_mesh_hopeless"):
         return None
     return best_key[0]
+
+
 def _spec_drill_ops(spec: PartSpec, exec_result: dict[str, Any]) -> list[MeshOp]:
     """Deterministic `drill_holes` ops for spec'd through-bores the generator
     structurally cannot produce (image→3D never makes a through-tunnel).
@@ -2671,6 +2753,8 @@ def _spec_drill_ops(spec: PartSpec, exec_result: dict[str, Any]) -> list[MeshOp]
         for _ in range(max(1, int(f.count or 1))):
             holes.append({"x": xy[0], "y": xy[1], "dia": float(dia), "axis": letter})
     return [MeshOp(op="drill_holes", args={"holes": holes})] if holes else []
+
+
 def _spec_silhouette_ops(
     spec: PartSpec, ctx: AgentCtx, exec_result: dict[str, Any]
 ) -> list[MeshOp]:
@@ -2784,6 +2868,8 @@ def _spec_silhouette_ops(
             args={"view": view, "outline": outline, "tolerance_mm": 0.5},
         )
     ]
+
+
 def _synth_back_view(ctx: AgentCtx, iteration: int, outline_mm: list[list[float]]) -> Any | None:
     """Filled-silhouette render of the measured plan-view outline as a
     synthetic 'back' view — anchors a flat part's underside for the generator
@@ -2824,6 +2910,8 @@ def _synth_back_view(ctx: AgentCtx, iteration: int, outline_mm: list[list[float]
     except Exception:
         log.debug("mesh.synth_back_failed", exc_info=True)
         return None
+
+
 def _try_heightfield_candidate(
     ctx: AgentCtx, iteration: int, spec: PartSpec | None
 ) -> tuple[str, float] | None:
@@ -2871,5 +2959,7 @@ def _try_heightfield_candidate(
         "images": [],
     }
     return storage.relpath(out), score
+
+
 def stated_dim_count(spec: PartSpec) -> int:
     return sum(1 for d in (spec.length_x, spec.width_y, spec.height_z) if d.source == "stated")

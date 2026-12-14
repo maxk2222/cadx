@@ -107,9 +107,7 @@ def _cookie_token(request: Request) -> str:
     return str(request.cookies.get(SESSION_COOKIE) or "")
 
 
-async def require_user(
-    request: Request, db: AsyncSession = Depends(get_session)
-) -> User | None:
+async def require_user(request: Request, db: AsyncSession = Depends(get_session)) -> User | None:
     """Any logged-in user — or None when enforcement is inactive.
 
     Enforcement activates once the user table has ANY row: an empty table

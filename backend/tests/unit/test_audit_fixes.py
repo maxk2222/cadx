@@ -96,9 +96,7 @@ async def test_mcp_session_pool_bounded_ttl_and_drop() -> None:
         assert again is overflow
 
         # TTL: an idle-expired entry is closed + dropped on the next access
-        mcp_session._SESSION_TOUCHED["overflow"] = (
-            time.monotonic() - mcp_session._SESSION_TTL_S - 1
-        )
+        mcp_session._SESSION_TOUCHED["overflow"] = time.monotonic() - mcp_session._SESSION_TTL_S - 1
         await mcp_session.get_or_create("k1")
         assert "overflow" not in mcp_session.SESSIONS
 
@@ -237,9 +235,7 @@ async def test_search_library_sql_filtering() -> None:
     await _mk_part(f"axb-{suffix}", "step", "axb.step", "")
 
     selfless: Any = None
-    res = await ToolSession._tool_search_library(
-        selfless, {"query": f"spacer-{suffix}"}
-    )
+    res = await ToolSession._tool_search_library(selfless, {"query": f"spacer-{suffix}"})
     assert res["ok"] and res["count"] == 1
     assert res["results"][0]["name"] == f"spacer-{suffix}"
 
@@ -259,9 +255,7 @@ async def test_search_library_limit() -> None:
     marker = uuid.uuid4().hex[:8]
     async with session_scope() as db:
         for i in range(25):
-            db.add(
-                LibraryPart(name=f"bulk-{marker}-{i:02d}", kind="step", filename=f"b{i}.step")
-            )
+            db.add(LibraryPart(name=f"bulk-{marker}-{i:02d}", kind="step", filename=f"b{i}.step"))
         await db.commit()
 
     res = await ToolSession._tool_search_library(None, {"query": f"bulk-{marker}"})
@@ -599,9 +593,7 @@ def test_executor_client_does_not_bind_cad_tasks() -> None:
 
 def _upload(data: bytes, *, filename: str = "f.step", content_length: str | None = None):
     headers = (
-        Headers({"content-length": content_length})
-        if content_length is not None
-        else Headers({})
+        Headers({"content-length": content_length}) if content_length is not None else Headers({})
     )
     return UploadFile(file=io.BytesIO(data), filename=filename, headers=headers)
 

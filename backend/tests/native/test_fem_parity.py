@@ -16,9 +16,7 @@ def _domain(dims=(4, 3, 2), pitch=1.0, fill=0.8, seed=1):
     rng = np.random.default_rng(seed)
     solid = rng.random(dims) < fill
     solid[0, 0, 0] = solid[-1, -1, -1] = True  # never an empty domain
-    return VoxelDomain(
-        origin=np.array([0.0, 0.0, 0.0]), pitch=pitch, dims=dims, solid=solid
-    )
+    return VoxelDomain(origin=np.array([0.0, 0.0, 0.0]), pitch=pitch, dims=dims, solid=solid)
 
 
 def _ij(domain, active):
@@ -32,7 +30,7 @@ def test_assemble_parity():
     domain = _domain()
     rng = np.random.default_rng(2)
     elem_E = np.where(domain.solid.ravel(), 2e5, 0.0) * (0.5 + rng.random(domain.cell_count))
-    K, edof, active = assemble(domain, elem_E, 0.3)
+    K, _edof, active = assemble(domain, elem_E, 0.3)
 
     iK, jK = _ij(domain, active)
     asm = native.assembler_for(iK, jK, 3 * domain.node_count)
@@ -44,9 +42,7 @@ def test_assemble_parity():
 
     from scipy import sparse
 
-    K2 = sparse.csr_matrix(
-        (data, np.asarray(asm.indices), np.asarray(asm.indptr)), shape=K.shape
-    )
+    K2 = sparse.csr_matrix((data, np.asarray(asm.indices), np.asarray(asm.indptr)), shape=K.shape)
     # canonical structure identical, values within summation-order noise
     assert np.array_equal(np.asarray(K.indptr), np.asarray(asm.indptr))
     assert np.array_equal(np.asarray(K.indices), np.asarray(asm.indices))
@@ -63,9 +59,7 @@ def test_assemble_parity_class_table():
 
     class_D = np.stack([_D(0.3), _D(0.45)])
     elem_E = np.where(domain.solid.ravel(), 1e5, 0.0)
-    K, edof, active = assemble(
-        domain, elem_E, 0.3, elem_class=elem_class, class_D=class_D
-    )
+    K, _edof, active = assemble(domain, elem_E, 0.3, elem_class=elem_class, class_D=class_D)
 
     iK, jK = _ij(domain, active)
     asm = native.assembler_for(iK, jK, 3 * domain.node_count)
@@ -75,9 +69,7 @@ def test_assemble_parity_class_table():
     data = native.assemble_fill(asm, sK)
     from scipy import sparse
 
-    K2 = sparse.csr_matrix(
-        (data, np.asarray(asm.indices), np.asarray(asm.indptr)), shape=K.shape
-    )
+    K2 = sparse.csr_matrix((data, np.asarray(asm.indices), np.asarray(asm.indptr)), shape=K.shape)
     # atol relative to the matrix scale (~2e4): 1e-8 ≈ fp summation-order
     # noise on cancelling near-zero off-diagonals
     assert np.allclose(K.data, K2.data, rtol=1e-9, atol=1e-8)
@@ -105,7 +97,9 @@ def test_spmv_in_cg_solve_parity():
     # legitimately and parity of the iterates is meaningless)
     dims = (5, 4, 3)
     domain = VoxelDomain(
-        origin=np.zeros(3), pitch=1.0, dims=dims,
+        origin=np.zeros(3),
+        pitch=1.0,
+        dims=dims,
         solid=np.ones(dims, dtype=bool),
     )
     K, _edof, _act = assemble(domain, np.full(domain.cell_count, 2e5), 0.3)

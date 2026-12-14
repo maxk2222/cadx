@@ -175,7 +175,7 @@ def test_tapped_hole_rejects_drill_at_or_above_major() -> None:
     with a phantom thread declaration (block_sidewall_tap drill=9/M8)."""
     from kiara.cad.cadlib.cutouts import tapped_hole
 
-    with pytest.raises(ValueError, match="drill_dia 9.0 must be < major_d"):
+    with pytest.raises(ValueError, match=r"drill_dia 9\.0 must be < major_d"):
         tapped_hole(8.0, 1.25, 20.0, drill_dia=9.0)
     with pytest.raises(ValueError, match="must be < major_d"):
         tapped_hole(8.0, 1.25, 20.0, drill_dia=8.0)

@@ -48,12 +48,7 @@ def _world_aabb(inst: Any, part: Any) -> tuple[np.ndarray, np.ndarray]:
     transform (8-corner hull — conservative for rotations)."""
     lo, hi = part.bbox_min, part.bbox_max
     corners = np.array(
-        [
-            [x, y, z, 1.0]
-            for x in (lo[0], hi[0])
-            for y in (lo[1], hi[1])
-            for z in (lo[2], hi[2])
-        ]
+        [[x, y, z, 1.0] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
     )
     m = np.asarray(inst.transform, dtype=float)
     world = (m @ corners.T).T[:, :3]
@@ -168,11 +163,7 @@ def _unbury_hint(buried: tuple, other: tuple) -> str:
             best_axis, best_d = ax, d
     if best_axis < 0:
         return ""
-    sign = (
-        1
-        if (lo_b[best_axis] + hi_b[best_axis]) >= (lo_o[best_axis] + hi_o[best_axis])
-        else -1
-    )
+    sign = 1 if (lo_b[best_axis] + hi_b[best_axis]) >= (lo_o[best_axis] + hi_o[best_axis]) else -1
     b_axis, b_sign = ((("X", 1), ("Z", 1), ("Y", -1)))[best_axis]
     s = "+" if sign * b_sign > 0 else "-"
     return (
@@ -211,9 +202,7 @@ def _overlap_scan(instances: list, parts: dict, manifest: dict) -> list[str]:
             entry = {"a": ids[i], "b": ids[j], "fraction": round(frac, 3)}
             manifest["overlaps"].append(entry)
             if frac >= _BURY_FRACTION:
-                blocker = _burial_verdict(
-                    ia, ib, frac, aabbs, meshes, parts, entry, manifest
-                )
+                blocker = _burial_verdict(ia, ib, frac, aabbs, meshes, parts, entry, manifest)
                 if blocker:
                     blockers.append(blocker)
     return blockers
@@ -246,9 +235,7 @@ def _burial_verdict(
                 m = _load_part_mesh(part).copy()
                 m.apply_transform(np.asarray(inst.transform, dtype=float))
                 meshes[inst.instance_id] = m
-        solid = _solid_buried_fraction(
-            meshes[buried.instance_id], meshes[other.instance_id]
-        )
+        solid = _solid_buried_fraction(meshes[buried.instance_id], meshes[other.instance_id])
     except Exception:
         solid = None
     entry["solid_fraction"] = round(solid, 3) if solid is not None else None
@@ -285,11 +272,7 @@ def _required_part_ids(s: Any) -> set[str]:
     registered part missing when a step needs it."""
     from kiara.guide.part_tools import _required_names, _resolve_required
 
-    return {
-        pid
-        for name in _required_names(s)
-        if (pid := _resolve_required(s, name))
-    }
+    return {pid for name in _required_names(s) if (pid := _resolve_required(s, name))}
 
 
 async def run_scene_gate(s: Any) -> tuple[list[str], dict[str, Any]]:
@@ -303,9 +286,7 @@ async def run_scene_gate(s: Any) -> tuple[list[str], dict[str, Any]]:
             "scene cannot be verified; restore Blender and retry."
         ], {"checked_at": time.time(), "reachable": False}
 
-    instances, step_instances, _counts, sync_errors = blender_tools._build_instances(
-        s, objects
-    )
+    instances, step_instances, _counts, sync_errors = blender_tools._build_instances(s, objects)
     s.state.assembly.instances = instances
     s.state.assembly.step_instances = step_instances
     s.state.assembly.status = "complete" if instances else "empty"
@@ -380,15 +361,10 @@ async def run_scene_gate(s: Any) -> tuple[list[str], dict[str, Any]]:
         )
         for o in manifest["overlaps"]
         if o["fraction"] < _BURY_FRACTION
-        or (
-            o.get("solid_fraction") is not None
-            and o["solid_fraction"] < _SOLID_BURY_WARN_FRACTION
-        )
+        or (o.get("solid_fraction") is not None and o["solid_fraction"] < _SOLID_BURY_WARN_FRACTION)
     )
     manifest["blockers"] = blockers
-    manifest["renders"] = sorted(
-        p.name for p in s.state_dir.glob("media/step_*_blender.png")
-    )
+    manifest["renders"] = sorted(p.name for p in s.state_dir.glob("media/step_*_blender.png"))
     manifest["blend"] = (
         str(s.state_dir / "blender" / "guide.blend")
         if (s.state_dir / "blender" / "guide.blend").exists()

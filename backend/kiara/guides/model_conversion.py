@@ -83,11 +83,15 @@ def convert_upload_to_glb(source: Path, ext: str, work_dir: Path) -> Path:
 
     cap = media_cap_bytes("cad_models")
     if converted.stat().st_size > cap:
-        raise PayloadTooLargeError(f"This model is over the {cap}-byte limit for models once converted.")
+        raise PayloadTooLargeError(
+            f"This model is over the {cap}-byte limit for models once converted."
+        )
 
     readable = work_dir / "readable.glb"
     if replace_invalid_text(converted, readable):
-        log.info("Model conversion: part names that weren't UTF-8 had their invalid bytes replaced.")
+        log.info(
+            "Model conversion: part names that weren't UTF-8 had their invalid bytes replaced."
+        )
         converted = readable
 
     scaled = work_dir / "scaled.glb"
@@ -121,7 +125,9 @@ def _refuse_unit(reason: str) -> NoReturn:
 
 
 def _refuse_missing_unit() -> NoReturn:
-    _refuse_unit("This FBX has no UnitScaleFactor in its GlobalSettings, so its size can't be worked out.")
+    _refuse_unit(
+        "This FBX has no UnitScaleFactor in its GlobalSettings, so its size can't be worked out."
+    )
 
 
 def _refuse_damaged_fbx() -> NoReturn:
@@ -219,7 +225,9 @@ def _fbx_unit_value(handle: BinaryIO, node: _FbxNode) -> float | None:
     code, data_start, next_position = _fbx_property(handle, position, limit)
     if code not in _FBX_NUMBER_FORMATS:
         _refuse_unit("This FBX's UnitScaleFactor isn't a number.")
-    (value,) = struct.unpack(_FBX_NUMBER_FORMATS[code], _fbx_read(handle, data_start, next_position - data_start, limit))
+    (value,) = struct.unpack(
+        _FBX_NUMBER_FORMATS[code], _fbx_read(handle, data_start, next_position - data_start, limit)
+    )
     return float(value)
 
 
@@ -234,7 +242,9 @@ def _read_binary_unit_scale(path: Path) -> float:
         wide = version >= _FBX_WIDE_HEADER_VERSION
 
         settings_node = _fbx_child(handle, _FBX_NODES_OFFSET, file_size, wide, b"GlobalSettings")
-        properties = _fbx_child(handle, settings_node.children_start, settings_node.end, wide, b"Properties70")
+        properties = _fbx_child(
+            handle, settings_node.children_start, settings_node.end, wide, b"Properties70"
+        )
         for node in _fbx_nodes(handle, properties.children_start, properties.end, wide):
             if node.name == b"P":
                 value = _fbx_unit_value(handle, node)
@@ -306,7 +316,9 @@ def _require_converter() -> None:
     if result.returncode == 0:
         return
 
-    log.warning(f"Model conversion: 'docker image inspect {image}' exit {result.returncode}: {result.stderr.strip()}")
+    log.warning(
+        f"Model conversion: 'docker image inspect {image}' exit {result.returncode}: {result.stderr.strip()}"
+    )
     if "no such image" in result.stderr.lower():
         raise ConverterUnavailableError(
             f"The converter image {image} isn't built on the server, so this file can't be converted. "
@@ -387,19 +399,27 @@ def _run_assimp(ext: str, work_dir: Path) -> Path:
     except subprocess.TimeoutExpired as exc:
         _force_remove_container(container_name)
         log.warning(f"Model conversion: '{container_name}' stopped after {limit} s.")
-        raise UnsupportedMediaTypeError(f"Converting this file took longer than {limit} seconds.") from exc
+        raise UnsupportedMediaTypeError(
+            f"Converting this file took longer than {limit} seconds."
+        ) from exc
 
     elapsed = time.monotonic() - started
-    log.info(f"Model conversion: '{container_name}' exit {result.returncode} after {elapsed:.1f} s.")
+    log.info(
+        f"Model conversion: '{container_name}' exit {result.returncode} after {elapsed:.1f} s."
+    )
 
     if result.returncode in _CONVERTER_NOT_STARTED_EXITS:
-        log.warning(f"Model conversion: Docker couldn't run '{container_name}': {result.stderr.strip()}")
+        log.warning(
+            f"Model conversion: Docker couldn't run '{container_name}': {result.stderr.strip()}"
+        )
         raise _converter_not_started_error()
     if result.returncode == _OUT_OF_MEMORY_EXIT:
         raise UnsupportedMediaTypeError("Converting this file used too much memory.")
 
     output = work_dir / "output.glb"
     if result.returncode != 0 or not output.is_file():
-        log.warning(f"Model conversion: '{container_name}' failed: {result.stderr.strip()} {result.stdout.strip()}")
+        log.warning(
+            f"Model conversion: '{container_name}' failed: {result.stderr.strip()} {result.stdout.strip()}"
+        )
         raise UnsupportedMediaTypeError(_assimp_failure_reason(result))
     return output

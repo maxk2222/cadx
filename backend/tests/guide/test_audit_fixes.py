@@ -135,9 +135,7 @@ def test_review_verdict_cad_maps_build_to_assembly(tmp_path: Path) -> None:
     state.missions_done = ["doc", "steps", "parts", "assembly", "review", "annotate"]
     state.review.iteration = 1
     state.review.score = 5.0
-    state.review.findings = [
-        ReviewFinding(severity="blocker", mission="build", text="part floats")
-    ]
+    state.review.findings = [ReviewFinding(severity="blocker", mission="build", text="part floats")]
     verdict, _ = _review_verdict(state, tmp_path, score_target=8.0, max_iter=3)
     assert verdict == "repair"
     assert "assembly" not in state.missions_done
@@ -151,7 +149,7 @@ def test_unbury_hint_blender_axes(tmp_path: Path) -> None:
     from kiara.guide.blender_check import _unbury_hint
 
     # buried box sits ABOVE the other in glTF-Y -> +Z in Blender
-    buried = (np.array([0, 8, -5]), np.array([10, 12, 5]))   # overlap d=2 on y
+    buried = (np.array([0, 8, -5]), np.array([10, 12, 5]))  # overlap d=2 on y
     other = (np.array([-10, 0, -10]), np.array([20, 10, 10]))
     hint = _unbury_hint(buried, other)
     assert "location.z +=" in hint, hint
@@ -848,9 +846,7 @@ def test_resolve_name_count_qualifier_vetoes_sibling() -> None:
     )
     assert got == "elbow_2x_socket"
     # and '1x außen 1x innen' still resolves to the spigot elbow
-    assert (
-        _resolve_name(s, "Rohrbogen DN22, 1x außen 1x innen") == "elbow_1x_out_1x_in"
-    )
+    assert _resolve_name(s, "Rohrbogen DN22, 1x außen 1x innen") == "elbow_1x_out_1x_in"
 
 
 def test_step_requirements_resolve_with_step_context(tmp_path) -> None:
@@ -1148,26 +1144,15 @@ def test_resolve_name_feature_of_host_when_context_undeclared() -> None:
     state.parts[3].name = "Rohr DN 22, l = 500 mm"
     s = SimpleNamespace(state=state, _aliases_store={})
     # the observed run's actual targets — ambiguous pipe head → host
-    assert (
-        _resolve_name(s, "linkes oberes Anschlussrohr am Gehäuse")
-        == "heat_pump_casing"
-    )
-    assert (
-        _resolve_name(s, "rechtes oberes Anschlussrohr am Gehäuse")
-        == "heat_pump_casing"
-    )
+    assert _resolve_name(s, "linkes oberes Anschlussrohr am Gehäuse") == "heat_pump_casing"
+    assert _resolve_name(s, "rechtes oberes Anschlussrohr am Gehäuse") == "heat_pump_casing"
     # unique kind head keeps the mountable — host demotion precedent
     assert (
-        _resolve_name(
-            s, "vormontierter Adapter am linken unteren Anschluss der Wärmepumpe"
-        )
+        _resolve_name(s, "vormontierter Adapter am linken unteren Anschluss der Wärmepumpe")
         == "adapter_rn22"
     )
     # kindless head ('Seite') demotes to the resolved host
-    assert (
-        _resolve_name(s, "freie obere Seite des linken Rohrs DN 22, l = 70 mm")
-        == "pipe_l70"
-    )
+    assert _resolve_name(s, "freie obere Seite des linken Rohrs DN 22, l = 70 mm") == "pipe_l70"
     # no locative → no rescue: a bare ambiguous kind still blocks
     assert _resolve_name(s, "Anschlussrohr") is None
     # positional instance refs keep their own path (no host phrase)
@@ -1204,9 +1189,7 @@ def test_context_name_resolves_to_host_and_refuses_alias() -> None:
     ]
     s = SimpleNamespace(state=state, _aliases_store={})
     # exact context-name reference → host demotion, never a kit pipe
-    assert (
-        _resolve_name(s, "linkes oberes Anschlussrohr in der Verkleidung") == "casing"
-    )
+    assert _resolve_name(s, "linkes oberes Anschlussrohr in der Verkleidung") == "casing"
     # the contradictory alias is refused, not stored
     r = asyncio.run(
         alias_part(
@@ -1533,9 +1516,7 @@ def test_mark_context_part_rejects_paraphrase_steal(tmp_path) -> None:
     sess = SimpleNamespace(state=st, _aliases_store={"waermepumpe": "casing"})
 
     # paraphrase denoting an elbow via its plan reference → steal → reject
-    res = asyncio.run(
-        mark_context_part(sess, {"name": "Rohrbogen DN22, Anschluss 2x außen"})
-    )
+    res = asyncio.run(mark_context_part(sess, {"name": "Rohrbogen DN22, Anschluss 2x außen"}))
     assert res["ok"] is False and "denotes registered kit part" in res["error"]
     # bare connector-spec suffix of the same reference → also a steal
     res = asyncio.run(mark_context_part(sess, {"name": "Anschluss 2x Aussen"}))
@@ -1546,9 +1527,7 @@ def test_mark_context_part_rejects_paraphrase_steal(tmp_path) -> None:
     # names resolving to the HOST are legitimate context — '…der
     # Wärmepumpe' is the qualified host-feature form (baseline4-r1:
     # wrongly rejected as a casing collision)
-    res = asyncio.run(
-        mark_context_part(sess, {"name": "Anschlussrohr der Wärmepumpe"})
-    )
+    res = asyncio.run(mark_context_part(sess, {"name": "Anschlussrohr der Wärmepumpe"}))
     assert res["ok"] is True
 
 
@@ -1836,9 +1815,7 @@ def test_finalize_steps_blender_skips_substep_grammar(tmp_path: Path) -> None:
         assert r["ok"] is expect_ok, (mode, r)
 
 
-def test_plan_gate_blender_skips_planlint(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_plan_gate_blender_skips_planlint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """planlint guards the CAD sub_step grammar — in blender mode it
     reopened steps/build on pure-grammar blockers (unresolvable targets,
     pin contradictions) that no consumer ever reads. The scene gate +
@@ -1871,9 +1848,7 @@ def test_plan_gate_blender_skips_planlint(
         guide_assets=[],
         executor=None,
     )
-    out = asyncio.run(
-        _plan_gate("review", sess, state, tmp_path, lint_cycles=0)
-    )
+    out = asyncio.run(_plan_gate("review", sess, state, tmp_path, lint_cycles=0))
     assert out is None, out
     assert state.blender_manifest == {"objects": 3}
 

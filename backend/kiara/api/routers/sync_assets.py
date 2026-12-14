@@ -102,7 +102,9 @@ def list_project_assets_by_type_route(guide_id: str, asset_type: str):
 
 
 @router.get("/sync/assets/{guide_id}/{asset_type}/{file_name:path}", status_code=status.HTTP_200_OK)
-@router.get("/api/sync/assets/{guide_id}/{asset_type}/{file_name:path}", status_code=status.HTTP_200_OK)
+@router.get(
+    "/api/sync/assets/{guide_id}/{asset_type}/{file_name:path}", status_code=status.HTTP_200_OK
+)
 def get_project_asset_file_route(guide_id: str, asset_type: str, file_name: str):
     normalized_type = _validate_project_asset_type(asset_type)
 

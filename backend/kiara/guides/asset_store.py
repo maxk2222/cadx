@@ -115,7 +115,9 @@ def _asset_folder_names() -> list[str]:
         return []
     # `.staging` isn't a model, half-written or not.
     return sorted(
-        path.name for path in ASSET_STORE_DIR.iterdir() if path.is_dir() and not path.name.startswith(".")
+        path.name
+        for path in ASSET_STORE_DIR.iterdir()
+        if path.is_dir() and not path.name.startswith(".")
     )
 
 
@@ -192,7 +194,9 @@ def _default_category(display_name: str) -> str:
     return "markers" if "marker" in name or "arrow" in name else "tools"
 
 
-def _refuse_taken_name(records: list[dict[str, Any]], display_name: str, own_id: str | None = None) -> None:
+def _refuse_taken_name(
+    records: list[dict[str, Any]], display_name: str, own_id: str | None = None
+) -> None:
     wanted = display_name.casefold()
     for record in records:
         if record["assetId"] != own_id and record["displayName"].casefold() == wanted:
@@ -209,7 +213,9 @@ def _refuse_reserved_name(records: list[dict[str, Any]], display_name: str) -> N
     """
     reserved = {name.casefold() for name in _FUNCTIONAL_PREFABS}
     reserved.update(
-        record["prefabName"].casefold() for record in records if record.get("builtIn") and record.get("prefabName")
+        record["prefabName"].casefold()
+        for record in records
+        if record.get("builtIn") and record.get("prefabName")
     )
     name = display_name.casefold().removesuffix("(clone)")
     if name in reserved:
@@ -219,7 +225,9 @@ def _refuse_reserved_name(records: list[dict[str, Any]], display_name: str) -> N
         )
 
 
-def _refuse_same_content(records: list[dict[str, Any]], content_hash: str, own_id: str | None = None) -> None:
+def _refuse_same_content(
+    records: list[dict[str, Any]], content_hash: str, own_id: str | None = None
+) -> None:
     for record in records:
         if record["assetId"] != own_id and record["currentHash"] == content_hash:
             raise AssetConflictError({"reason": "content", "existing": record})
@@ -249,7 +257,9 @@ async def _stage_upload(file: UploadFile, staging_id: str, upload_name: str) -> 
     return digest.hexdigest()
 
 
-def _canonicalize_converted(staging_id: str, source: Path, ext: str, temporary: Path) -> CanonicalGlb:
+def _canonicalize_converted(
+    staging_id: str, source: Path, ext: str, temporary: Path
+) -> CanonicalGlb:
     work_dir = _staging_path(staging_id, "convert")
     work_dir.mkdir()
     try:
@@ -259,7 +269,9 @@ def _canonicalize_converted(staging_id: str, source: Path, ext: str, temporary: 
 
     # The staging folder can become the asset's folder, and this must not go with it.
     if work_dir.exists():
-        raise OSError(f"Asset store: could not remove the conversion folder in staging '{staging_id}'.")
+        raise OSError(
+            f"Asset store: could not remove the conversion folder in staging '{staging_id}'."
+        )
     return canonical
 
 
@@ -333,7 +345,9 @@ def _commit_new_asset(
         _refuse_reserved_name(records, display_name)
         _refuse_same_content(records, canonical.sha256)
 
-        record = _new_asset_record(asset_id, display_name, category, canonical, upload_name, source_hash)
+        record = _new_asset_record(
+            asset_id, display_name, category, canonical, upload_name, source_hash
+        )
         _finish_staged_asset(record)
 
         _staging_path(asset_id).rename(_asset_path(asset_id))
@@ -361,7 +375,13 @@ async def create_store_asset(
         source_hash = await _stage_upload(file, asset_id, upload_name)
         canonical = await run_in_threadpool(_stage_canonical, asset_id, upload_name)
         record = await run_in_threadpool(
-            _commit_new_asset, asset_id, name, resolved_category, canonical, upload_name, source_hash
+            _commit_new_asset,
+            asset_id,
+            name,
+            resolved_category,
+            canonical,
+            upload_name,
+            source_hash,
         )
     finally:
         await run_in_threadpool(_remove_staging, asset_id)
@@ -402,7 +422,9 @@ def parse_collision_decisions(text: str | None) -> dict[str, dict[str, Any]]:
     except ValueError as exc:
         raise InvalidUploadError("Das Feld 'collisions' ist kein gültiges JSON.") from exc
     if not isinstance(decisions, dict):
-        raise InvalidUploadError("Das Feld 'collisions' muss ein Objekt mit Dateinamen als Schlüsseln sein.")
+        raise InvalidUploadError(
+            "Das Feld 'collisions' muss ein Objekt mit Dateinamen als Schlüsseln sein."
+        )
 
     for file_name, decision in decisions.items():
         action = decision.get("action") if isinstance(decision, dict) else None
@@ -437,9 +459,13 @@ def _rename_problem(
     try:
         _refuse_reserved_name(records, requested)
     except InvalidUploadError:
-        return "reserved", {}, (
-            "Der Name ist reserviert: Das Headset hat ein eingebautes Modell mit diesem Namen "
-            "und würde dieses statt des hochgeladenen Modells zeigen."
+        return (
+            "reserved",
+            {},
+            (
+                "Der Name ist reserviert: Das Headset hat ein eingebautes Modell mit diesem Namen "
+                "und würde dieses statt des hochgeladenen Modells zeigen."
+            ),
         )
     return None
 
@@ -449,7 +475,9 @@ def _move_change_in(change: _RecordChange) -> None:
     item = change.item
     asset_id = change.previous["assetId"]
     if not change.previous.get("builtIn"):
-        _move_replacement_in(asset_id, item.asset_id, item.canonical, item.upload_name, item.source_hash)
+        _move_replacement_in(
+            asset_id, item.asset_id, item.canonical, item.upload_name, item.source_hash
+        )
         return
 
     # Left alone if it's there: a running generator may be copying it, which fails on Windows (S9a-7).
@@ -534,7 +562,9 @@ def _commit_generator_inputs(  # noqa: C901 - ported suite contract logic
                     latest[taken["assetId"]] = updated
                 continue
             elif not taken.get("builtIn") and action == "replace":
-                updated = _replaced_record(taken, item.canonical, item.upload_name, item.source_hash)
+                updated = _replaced_record(
+                    taken, item.canonical, item.upload_name, item.source_hash
+                )
                 changes.append(_RecordChange(item, taken, updated))
                 latest[taken["assetId"]] = updated
                 # A later file with the old content no longer matches this record; one with the new does.
@@ -543,7 +573,9 @@ def _commit_generator_inputs(  # noqa: C901 - ported suite contract logic
                 results.append((taken["assetId"], item.canonical.warnings))
                 continue
             else:
-                collisions.append({"file": item.upload_name, "displayName": item.display_name, "existing": taken})
+                collisions.append(
+                    {"file": item.upload_name, "displayName": item.display_name, "existing": taken}
+                )
                 continue
 
             record = _new_asset_record(
@@ -576,7 +608,9 @@ def _commit_generator_inputs(  # noqa: C901 - ported suite contract logic
             for change in changes:
                 _move_change_in(change)
             for change in changes:
-                atomic_write_json(_asset_path(change.previous["assetId"], _RECORD_FILE), change.updated)
+                atomic_write_json(
+                    _asset_path(change.previous["assetId"], _RECORD_FILE), change.updated
+                )
                 written.append(change)
         except Exception:
             # Files left unnamed go at the next sweep. A replacement written here is seen by every guide
@@ -771,7 +805,9 @@ def _commit_built_in(
     """The record in force afterwards, and whether it was `created`, `updated` or left `unchanged`."""
     with _store_lock:
         records = _read_all_records()
-        current = next((record for record in records if record.get("prefabName") == prefab_name), None)
+        current = next(
+            (record for record in records if record.get("prefabName") == prefab_name), None
+        )
         own_id = current["assetId"] if current else None
         _refuse_taken_name(records, display_name, own_id=own_id)
         _refuse_same_content(records, canonical.sha256, own_id=own_id)
@@ -831,7 +867,9 @@ def seed_built_in_asset(
     resolved_category = _checked_category(category)
     scale = _checked_default_scale(default_scale)
     if not glb_path.is_file():
-        raise InvalidUploadError(f"{glb_path.name} is listed in the manifest but isn't in the folder.")
+        raise InvalidUploadError(
+            f"{glb_path.name} is listed in the manifest but isn't in the folder."
+        )
 
     # The staging folder becomes a new asset's folder, as in `create_store_asset`.
     staging_id = str(uuid4())
@@ -845,7 +883,9 @@ def seed_built_in_asset(
             raise PayloadTooLargeError(f"This model is over the {cap}-byte limit for models.")
         temporary.replace(_staging_path(staging_id, _model_file_name(canonical.sha256)))
 
-        record, outcome = _commit_built_in(staging_id, prefab_name, name, resolved_category, scale, canonical)
+        record, outcome = _commit_built_in(
+            staging_id, prefab_name, name, resolved_category, scale, canonical
+        )
     finally:
         _remove_staging(staging_id)
     return record, outcome, canonical.warnings
@@ -859,7 +899,9 @@ def _guide_references_asset(guide: dict[str, Any], asset_id: str) -> bool:
     translations = guide.get("translations")
     if isinstance(translations, dict):
         step_lists.extend(
-            snapshot.get("steps") for snapshot in translations.values() if isinstance(snapshot, dict)
+            snapshot.get("steps")
+            for snapshot in translations.values()
+            if isinstance(snapshot, dict)
         )
 
     for steps in step_lists:
@@ -867,7 +909,10 @@ def _guide_references_asset(guide: dict[str, Any], asset_id: str) -> bool:
             if not isinstance(step, dict):
                 continue
             for obj in step.get("objects") or []:
-                if isinstance(obj, dict) and str(obj.get("assetId") or "").strip().lower() == asset_id:
+                if (
+                    isinstance(obj, dict)
+                    and str(obj.get("assetId") or "").strip().lower() == asset_id
+                ):
                     return True
     return False
 
@@ -909,7 +954,9 @@ def delete_store_asset(asset_id: str) -> None:
 
     guide_titles = _titles_of_guides_using(guide_repository.find_all(), checked_id)
     if guide_titles:
-        raise AssetConflictError({"reason": "referenced", "guides": guide_titles, "existing": record})
+        raise AssetConflictError(
+            {"reason": "referenced", "guides": guide_titles, "existing": record}
+        )
 
     # The folder leaves the store in one rename; what's left of it is only staging from then on.
     trash_id = str(uuid4())
@@ -950,7 +997,9 @@ def sweep_asset_store() -> None:
             try:
                 model_path.unlink()
             except OSError as exc:
-                log.warning(f"Asset store: could not remove '{model_path.name}' from '{name}': {exc}")
+                log.warning(
+                    f"Asset store: could not remove '{model_path.name}' from '{name}': {exc}"
+                )
 
         for source_folder in _asset_path(name, "source").glob("*"):
             if not source_folder.is_dir() or source_folder.name == record.get("sourceHash"):
@@ -958,4 +1007,6 @@ def sweep_asset_store() -> None:
             try:
                 shutil.rmtree(source_folder)
             except OSError as exc:
-                log.warning(f"Asset store: could not remove source '{source_folder.name}' from '{name}': {exc}")
+                log.warning(
+                    f"Asset store: could not remove source '{source_folder.name}' from '{name}': {exc}"
+                )

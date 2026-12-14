@@ -49,9 +49,7 @@ def test_link_closed_without_env(monkeypatch):
     client = TestClient(app)
     from starlette.websockets import WebSocketDisconnect
 
-    with pytest.raises(WebSocketDisconnect), client.websocket_connect(
-        "/api/sidecar/link?token=x"
-    ):
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect("/api/sidecar/link?token=x"):
         pass
 
 
@@ -59,8 +57,9 @@ def test_wrong_token_rejected(app_and_token):
     _, client, _ = app_and_token
     from starlette.websockets import WebSocketDisconnect
 
-    with pytest.raises(WebSocketDisconnect), client.websocket_connect(
-        "/api/sidecar/link?token=wrong"
+    with (
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect("/api/sidecar/link?token=wrong"),
     ):
         pass
 

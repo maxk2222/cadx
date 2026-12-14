@@ -971,7 +971,10 @@ async def fem_analyze(ctx: dict[str, Any], payload: dict[str, Any]) -> dict[str,
     except TimeoutError:
         log.error("fem_analyze.pipeline_hang", version=payload.get("version_id"))
         _register_pipeline_hang("fem_analyze")
-        return {"ok": False, "error": f"fem pipeline exceeded {deadline}s — worker thread may be stuck"}
+        return {
+            "ok": False,
+            "error": f"fem pipeline exceeded {deadline}s — worker thread may be stuck",
+        }
     _reset_pipeline_hangs()
     fem = d.get("fem") or {}
     log.info(

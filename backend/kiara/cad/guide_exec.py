@@ -244,7 +244,15 @@ def _annular_end_ports(
                 spots.append((s_end, [out_dir]))
         for s_end, out_dirs in spots:
             port, used_names = _eval_end_spot(
-                recs, s_end, out_dirs, o, d, rad, s_lo, s_hi, inside,
+                recs,
+                s_end,
+                out_dirs,
+                o,
+                d,
+                rad,
+                s_lo,
+                s_hi,
+                inside,
                 idx=len(end_ports),
             )
             if port is None:
@@ -305,9 +313,7 @@ def _eval_end_spot(
     # a male face that is NOT the outermost ring (a spigot nested inside
     # a counterbore) keeps its distinct port
     used_names = {
-        r["port_name"]
-        for r in covering
-        if not r["outward"] or round(r["radius"], 3) == r_out
+        r["port_name"] for r in covering if not r["outward"] or round(r["radius"], 3) == r_out
     }
     bores = [r for r in recs if not r["outward"]]
     smallest = min(bores, key=lambda r: r["radius"])

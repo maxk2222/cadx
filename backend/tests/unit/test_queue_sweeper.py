@@ -397,9 +397,7 @@ async def test_cad_orphan_sweep_bytes_keys_and_empty():
             return 0, [k.encode() for k in self.keys if k.startswith(prefix)]
 
     redis = BytesRedis({"arq:in-progress:optimize-aaaa-1111"})
-    await q._sweep_orphaned_executor_tasks(
-        {"arq_redis": redis}, frozenset({"optimize"})
-    )
+    await q._sweep_orphaned_executor_tasks({"arq_redis": redis}, frozenset({"optimize"}))
     assert "arq:in-progress:optimize-aaaa-1111" in redis.deleted
 
     await q._sweep_orphaned_executor_tasks({}, frozenset({"optimize"}))  # no pool

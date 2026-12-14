@@ -328,9 +328,7 @@ _UNRESOLVED = object()  # sentinel: no context word found — keep resolving
 
 # locative phrases attaching a feature noun to a host part —
 # 'Anschlussrohr AM Gehäuse', 'Muffe DES Rohrs', 'socket OF the pipe'
-_LOCATIVE = re.compile(
-    r"\b(?:am|an|ans|auf|bei|des|dem|den|der|im|in|of|on)\s+", re.IGNORECASE
-)
+_LOCATIVE = re.compile(r"\b(?:am|an|ans|auf|bei|des|dem|den|der|im|in|of|on)\s+", re.IGNORECASE)
 
 # port-configuration counts are part of a fitting's label — '2x außen'
 # names the socket-to-socket elbow, never its '1x außen 1x innen' sibling.
@@ -391,9 +389,7 @@ def _resolve_context_ref(s: GuideToolSession, name: str, n: str) -> object:
     return _host_part_id(s)
 
 
-def _resolve_name(
-    s: GuideToolSession, name: str, context: str = "", _depth: int = 0
-) -> str | None:
+def _resolve_name(s: GuideToolSession, name: str, context: str = "", _depth: int = 0) -> str | None:
     """Resolve a manual label to a part id: alias → exact name/id →
     containment. Manuals attach qualifiers to part names ("Gehäuse, linker
     oberer Anschluss", "Adapter links oben") — containment on the LONGEST
@@ -496,11 +492,7 @@ def _feature_of_host_pid(s: GuideToolSession, name: str, context: str) -> str | 
     mark_context_part declaration produces, derived from the
     attachment phrase when the model skipped the declaration."""
     n = _norm2(name)
-    name_toks = {
-        t
-        for p in s.state.parts
-        for t in _tokset(_norm2(f"{p.name} {p.id}"))
-    }
+    name_toks = {t for p in s.state.parts for t in _tokset(_norm2(f"{p.name} {p.id}"))}
     for m in _LOCATIVE.finditer(n):
         tail = n[m.end() :].strip()
         if len(tail) < 3:
@@ -967,9 +959,7 @@ async def solve_attachment_preview(s: GuideToolSession, a: dict[str, Any]) -> di
         # structural offset, not probe luck — most often the FIXED
         # instance itself sits wrong (e.g. re-placed without a port
         # mate). Say so or the model keeps re-probing ports it cannot fix
-        gaps = {
-            round(float(c.get("joint_gap_mm") or 0.0), 2) for c in cands if c.get("transform")
-        }
+        gaps = {round(float(c.get("joint_gap_mm") or 0.0), 2) for c in cands if c.get("transform")}
         if len(gaps) == 1:
             out["fixed_instance_hint"] = (
                 f"every candidate sits {gaps.pop():.1f}mm off — constant "
@@ -1217,9 +1207,7 @@ def _no_cand_err(s: GuideToolSession, moving: Any, fixed: Any, fixed_inst: Any) 
         return err_out
     # suggestions must exclude consumed ports — recommending a used port
     # sends the agent straight back into the dead end it just escaped
-    auto = solver.find_matching_ports(
-        moving, fixed, used_fixed_ports=used, include_mismatch=True
-    )
+    auto = solver.find_matching_ports(moving, fixed, used_fixed_ports=used, include_mismatch=True)
     if auto:
         err_out["compatible_pairs"] = auto[:6]
         err_out["hint"] = "retry with moving_port/target_port from compatible_pairs"
@@ -1278,9 +1266,7 @@ def _add_alternative_pairs(
     Ports already dead-pair-capped this session are excluded for the same
     reason — otherwise the top-ranked suggestion IS the measured sink."""
     used = _consumed_ports(s, fixed_inst)
-    auto = solver.find_matching_ports(
-        moving, fixed, used_fixed_ports=used, include_mismatch=True
-    )
+    auto = solver.find_matching_ports(moving, fixed, used_fixed_ports=used, include_mismatch=True)
     probed = (str(a.get("moving_port", "")), str(a.get("target_port", "")))
     dead = _dead_fixed_ports(s, fixed_inst)
     alt = [
@@ -1906,9 +1892,7 @@ def _orphaned_subtree(s: GuideToolSession, gone: set[str]) -> set[str]:
                 for fj in s.state.assembly.joints
                 if str(fj.get("moving_instance") or "") == mov
             ]
-            if others and all(
-                fx in gone or fx in doomed or fx not in live for fx in others
-            ):
+            if others and all(fx in gone or fx in doomed or fx not in live for fx in others):
                 doomed.add(mov)
                 changed = True
     return doomed
@@ -2279,9 +2263,7 @@ async def resolve_open_mates(s: GuideToolSession, a: dict[str, Any]) -> dict[str
 
     step_no = int(a.get("step") or 0)
     mates = _declared_mates(s)
-    open_legs = [
-        o for o in mates["bridge_incomplete"] if not step_no or o["step"] == step_no
-    ]
+    open_legs = [o for o in mates["bridge_incomplete"] if not step_no or o["step"] == step_no]
     insts = {i.instance_id or i.part_id: i for i in s.state.assembly.instances}
     tasks: list[dict[str, Any]] = []
     for o in open_legs:
@@ -2356,10 +2338,7 @@ async def resolve_open_mates(s: GuideToolSession, a: dict[str, Any]) -> dict[str
         out.setdefault("failed", []).extend(
             {"step": o["step"], "rejected": "skipped", "instance": o["instance"]}
             for o in still_open
-            if not any(
-                r.get("step") == o["step"]
-                for r in failed
-            )
+            if not any(r.get("step") == o["step"] for r in failed)
         )
     if not out["ok"]:
         out["error"] = "declared mate(s) still open"
@@ -2417,10 +2396,7 @@ async def render_assembly(s: GuideToolSession, a: dict[str, Any]) -> dict[str, A
         # a root-created 0o755 state_dir blocks it with Errno 13, which the
         # old code then misreported as 'nothing placed' (phantom review
         # blockers on a healthy scene). ensure retro-fixes old dirs too.
-        out = (
-            storage.ensure(s.state_dir / "renders")
-            / f"assembly_s{sn}_{uuid.uuid4().hex[:8]}.png"
-        )
+        out = storage.ensure(s.state_dir / "renders") / f"assembly_s{sn}_{uuid.uuid4().hex[:8]}.png"
         res = await s.executor.render_assembly(
             {"entries": entries, "view": str(a.get("view") or "iso"), "out_path": str(out)}
         )
@@ -2524,9 +2500,7 @@ def _connectivity_audit(
     # ~1m up — the exemption hid the entire disconnected pipe tree)
     host_pid = _host_part_id(s)
     host_boxes = [
-        bboxes[iid]
-        for iid, i in insts.items()
-        if i.part_id == host_pid and iid in bboxes
+        bboxes[iid] for iid, i in insts.items() if i.part_id == host_pid and iid in bboxes
     ]
     roots: set[str] = set()
     for iid, i in insts.items():
@@ -2703,9 +2677,7 @@ def joint_geometry_audit(s: GuideToolSession) -> dict[str, Any]:
     }
 
 
-def _side_evidence(
-    state: Any, bboxes: dict[str, tuple[np.ndarray, np.ndarray]]
-) -> dict[str, Any]:
+def _side_evidence(state: Any, bboxes: dict[str, tuple[np.ndarray, np.ndarray]]) -> dict[str, Any]:
     """Operator-side consistency, evidence-only: an instance placed under a
     target phrase carrying an explicit left/right qualifier must sit on
     that side of the anchor. A mirrored binding is durable review data —
@@ -2716,14 +2688,14 @@ def _side_evidence(
 
     if len(bboxes) < 2:
         return {"side_checked": 0, "side_mismatches": []}
-    anchor_iid = max(
-        bboxes, key=lambda k: float(np.prod(bboxes[k][1] - bboxes[k][0]))
-    )
+    anchor_iid = max(bboxes, key=lambda k: float(np.prod(bboxes[k][1] - bboxes[k][0])))
     anchor_ctr = (bboxes[anchor_iid][0] + bboxes[anchor_iid][1]) / 2.0
     anchor_half = float((bboxes[anchor_iid][1] - bboxes[anchor_iid][0])[0]) / 2.0
     checked = 0
     mismatches: list[dict[str, Any]] = []
-    for iid, inst in ((k, i) for k, i in {i.instance_id: i for i in state.assembly.instances}.items()):
+    for iid, inst in (
+        (k, i) for k, i in {i.instance_id: i for i in state.assembly.instances}.items()
+    ):
         if iid == anchor_iid or iid not in bboxes:
             continue
         st = next((x for x in state.steps if x.number == inst.placed_in_step), None)
@@ -2839,7 +2811,9 @@ def _materialize_declared_mates(
                 socket_depth = float(getattr(tp, "depth", 0.0) or 0.0)
             elif str(getattr(mp, "gender", "")) == "female":
                 socket_depth = float(getattr(mp, "depth", 0.0) or 0.0)
-            allow = max(solver.GAP_GATE_MM * POSTHOC_GAP_FACTOR, min(socket_depth, POSTHOC_GAP_CAP_MM))
+            allow = max(
+                solver.GAP_GATE_MM * POSTHOC_GAP_FACTOR, min(socket_depth, POSTHOC_GAP_CAP_MM)
+            )
             if not (gap < allow and ndot <= POSTHOC_NDOT_GATE):
                 still_missing.append({"instance": iid, "missing": pid, "gap_mm": round(gap, 2)})
                 continue

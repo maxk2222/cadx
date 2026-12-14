@@ -7,33 +7,33 @@ rather than in prose alone."""
 
 from __future__ import annotations
 
+import pathlib
+import sys
+
 import pytest
+
+# mesh_server is a sibling top-level package — sys.path bootstrap
+# must run at module import time (meshserver itself is imported lazily
+# inside the fixture, after this block).
+_REPO = pathlib.Path(__file__).resolve().parents[3]
+if str(_REPO / "mesh_server") not in sys.path:
+    sys.path.insert(0, str(_REPO / "mesh_server"))
 
 pytestmark = pytest.mark.anyio
 
 
 @pytest.fixture
 async def client(monkeypatch, tmp_path):
-    import os
     import sys
 
     monkeypatch.setenv("MESH_FAKE", "1")
     monkeypatch.setenv("MESH_HOST", "127.0.0.1")
     monkeypatch.delenv("MESH_API_KEY", raising=False)
-    # mesh_server is a sibling top-level package, not part of backend/
-    root = next(p for p in sys.path if p.endswith("3d_model_agent")) if any(
-        p.endswith("3d_model_agent") for p in sys.path
-    ) else None
-    import pathlib
-
-    repo = pathlib.Path(__file__).resolve().parents[3]
-    if str(repo / "mesh_server") not in sys.path:
-        sys.path.insert(0, str(repo / "mesh_server"))
+    # mesh_server sys.path bootstrap happens at module level (below)
     for mod in list(sys.modules):
         if mod.startswith("meshserver"):
             del sys.modules[mod]
     from httpx import ASGITransport, AsyncClient
-
     from meshserver.app import create_app
 
     app = create_app()
@@ -93,9 +93,7 @@ async def test_chat_completion_openai_shape_live():
         timeout=120,
     ) as c:
         models = (await c.get("/v1/models")).json()
-        llm = next(
-            (m for m in models.get("data", []) if m.get("id") and m["id"] != "fake"), None
-        )
+        llm = next((m for m in models.get("data", []) if m.get("id") and m["id"] != "fake"), None)
         assert llm, "no llm model served"
         r = await c.post(
             "/v1/chat/completions",

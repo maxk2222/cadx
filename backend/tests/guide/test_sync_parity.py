@@ -127,9 +127,7 @@ def test_cas_update_and_noop_idempotence(client: TestClient):
 def test_force_is_inert(client: TestClient):
     gid = f"force-{uuid.uuid4().hex[:8]}"
     g = client.post("/api/sync/guide", json={"guide": _doc(gid)}).json()
-    r = client.post(
-        "/api/sync/guide?force=true", json={"guide": g, "expectedBaseVersion": 99}
-    )
+    r = client.post("/api/sync/guide?force=true", json={"guide": g, "expectedBaseVersion": 99})
     assert r.status_code == 409  # force must never bypass CAS
 
 
@@ -153,9 +151,7 @@ def test_meta_pull_checkconflict(client: TestClient):
     r = client.post(
         "/api/sync/guides_from_db",
         json={
-            "localGuides": [
-                {"guideId": gid, "updatedAt": "2000-01-01T00:00:00.000Z", "version": 1}
-            ]
+            "localGuides": [{"guideId": gid, "updatedAt": "2000-01-01T00:00:00.000Z", "version": 1}]
         },
     )
     assert r.status_code == 200
@@ -397,7 +393,9 @@ def test_web_edit_propagates_to_glasses_pull(client: TestClient):
     # already pulled it are not
     r = client.post(
         "/api/sync/guides_from_db",
-        json={"localGuides": [{"guideId": gid, "updatedAt": g["updatedAt"], "version": g["version"]}]},
+        json={
+            "localGuides": [{"guideId": gid, "updatedAt": g["updatedAt"], "version": g["version"]}]
+        },
     )
     assert r.status_code == 200
     offered = {d["guideId"]: d for d in r.json()}
@@ -407,7 +405,11 @@ def test_web_edit_propagates_to_glasses_pull(client: TestClient):
 
     r = client.post(
         "/api/sync/guides_from_db",
-        json={"localGuides": [{"guideId": gid, "updatedAt": g2["updatedAt"], "version": g2["version"]}]},
+        json={
+            "localGuides": [
+                {"guideId": gid, "updatedAt": g2["updatedAt"], "version": g2["version"]}
+            ]
+        },
     )
     assert r.status_code == 200
     assert gid not in {d["guideId"] for d in r.json()}
@@ -519,7 +521,9 @@ def test_guide_schema_emission(tmp_path):
     assert by_iid["elbow_b#1"]["introducedAtStep"] == 2
 
     # stable lineage: same instance → same originalObjectId across steps
-    s1_pipe = next(o for o in s1_cad if o["instanceId"] == "pipe_a#1" and not o.get("isHeroPreview"))
+    s1_pipe = next(
+        o for o in s1_cad if o["instanceId"] == "pipe_a#1" and not o.get("isHeroPreview")
+    )
     assert s1_pipe["originalObjectId"] == by_iid["pipe_a#1"]["originalObjectId"]
 
     # text field conventions (P_MovableTextFieldWithButton, poseOrigin unity)
@@ -555,7 +559,10 @@ def test_publish_clean_filename():
     leak into filename/prefabName ('Casing.glb' → 'Casing(Clone)')."""
     from kiara.guides.publish import _clean_publish_stem
 
-    assert _clean_publish_stem("2b1caf4b-f4a8-4c57-89e2-7b6ce6a8ad48__Casing_fce1de29_mm.glb") == "Casing"
+    assert (
+        _clean_publish_stem("2b1caf4b-f4a8-4c57-89e2-7b6ce6a8ad48__Casing_fce1de29_mm.glb")
+        == "Casing"
+    )
     assert _clean_publish_stem("66f9f8d3__Pipe_l70_a13fdb77_mm.glb") == "Pipe_l70"
     assert _clean_publish_stem("Elbow_847092a5_mm.glb") == "Elbow"
     assert _clean_publish_stem("model.glb") == "model"
@@ -646,7 +653,12 @@ def test_needs_review_publishes_fehler(tmp_path):
         state_dir, project_id=uuid.uuid4(), version_id=uuid.uuid4(), status="needs_review"
     )
     assert r is not None and r["title"].startswith("[FEHLER]")
-    assert publish_run_dir(state_dir, project_id=uuid.uuid4(), version_id=uuid.uuid4(), status="failed") is None
+    assert (
+        publish_run_dir(
+            state_dir, project_id=uuid.uuid4(), version_id=uuid.uuid4(), status="failed"
+        )
+        is None
+    )
 
 
 # ── AR visibility: accepted source version AND passed ─────────────────────────
@@ -741,18 +753,14 @@ def test_republish_version_source_gate(tmp_path):
     publish_guide(state, project_id=pid, version_id=v1, title="A")
 
     # a sibling run's version → nothing to republish under
-    other = SimpleNamespace(
-        id=v2, project_id=pid, status="succeeded", guide_passed_at=None
-    )
+    other = SimpleNamespace(id=v2, project_id=pid, status="succeeded", guide_passed_at=None)
     assert republish_version(other) is None
 
     # the source version's saved state republishes; needs_review + the
     # manual pass resolves to "succeeded" so the doc ships WITHOUT the flag
     vdir = storage.version_dir(pid, v1) / "guide"
     state.save(vdir)
-    passed = SimpleNamespace(
-        id=v1, project_id=pid, status="needs_review", guide_passed_at=utcnow()
-    )
+    passed = SimpleNamespace(id=v1, project_id=pid, status="needs_review", guide_passed_at=utcnow())
     r = republish_version(passed)
     assert r is not None
     assert not str(r.get("title") or "").startswith("[FEHLER]")
@@ -765,9 +773,7 @@ def test_guide_id_and_ar_status():
     from kiara.db.models import utcnow
     from kiara.guides.publish import ar_status_of, guide_id_for_version
 
-    base = SimpleNamespace(
-        project_id="p1", options={}, status="succeeded", guide_passed_at=None
-    )
+    base = SimpleNamespace(project_id="p1", options={}, status="succeeded", guide_passed_at=None)
     lang = SimpleNamespace(
         project_id="p1",
         options={"guide_variant_lang": "en"},
@@ -782,10 +788,7 @@ def test_guide_id_and_ar_status():
     assert ar_status_of(nr) == "needs_review"
     nr.guide_passed_at = utcnow()
     assert ar_status_of(nr) == "succeeded"
-    assert (
-        ar_status_of(SimpleNamespace(status="failed", guide_passed_at=None))
-        == "failed"
-    )
+    assert ar_status_of(SimpleNamespace(status="failed", guide_passed_at=None)) == "failed"
 
 
 def test_guide_passed_patch(client: TestClient):
@@ -802,9 +805,7 @@ def test_guide_passed_patch(client: TestClient):
     assert r.status_code == 200, r.text
     assert r.json()["guide_passed_at"] is None
 
-    gen = _version_row(
-        project_id=pid, kind="generate", status="succeeded", number=2
-    )
+    gen = _version_row(project_id=pid, kind="generate", status="succeeded", number=2)
     r = client.patch(f"/api/versions/{gen.id}", json={"guide_passed": True})
     assert r.status_code == 422
 
@@ -827,9 +828,7 @@ def test_emit_role_markers_and_parts_label(tmp_path):
     # a translated child sets state.parts_label — the emitted field follows
     state.parts_label = "Parts"
     doc2 = build_guide_doc(state, "g")
-    parts2 = next(
-        o for o in doc2["steps"][0]["objects"] if o.get("role") == "parts"
-    )
+    parts2 = next(o for o in doc2["steps"][0]["objects"] if o.get("role") == "parts")
     assert parts2["text"].startswith("Parts:")
 
 

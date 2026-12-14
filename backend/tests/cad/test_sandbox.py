@@ -170,7 +170,9 @@ def test_zygote_kill_never_kills_foreign_owner(monkeypatch):
     import kiara.cad.sandbox as sb
 
     killed = []
-    monkeypatch.setattr(sb._ZYGOTE, "proc", type("P", (), {"kill": lambda self: killed.append(1)})())
+    monkeypatch.setattr(
+        sb._ZYGOTE, "proc", type("P", (), {"kill": lambda self: killed.append(1)})()
+    )
     monkeypatch.setattr(sb._ZYGOTE, "owner_pid", os.getpid() + 1_000_000)
     sb._ZYGOTE.kill()
     assert not killed

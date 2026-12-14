@@ -1162,7 +1162,7 @@ def check_code(code: str, *, sigcheck: bool = False) -> CheckResult:
             sig_errors, sig_warnings = [], []
     if normalized is not None:
         checker.warnings.append(
-            "code contained JSON escape sequences (\\n, \\\") — decoded before "
+            'code contained JSON escape sequences (\\n, \\") — decoded before '
             "validation; prefer emitting raw source"
         )
     return CheckResult(

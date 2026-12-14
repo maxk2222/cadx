@@ -41,8 +41,12 @@ def _part(
     )
 
 
-def _cyl(name: str, pos: tuple[float, ...], axis: tuple[float, ...], gender: str = "female") -> PortInfo:
-    return PortInfo(name=name, kind="cylinder", pos=list(pos), axis=list(axis), radius=11.0, gender=gender)
+def _cyl(
+    name: str, pos: tuple[float, ...], axis: tuple[float, ...], gender: str = "female"
+) -> PortInfo:
+    return PortInfo(
+        name=name, kind="cylinder", pos=list(pos), axis=list(axis), radius=11.0, gender=gender
+    )
 
 
 def _sess(parts: list[GuidePart], assembly: AssemblyState | None = None) -> SimpleNamespace:
@@ -161,7 +165,9 @@ def test_premount_closure_res_discriminates_pose() -> None:
     partner tip it must reach — a wrong-side host port predicts a large
     residual, the closable one a small one."""
     host = _part("host", bbox=((-50, -50, 0), (50, 50, 100)))
-    adapt = _part("adapt", [_cyl("out", (0, 0, 0), (0, 0, 1))], bbox=((-10, -10, -10), (10, 10, 10)))
+    adapt = _part(
+        "adapt", [_cyl("out", (0, 0, 0), (0, 0, 1))], bbox=((-10, -10, -10), (10, 10, 10))
+    )
     pipe = _part(
         "pipe",
         [_cyl("a", (0, 0, 0), (0, 0, -1)), _cyl("b", (0, 0, 200), (0, 0, 1))],
@@ -311,9 +317,5 @@ def test_request_repair_cascades_subtree() -> None:
     assert "bridge#1" in alive and "host#1" in alive
     assert set(res["cascade_removed"]) == {"elbow#1", "pipe#1"}
     # joints are cleaned to the surviving set only
-    ends = {
-        e
-        for j in asm.joints
-        for e in (j.get("moving_instance"), j.get("fixed_instance"))
-    }
+    ends = {e for j in asm.joints for e in (j.get("moving_instance"), j.get("fixed_instance"))}
     assert ends <= alive

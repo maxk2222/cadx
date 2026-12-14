@@ -265,8 +265,13 @@ def test_authored_arrow_suppresses_joint_arrow() -> None:
     frontend shows one."""
     st = _arrow_state()
     st.annotations.append(
-        {"kind": "arrow", "step": 2, "part_id": "plug",
-         "approach_axis": [0, 0, -1], "label": "push"}
+        {
+            "kind": "arrow",
+            "step": 2,
+            "part_id": "plug",
+            "approach_axis": [0, 0, -1],
+            "label": "push",
+        }
     )
     guide = unity.build_unity_guide(st)
     arrows = guide["steps"][1]["arrows"]
@@ -280,8 +285,13 @@ def test_annotation_arrow_anchors_at_stored_port() -> None:
     centre (which drifted off the frontend's tip)."""
     st = _arrow_state()
     st.annotations.append(
-        {"kind": "arrow", "step": 2, "part_id": "plug",
-         "approach_axis": [0, 0, -1], "position": [0.0, 0.0, 100.0]}
+        {
+            "kind": "arrow",
+            "step": 2,
+            "part_id": "plug",
+            "approach_axis": [0, 0, -1],
+            "position": [0.0, 0.0, 100.0],
+        }
     )
     guide = unity.build_unity_guide(st)
     arrow = guide["steps"][1]["arrows"][-1]

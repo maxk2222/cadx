@@ -522,9 +522,7 @@ def test_dimset_lowers_additive_overstatement_xy() -> None:
     s.length_x = s.length_x.model_copy(update={"value": 108.0, "source": "inferred"})
     s.width_y = s.width_y.model_copy(update={"value": 80.0})
     s.height_z = s.height_z.model_copy(update={"value": 40.0})
-    notes = sanitize_dimset(
-        s, "Base plate 100 x 80 x 10, flange at the +X edge on the plate."
-    )
+    notes = sanitize_dimset(s, "Base plate 100 x 80 x 10, flange at the +X edge on the plate.")
     assert notes
     assert s.length_x.value == 100.0
     assert s.length_x.source == "stated"
@@ -550,9 +548,7 @@ def test_dimset_keeps_prompt_stated_overstatement() -> None:
 
     s = _cube_spec()
     s.length_x = s.length_x.model_copy(update={"value": 120.0, "source": "stated"})
-    notes = sanitize_dimset(
-        s, "Base plate 100 x 80 x 10 with a tab, overall length 120 mm."
-    )
+    notes = sanitize_dimset(s, "Base plate 100 x 80 x 10 with a tab, overall length 120 mm.")
     assert s.length_x.value == 120.0
     assert not any("above prompt triplet" in n for n in notes)
 

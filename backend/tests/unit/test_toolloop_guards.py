@@ -175,9 +175,7 @@ async def test_verify_loop_different_errors_do_not_abort():
     # interleave varying reads so the verify→read pattern isn't an
     # identical/period-k cycle the loop detectors (rightly) kill
     script = [
-        c
-        for i in range(4)
-        for c in (_call("verify"), _call("read_lines", start=i + 1, end=i + 2))
+        c for i in range(4) for c in (_call("verify"), _call("read_lines", start=i + 1, end=i + 2))
     ]
     llm = FakeLLM([*script, {"text": "done"}])
     llm.tools_mode = "auto"

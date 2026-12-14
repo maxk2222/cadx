@@ -154,7 +154,8 @@ def test_numpy_file_io_scoped_ban():
 
 def test_numpy_normal_use_stays_legal():
     r = check_code(
-        GOOD + "import numpy as np\narr = np.zeros((3, 3))\nresult = Box(float(arr[0, 0]) + 1, 1, 1)\n"
+        GOOD
+        + "import numpy as np\narr = np.zeros((3, 3))\nresult = Box(float(arr[0, 0]) + 1, 1, 1)\n"
     )
     assert r.ok, r.errors
 
@@ -819,10 +820,10 @@ def test_check_code_unescapes_escaped_model_output():
     an extra JSON-encode). It must decode, parse, and be handed back on
     CheckResult.code so the execution path runs the decoded source."""
     raw = (
-        'from build123d import *\n'
+        "from build123d import *\n"
         'PARAMS = {"length": 10.0}\n'
         'body = Box(PARAMS["length"], 10, 10)\n'
-        'result = body\n'
+        "result = body\n"
     )
     escaped = raw.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
     r = check_code(escaped)
@@ -834,7 +835,7 @@ def test_check_code_unescapes_escaped_model_output():
 def test_check_code_unescape_truncated_blob_still_fails():
     """A completion-truncated blob must stay a repairable failure — decoding
     is not a license to accept half a JSON blob."""
-    raw = 'from build123d import *\nresult = Box(10, 10, 10)\npart2 = Box(5, 5, 5)\n'
+    raw = "from build123d import *\nresult = Box(10, 10, 10)\npart2 = Box(5, 5, 5)\n"
     escaped = raw.replace("\n", "\\n")[:40]  # cut mid-statement
     r = check_code(escaped)
     assert not r.ok
@@ -867,11 +868,11 @@ def test_check_code_escaped_preserves_inner_string_escapes():
     original source) must round-trip — the \\\\ sentinel keeps the inner
     backslash instead of turning it into a mid-literal newline."""
     raw = (
-        'from build123d import *\n'
+        "from build123d import *\n"
         'PARAMS = {"length": 1.0}\n'
         'label = "a\\nb"\n'
         'body = Box(PARAMS["length"], 1, 1)\n'
-        'result = body\n'
+        "result = body\n"
     )
     escaped = raw.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
     r = check_code(escaped)
@@ -881,9 +882,9 @@ def test_check_code_escaped_preserves_inner_string_escapes():
 
 def test_check_code_escaped_still_enforces_result_contract():
     raw = (
-        'from build123d import *\n'
+        "from build123d import *\n"
         'PARAMS = {"length": 10.0}\n'
-        'Box(10, 10, 10)\n'  # parses, but no `result`
+        "Box(10, 10, 10)\n"  # parses, but no `result`
     )
     escaped = raw.replace("\n", "\\n").replace('"', '\\"')
     r = check_code(escaped)

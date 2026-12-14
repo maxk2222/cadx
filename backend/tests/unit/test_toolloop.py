@@ -1027,6 +1027,7 @@ async def test_optimize_done_minus1_rejected_without_any_attempt():
     res = await session.execute("done", {"run_index": -1})
     assert res["ok"] is False
     assert "no optimization run was attempted" in res["error"]
+
     # an errored attempt still unlocks -1
     async def bad_fn(a):
         return {"ok": False, "error": "infeasible_target"}

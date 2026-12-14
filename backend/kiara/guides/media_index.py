@@ -55,7 +55,9 @@ class MediaRepository:
 
     def find_project_media_by_guide_id(self, guide_id: str) -> list[dict[str, Any]]:
         items = self._read_index(self._project_media_index_path(guide_id))
-        return [self._normalize_media_doc(item, scope="project", guide_id=guide_id) for item in items]
+        return [
+            self._normalize_media_doc(item, scope="project", guide_id=guide_id) for item in items
+        ]
 
     def find_global_media(self) -> list[dict[str, Any]]:
         items = self._read_index(self._global_media_index_path())
@@ -197,7 +199,9 @@ class MediaRepository:
         self._write_index(self._global_media_index_path(), items)
         return normalized
 
-    def update_project_media(self, guide_id: str, media_id: str, update_doc: dict[str, Any]) -> dict[str, Any]:
+    def update_project_media(
+        self, guide_id: str, media_id: str, update_doc: dict[str, Any]
+    ) -> dict[str, Any]:
         items = self._read_index(self._project_media_index_path(guide_id))
 
         for idx, item in enumerate(items):

@@ -300,7 +300,10 @@ def create_attempt(
 
     log.info(
         "C1 §8a.1: opened upload attempt %s for guide %s (expectedBaseVersion=%s, %d media).",
-        attempt_id, guide, base, len(descriptors),
+        attempt_id,
+        guide,
+        base,
+        len(descriptors),
     )
     return manifest
 
@@ -368,9 +371,7 @@ async def store_attempt_media(
 
         declared_sha = entry.get("declaredSha256")
         if declared_sha and declared_sha != actual:
-            raise InvalidUploadError(
-                "the uploaded bytes do not match the declared sha256"
-            )
+            raise InvalidUploadError("the uploaded bytes do not match the declared sha256")
 
         # C2 §2k: off the loop. A hand file is parsed whole, and that would stall every other request.
         content_type = await run_in_threadpool(
@@ -394,7 +395,10 @@ async def store_attempt_media(
 
     log.info(
         "C1 §8a.3: attempt %s staged media '%s' (%d bytes, sha256=%s).",
-        aid, key, received, actual,
+        aid,
+        key,
+        received,
+        actual,
     )
     return entry
 
@@ -619,7 +623,10 @@ def commit_attempt(
 
     log.info(
         "C1 §8a.4: attempt %s committed guide %s at version %s (changed=%s, %d media published).",
-        aid, guide_id, stored.get("version"), changed,
+        aid,
+        guide_id,
+        stored.get("version"),
+        changed,
         sum(1 for e in (manifest.get("media") or {}).values() if e.get("state") == _STATE_UPLOADED),
     )
     # Same shape `sync_guide_cas` returns, so the route can schedule the SAME background

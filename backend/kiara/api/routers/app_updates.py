@@ -5,6 +5,7 @@ APP_RELEASES_DIR (latest.json plus the APKs), written only by backend/scripts/pu
 Every problem with the release data answers 404, never 500: the headset treats any non-200 as
 "no update" and starts normally. No login yet (S2-AP2 adds it to every route).
 """
+
 from __future__ import annotations
 
 import json

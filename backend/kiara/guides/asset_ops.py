@@ -156,7 +156,9 @@ def _resolve_media_file(guide_id: str, media_doc: dict) -> Path | None:
     if not file_name or "/" in file_name or "\\" in file_name:
         return None
     try:
-        return resolve_project_asset_path(guide_id, str(media_doc.get("assetType") or ""), file_name)
+        return resolve_project_asset_path(
+            guide_id, str(media_doc.get("assetType") or ""), file_name
+        )
     except ValueError:
         return None
 

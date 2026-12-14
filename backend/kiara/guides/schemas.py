@@ -9,7 +9,7 @@ GUIDE_FORMAT_VERSION = 2
 
 
 class StepSemantic(BaseModel):
-    actionType: str | None = None   # "", "prepare", "assemble", "position", "tighten"
+    actionType: str | None = None  # "", "prepare", "assemble", "position", "tighten"
     focusParts: list[str] = []
     tools: list[str] = []
     safetyHint: str | None = None
@@ -19,6 +19,7 @@ class Step(BaseModel):
     # … deine bisherigen Felder …
     # text: Optional[str]
     semantic: StepSemantic | None = None
+
 
 class PathSchema(BaseModel):
     runTime: float = 0.0
@@ -65,7 +66,9 @@ class ObjectSchema(BaseModel):
     isVideo: bool = False
     videoLocation: str = ""
     # schon auf 0.0/0.0/0.0 gesetzt (Basis-Version)
-    noResolutionScale: dict[str, float] = Field(default_factory=lambda: {"x": 0.0, "y": 0.0, "z": 0.0})
+    noResolutionScale: dict[str, float] = Field(
+        default_factory=lambda: {"x": 0.0, "y": 0.0, "z": 0.0}
+    )
     isAudio: bool = False
     voiceLocation: str = ""
     # Falls ihr diese zwei Felder nicht braucht, könnt ihr sie löschen. Wenn ihr sie nutzt: drin lassen.
@@ -89,6 +92,7 @@ class SemanticSchema(BaseModel):
     """
     Semantische Annotation pro Schritt (für AR-Layouts, Filter, Auto-Snap etc.).
     """
+
     actionType: str = "other"  # prepare | position | assemble | tighten | check | test | other
     focusParts: list[str] = Field(default_factory=list)
     tools: list[str] = Field(default_factory=list)
@@ -101,7 +105,8 @@ class StepSemanticSchema(BaseModel):
     Semantische Metadaten für einen Schritt.
     Werden von der LLM-Pipeline gesetzt und im Editor/AR genutzt.
     """
-    actionType: str = ""                       # z.B. "prepare", "assemble", "position", "tighten"
+
+    actionType: str = ""  # z.B. "prepare", "assemble", "position", "tighten"
     focusParts: list[str] = Field(default_factory=list)
     tools: list[str] = Field(default_factory=list)
     safetyHint: str = ""
@@ -121,6 +126,7 @@ class TranslationSnapshot(BaseModel):
     """
     Gespeicherte Übersetzung einer Anleitung (Titel + Steps).
     """
+
     title: str = ""
     steps: list[StepSchema] = Field(default_factory=list)
     language: str = ""
@@ -149,6 +155,7 @@ class GuideSchema(BaseModel):
         arbitrary_types_allowed=True,
         extra="allow",
     )
+
 
 class GuideSchemaForDB(GuideSchema):
     id: str | None = Field(default=None, alias="_id")  # <-- Feldname 'id', Alias '_id'

@@ -1893,9 +1893,7 @@ def test_entry_face_resolves_declared_range_not_envelope():
                 type="hole",
                 axis="z",
                 count=4,
-                position=(
-                    "at (x=±42, y=±32), through Z (z=0 to z=10), entry face on +z"
-                ),
+                position=("at (x=±42, y=±32), through Z (z=0 to z=10), entry face on +z"),
             )
         ],
     )
@@ -1940,9 +1938,7 @@ def test_entry_face_range_miss_still_fails():
                 type="hole",
                 axis="z",
                 count=4,
-                position=(
-                    "at (x=±42, y=±32), through Z (z=0 to z=10), entry face on +z"
-                ),
+                position=("at (x=±42, y=±32), through Z (z=0 to z=10), entry face on +z"),
             )
         ],
     )
@@ -1996,7 +1992,13 @@ def test_unrequested_voids_open_channels_not_counted():
                     "centers_xyz": [[x, y, None]],
                 }
                 for i, (x, y) in enumerate(
-                    [(-34.94, 35.5), (-44.54, -22.27), (7.35, -49.29), (23.04, 44.21), (49.14, -8.18)]
+                    [
+                        (-34.94, 35.5),
+                        (-44.54, -22.27),
+                        (7.35, -49.29),
+                        (23.04, 44.21),
+                        (49.14, -8.18),
+                    ]
                 )
             ]
         },

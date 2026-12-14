@@ -144,9 +144,7 @@ Montageschritt:
         for step in steps:
             objs = step.get("objects", [])
             sem = step.get("semantic") or {}
-            step_texts = [
-                str(obj.get("text") or "") for obj in objs if obj.get("isTextField")
-            ]
+            step_texts = [str(obj.get("text") or "") for obj in objs if obj.get("isTextField")]
             arrow_texts = [
                 str(obj.get("text") or "")
                 for obj in objs
@@ -224,9 +222,7 @@ Schritte:
             tt = tstep.get("tools")
             if isinstance(tt, list) and tt:
                 sem["tools"] = [str(x) for x in tt]
-            snapshot_steps.append(
-                {**step, "objects": translated_objects, "semantic": sem}
-            )
+            snapshot_steps.append({**step, "objects": translated_objects, "semantic": sem})
 
         return {
             "title": translated_title,
@@ -264,8 +260,7 @@ Texte:
             raise RuntimeError(f"translations-Feld ist keine Liste: {translations!r}")
         if len(translations) != len(texts):
             raise RuntimeError(
-                f"Anzahl übersetzter Texte stimmt nicht: "
-                f"{len(translations)} != {len(texts)}"
+                f"Anzahl übersetzter Texte stimmt nicht: {len(translations)} != {len(texts)}"
             )
         return [str(t) for t in translations]
 
@@ -339,9 +334,7 @@ def _translate_unity_step(ustep: dict[str, Any], tstep: dict[str, Any]) -> None:
     if instruction_text:
         ustep["display_text"] = instruction_text
         ustep["internal_text"] = instruction_text
-    placards = [
-        o for o in t_texts if o is not instruction and o.get("role") != "parts"
-    ]
+    placards = [o for o in t_texts if o is not instruction and o.get("role") != "parts"]
     n_slots = sum(1 for t in (ustep.get("texts") or []) if not t.get("caption"))
     if len(placards) > n_slots:
         # unmarked doc (pre-role emit): the required-parts field sits second

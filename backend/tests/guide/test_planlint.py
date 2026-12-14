@@ -205,8 +205,7 @@ def test_nested_context_target_is_blocked_not_guessed() -> None:
                     {
                         "action": "attach",
                         "part": "adapter",
-                        "target": "vormontiertes linkes oberes Anschlussrohr "
-                        "in der Verkleidung",
+                        "target": "vormontiertes linkes oberes Anschlussrohr in der Verkleidung",
                     }
                 ],
             )
@@ -217,21 +216,13 @@ def test_nested_context_target_is_blocked_not_guessed() -> None:
     # would bind the device stub to a 500mm pipe
     sess._aliases_store = {"freies oberes ende des linken rohrs": "pipe_l500"}
     fs = plan_lint(sess)
-    b = [
-        f
-        for f in fs
-        if f["severity"] == "blocker" and "Anschlussrohr" in f["text"]
-    ]
+    b = [f for f in fs if f["severity"] == "blocker" and "Anschlussrohr" in f["text"]]
     assert b and b[0]["mission"] == "parts", fs
     # the repair path: alias the context feature onto the host part —
     # the reference then resolves to the host, not a kit part
     sess._aliases_store["anschlussrohr"] = "casing"
     fs = plan_lint(sess)
-    assert not [
-        f
-        for f in fs
-        if f["severity"] == "blocker" and "Anschlussrohr" in f["text"]
-    ], fs
+    assert not [f for f in fs if f["severity"] == "blocker" and "Anschlussrohr" in f["text"]], fs
 
 
 def test_detected_qty_bounds_plan_when_register_omits() -> None:
@@ -353,12 +344,36 @@ def test_side_coverage_blocker_for_uncovered_side() -> None:
     sess = _sess(
         [_part("casing"), _part("adapter"), _part("elbow")],
         [
-            _step(1, [{"action": "place", "part": "adapter",
-                       "target": "linker oberer Anschluss am Gehäuse"}]),
-            _step(2, [{"action": "place", "part": "adapter",
-                       "target": "rechter oberer Anschluss am Gehäuse"}]),
-            _step(3, [{"action": "place", "part": "elbow",
-                       "target": "Adapter an der linken unteren Anschlussstelle"}]),
+            _step(
+                1,
+                [
+                    {
+                        "action": "place",
+                        "part": "adapter",
+                        "target": "linker oberer Anschluss am Gehäuse",
+                    }
+                ],
+            ),
+            _step(
+                2,
+                [
+                    {
+                        "action": "place",
+                        "part": "adapter",
+                        "target": "rechter oberer Anschluss am Gehäuse",
+                    }
+                ],
+            ),
+            _step(
+                3,
+                [
+                    {
+                        "action": "place",
+                        "part": "elbow",
+                        "target": "Adapter an der linken unteren Anschlussstelle",
+                    }
+                ],
+            ),
         ],
     )
     fs = plan_lint(sess)
@@ -376,17 +391,35 @@ def test_side_coverage_ok_when_matched() -> None:
     sess = _sess(
         [_part("casing"), _part("pipe"), _part("elbow")],
         [
-            _step(1, [{"action": "place", "part": "pipe",
-                       "target": "linker oberer Anschluss am Gehäuse"}]),
-            _step(2, [{"action": "place", "part": "pipe",
-                       "target": "rechter oberer Anschluss am Gehäuse"}]),
-            _step(3, [{"action": "place", "part": "elbow",
-                       "target": "linkes Rohr (unteres Ende)"}]),
+            _step(
+                1,
+                [
+                    {
+                        "action": "place",
+                        "part": "pipe",
+                        "target": "linker oberer Anschluss am Gehäuse",
+                    }
+                ],
+            ),
+            _step(
+                2,
+                [
+                    {
+                        "action": "place",
+                        "part": "pipe",
+                        "target": "rechter oberer Anschluss am Gehäuse",
+                    }
+                ],
+            ),
+            _step(
+                3, [{"action": "place", "part": "elbow", "target": "linkes Rohr (unteres Ende)"}]
+            ),
         ],
     )
     fs = plan_lint(sess)
-    assert not [f for f in fs if "no matching instance" in f["text"]
-                or "locates a" in f["text"]], fs
+    assert not [f for f in fs if "no matching instance" in f["text"] or "locates a" in f["text"]], (
+        fs
+    )
 
 
 def test_side_coverage_exempt_with_premount_marker() -> None:
@@ -395,12 +428,36 @@ def test_side_coverage_exempt_with_premount_marker() -> None:
     sess = _sess(
         [_part("casing"), _part("adapter"), _part("elbow")],
         [
-            _step(1, [{"action": "place", "part": "adapter",
-                       "target": "linker oberer Anschluss am Gehäuse"}]),
-            _step(2, [{"action": "place", "part": "adapter",
-                       "target": "rechter oberer Anschluss am Gehäuse"}]),
-            _step(3, [{"action": "place", "part": "elbow",
-                       "target": "vormontierter Adapter am linken unteren Anschluss"}]),
+            _step(
+                1,
+                [
+                    {
+                        "action": "place",
+                        "part": "adapter",
+                        "target": "linker oberer Anschluss am Gehäuse",
+                    }
+                ],
+            ),
+            _step(
+                2,
+                [
+                    {
+                        "action": "place",
+                        "part": "adapter",
+                        "target": "rechter oberer Anschluss am Gehäuse",
+                    }
+                ],
+            ),
+            _step(
+                3,
+                [
+                    {
+                        "action": "place",
+                        "part": "elbow",
+                        "target": "vormontierter Adapter am linken unteren Anschluss",
+                    }
+                ],
+            ),
         ],
     )
     fs = plan_lint(sess)
@@ -483,8 +540,10 @@ def test_ambiguous_target_reports_candidates() -> None:
     )
     fs = plan_lint(sess)
     assert any(
-        f["severity"] == "blocker" and "ambiguous" in f["text"]
-        and "elbow_io" in f["text"] and "elbow_oo" in f["text"]
+        f["severity"] == "blocker"
+        and "ambiguous" in f["text"]
+        and "elbow_io" in f["text"]
+        and "elbow_oo" in f["text"]
         for f in fs
     ), fs
 
@@ -516,7 +575,9 @@ def test_exact_part_id_bypasses_ambiguity() -> None:
     assert sess.state.steps[0].sub_steps[0].part_pid == "elbow_io"
 
 
-def _adapter_plan(pin_target: str, step2_target: str = "linker oberer Anschluss") -> SimpleNamespace:
+def _adapter_plan(
+    pin_target: str, step2_target: str = "linker oberer Anschluss"
+) -> SimpleNamespace:
     """Steps mimicking the observed mislabel: adapters placed at plan
     steps 2/3 but referenced as '(Schritt 1)/(Schritt 2)'."""
     return _sess(
@@ -569,8 +630,7 @@ def test_step_ref_side_contradiction_blocks() -> None:
     sess = _adapter_plan("Bohrung des rechten oberen Adapters (Schritt 2)")
     fs = plan_lint(sess)
     assert any(
-        f["severity"] == "blocker" and "Schritt 2" in f["text"] and "side" in f["text"]
-        for f in fs
+        f["severity"] == "blocker" and "Schritt 2" in f["text"] and "side" in f["text"] for f in fs
     ), fs
 
 
@@ -746,9 +806,7 @@ def test_bridge_away_from_partner_blocks() -> None:
     sess = _u_plan("oben")
     fs = plan_lint(sess)
     assert any(
-        f["severity"] == "blocker"
-        and "grows away" in f["text"]
-        and "step 6" in f["text"]
+        f["severity"] == "blocker" and "grows away" in f["text"] and "step 6" in f["text"]
         for f in fs
     ), fs
 
@@ -830,8 +888,11 @@ def test_premount_context_part_needs_no_marker() -> None:
     from kiara.guide.state import DocumentIndex
 
     sess = _sess(
-        [GuidePart(id="casing", name="gehause", bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]),
-         _part("adapter"), _part("pipe")],
+        [
+            GuidePart(id="casing", name="gehause", bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]),
+            _part("adapter"),
+            _part("pipe"),
+        ],
         [
             _step(1, [{"action": "place", "part": "adapter", "target": "gehause linker Port"}]),
             _step(2, [{"action": "place", "part": "pipe", "target": "adapter"}]),
@@ -876,12 +937,36 @@ def test_side_ref_finer_than_plan_sig_no_blocker() -> None:
     sess = _sess(
         [elbow, _part("pipe")],
         [
-            _step(1, [{"action": "place", "part": "elbow_double_socket",
-                       "target": "linker Anschluss am Gehäuse"}]),
-            _step(2, [{"action": "place", "part": "elbow_double_socket",
-                       "target": "rechter Anschluss am Gehäuse"}]),
-            _step(3, [{"action": "place", "part": "pipe",
-                       "target": "freie obere Öffnung des Rohrbogens links oben"}]),
+            _step(
+                1,
+                [
+                    {
+                        "action": "place",
+                        "part": "elbow_double_socket",
+                        "target": "linker Anschluss am Gehäuse",
+                    }
+                ],
+            ),
+            _step(
+                2,
+                [
+                    {
+                        "action": "place",
+                        "part": "elbow_double_socket",
+                        "target": "rechter Anschluss am Gehäuse",
+                    }
+                ],
+            ),
+            _step(
+                3,
+                [
+                    {
+                        "action": "place",
+                        "part": "pipe",
+                        "target": "freie obere Öffnung des Rohrbogens links oben",
+                    }
+                ],
+            ),
         ],
     )
     fs = plan_lint(sess)
@@ -894,10 +979,10 @@ def test_side_ref_contradiction_still_blocks() -> None:
     sess = _sess(
         [_part("adapter"), _part("pipe")],
         [
-            _step(1, [{"action": "place", "part": "adapter",
-                       "target": "oberer Anschluss am Gehäuse"}]),
-            _step(2, [{"action": "place", "part": "pipe",
-                       "target": "unterer Adapter am Gehäuse"}]),
+            _step(
+                1, [{"action": "place", "part": "adapter", "target": "oberer Anschluss am Gehäuse"}]
+            ),
+            _step(2, [{"action": "place", "part": "pipe", "target": "unterer Adapter am Gehäuse"}]),
         ],
     )
     fs = plan_lint(sess)
@@ -911,15 +996,21 @@ def test_genitive_instance_ref_warns_not_blocks() -> None:
     sess = _sess(
         [_part("rohr"), _part("adapter")],
         [
-            _step(1, [{"action": "place", "part": "rohr",
-                       "target": "linker Anschluss"}]),
-            _step(2, [{"action": "place", "part": "adapter",
-                       "target": "freie obere Seite des linken vertikalen Rohrs aus Schritt 1"}]),
+            _step(1, [{"action": "place", "part": "rohr", "target": "linker Anschluss"}]),
+            _step(
+                2,
+                [
+                    {
+                        "action": "place",
+                        "part": "adapter",
+                        "target": "freie obere Seite des linken vertikalen Rohrs aus Schritt 1",
+                    }
+                ],
+            ),
         ],
     )
     fs = plan_lint(sess)
-    hits = [f for f in fs if "matches no registered part" in f["text"]
-            and "Rohrs" in f["text"]]
+    hits = [f for f in fs if "matches no registered part" in f["text"] and "Rohrs" in f["text"]]
     assert not hits, fs
 
 
@@ -936,14 +1027,24 @@ def test_modifier_token_no_instance_ref_false_positive() -> None:
         bbox_max=[1, 1, 1],
     )
     host = GuidePart(
-        id="host_heat_pump", name="Wärmepumpe",
-        bbox_min=[0, 0, 0], bbox_max=[1, 1, 1],
+        id="host_heat_pump",
+        name="Wärmepumpe",
+        bbox_min=[0, 0, 0],
+        bbox_max=[1, 1, 1],
     )
     sess = _sess(
         [host, elbow, _part("adapter_dn22")],
         [
-            _step(1, [{"action": "fasten", "part": "adapter_dn22",
-                       "target": "linkes oberes vormontiertes Anschlussrohr in der Verkleidung"}]),
+            _step(
+                1,
+                [
+                    {
+                        "action": "fasten",
+                        "part": "adapter_dn22",
+                        "target": "linkes oberes vormontiertes Anschlussrohr in der Verkleidung",
+                    }
+                ],
+            ),
         ],
     )
     sess._aliases_store = {"warmepumpe": "host_heat_pump", "gehause": "host_heat_pump"}
@@ -960,19 +1061,22 @@ def test_instance_ref_head_noun_still_matches() -> None:
     elbow = GuidePart(
         id="elbow_1x_out_1x_in",
         name="Rohrbogen DN22, Anschluss 1x außen 1x innen",
-        bbox_min=[0, 0, 0], bbox_max=[1, 1, 1],
+        bbox_min=[0, 0, 0],
+        bbox_max=[1, 1, 1],
     )
     sess = _sess(
         [elbow, _part("adapter_dn22")],
         [
-            _step(1, [{"action": "place", "part": "adapter_dn22",
-                       "target": "linker Anschluss"}]),
-            _step(2, [{"action": "place", "part": "elbow_1x_out_1x_in",
-                       "target": "unterer Bogen"}]),
+            _step(1, [{"action": "place", "part": "adapter_dn22", "target": "linker Anschluss"}]),
+            _step(
+                2, [{"action": "place", "part": "elbow_1x_out_1x_in", "target": "unterer Bogen"}]
+            ),
         ],
     )
     fs = plan_lint(sess)
-    assert not [f for f in fs if "Bogen" in f["text"] and "matches no registered part" in f["text"]], fs
+    assert not [
+        f for f in fs if "Bogen" in f["text"] and "matches no registered part" in f["text"]
+    ], fs
 
 
 def test_detected_unregistered_referenced_is_parts_blocker() -> None:
@@ -987,12 +1091,26 @@ def test_detected_unregistered_referenced_is_parts_blocker() -> None:
         [spigot, _part("pipe_l500"), _part("adapter_dn22")],
         [
             _step(5, [{"action": "insert", "part": "adapter_dn22", "target": "casing"}]),
-            _step(8, [{"action": "insert",
-                       "part": "Rohrbogen DN22, Muffe auf Muffe",
-                       "target": "freies oberes Ende des Rohrs"}]),
-            _step(10, [{"action": "insert",
+            _step(
+                8,
+                [
+                    {
+                        "action": "insert",
                         "part": "Rohrbogen DN22, Muffe auf Muffe",
-                        "target": "freies oberes Ende des rechten Rohrs"}]),
+                        "target": "freies oberes Ende des Rohrs",
+                    }
+                ],
+            ),
+            _step(
+                10,
+                [
+                    {
+                        "action": "insert",
+                        "part": "Rohrbogen DN22, Muffe auf Muffe",
+                        "target": "freies oberes Ende des rechten Rohrs",
+                    }
+                ],
+            ),
         ],
     )
     sess.state.document = DocumentIndex(
@@ -1045,10 +1163,26 @@ def test_registered_qty_under_detected_routes_to_parts() -> None:
     sess = _sess(
         [elbow, _part("adapter_rn22"), _part("casing")],
         [
-            _step(5, [{"action": "insert", "part": "elbow_2x_outside",
-                       "target": "vormontierter Adapter links unten"}]),
-            _step(6, [{"action": "insert", "part": "elbow_2x_outside",
-                       "target": "vormontierter Adapter rechts unten"}]),
+            _step(
+                5,
+                [
+                    {
+                        "action": "insert",
+                        "part": "elbow_2x_outside",
+                        "target": "vormontierter Adapter links unten",
+                    }
+                ],
+            ),
+            _step(
+                6,
+                [
+                    {
+                        "action": "insert",
+                        "part": "elbow_2x_outside",
+                        "target": "vormontierter Adapter rechts unten",
+                    }
+                ],
+            ),
         ],
     )
     sess.state.document = DocumentIndex(
@@ -1111,9 +1245,7 @@ def test_unsourced_instruction_page_is_steps_blocker() -> None:
     assert pf and "[4]" in pf[0]["text"] and pf[0]["mission"] == "steps", fs
     # cover it → clean
     sess.state.steps[0].source_pages = [3, 4]
-    assert not [
-        f for f in plan_lint(sess) if "classified 'steps'" in f["text"]
-    ]
+    assert not [f for f in plan_lint(sess) if "classified 'steps'" in f["text"]]
 
 
 def test_detected_consistent_binding_needs_no_alias() -> None:

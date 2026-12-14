@@ -1014,9 +1014,7 @@ class LocalDriver:
                 }
             try:
                 await asyncio.wait_for(
-                    wj.run_guide_job(
-                        {"arq_redis": None, "enqueue_fn": _local_enqueue}, run_args
-                    ),
+                    wj.run_guide_job({"arq_redis": None, "enqueue_fn": _local_enqueue}, run_args),
                     timeout=max(0.1, deadline - time.monotonic()),
                 )
             except TimeoutError:

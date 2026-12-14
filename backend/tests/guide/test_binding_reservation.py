@@ -31,9 +31,7 @@ from kiara.guide.state import (
 
 
 def _part(pid: str, ports: list[PortInfo] | None = None) -> GuidePart:
-    return GuidePart(
-        id=pid, name=pid, ports=ports or [], bbox_min=[0, 0, 0], bbox_max=[1, 1, 1]
-    )
+    return GuidePart(id=pid, name=pid, ports=ports or [], bbox_min=[0, 0, 0], bbox_max=[1, 1, 1])
 
 
 def _sess(parts, steps=None, assembly=None) -> SimpleNamespace:
@@ -64,9 +62,7 @@ def test_pin_overrides_conflicting_lexical_bind() -> None:
         _step(10, [{"action": "place", "part": "elbow"}]),
     ]
     sess = _sess(parts, steps)
-    assert (
-        _resolve_part(sess, "rechtes vertikales Rohr (Schritt 9)", 10) == "pipe_l500"
-    )
+    assert _resolve_part(sess, "rechtes vertikales Rohr (Schritt 9)", 10) == "pipe_l500"
 
 
 def test_binding_conflict_blocker_on_stale_binding() -> None:
@@ -198,9 +194,7 @@ def test_distinct_target_occurrence_is_no_blocker() -> None:
     ]
     sess = _sess([_part("adapter"), _part("casing")], steps)
     assert not [
-        f
-        for f in plan_lint(sess)
-        if f["severity"] == "blocker" and "duplicates step" in f["text"]
+        f for f in plan_lint(sess) if f["severity"] == "blocker" and "duplicates step" in f["text"]
     ]
 
 

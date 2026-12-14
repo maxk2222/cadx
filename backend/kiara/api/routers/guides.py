@@ -34,9 +34,7 @@ ollama = OllamaClient()
 
 
 async def _mutate(guide_id: str, mutate_fn, **kwargs):
-    return await run_in_threadpool(
-        lambda: mutation.mutate_guide(guide_id, mutate_fn, **kwargs)
-    )
+    return await run_in_threadpool(lambda: mutation.mutate_guide(guide_id, mutate_fn, **kwargs))
 
 
 def _raise_for_mutation_error(exc: Exception, path: str) -> None:
@@ -55,7 +53,9 @@ def _raise_for_mutation_error(exc: Exception, path: str) -> None:
         mutation.log_version_conflict(exc, path=path)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=conflict_detail(exc.guide_id, exc.expected, exc.current, _serialize_guide(exc.current)),
+            detail=conflict_detail(
+                exc.guide_id, exc.expected, exc.current, _serialize_guide(exc.current)
+            ),
         ) from exc
     if isinstance(exc, mutation.GuideNotFoundError):
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -124,7 +124,9 @@ async def get_all_guides():
     except Exception as exc:
         log.error(f"!!! FEHLER in GET /instructions/: {exc}", exc_info=True)
         raise CodedHTTPException(
-            status_code=500, code="internalError", detail="Ein interner Serverfehler ist aufgetreten."
+            status_code=500,
+            code="internalError",
+            detail="Ein interner Serverfehler ist aufgetreten.",
         ) from exc
 
 
@@ -143,11 +145,18 @@ async def get_guide_by_id(guide_id: str):
         return _serialize_guide(guide)
 
     log.warning(f"--- Anleitung mit ID '{guide_id}' nicht gefunden.")
-    raise CodedHTTPException(status_code=404, code="guideNotFound", detail=f"Guide mit ID '{guide_id}' nicht gefunden.")
+    raise CodedHTTPException(
+        status_code=404, code="guideNotFound", detail=f"Guide mit ID '{guide_id}' nicht gefunden."
+    )
 
 
 @router.post("/", response_model=GuideSchemaForDB, status_code=status.HTTP_201_CREATED)
-@router.post("", response_model=GuideSchemaForDB, status_code=status.HTTP_201_CREATED, include_in_schema=False)
+@router.post(
+    "",
+    response_model=GuideSchemaForDB,
+    status_code=status.HTTP_201_CREATED,
+    include_in_schema=False,
+)
 async def create_guide(guide: GuideSchema):
     """Erstellt eine komplett neue Anleitung und schreibt databaseId in das Dokument."""
     log.info(f"--> POST /instructions/ - Erstelle neue Anleitung mit Titel: {guide.title}")
@@ -193,8 +202,18 @@ async def update_guide(guide_id: str, guide_update: GuideSchema, background_task
     expected_base_version = _expected_base_from(update_data)
 
     # Server-owned metadata is never taken from the client (§1c).
-    for key in ["id", "_id", "databaseId", "guideId", "createdAt", "updatedAt",
-                "version", "baseVersion", "contentHash", "expectedBaseVersion"]:
+    for key in [
+        "id",
+        "_id",
+        "databaseId",
+        "guideId",
+        "createdAt",
+        "updatedAt",
+        "version",
+        "baseVersion",
+        "contentHash",
+        "expectedBaseVersion",
+    ]:
         update_data.pop(key, None)
 
     def _apply(current: dict) -> dict:
@@ -223,7 +242,9 @@ async def update_guide(guide_id: str, guide_update: GuideSchema, background_task
 
 
 @router.patch("/{guide_id}/title", response_model=GuideSchemaForDB, status_code=status.HTTP_200_OK)
-async def update_guide_title(guide_id: str, title_update: dict = Body(...), background_tasks: BackgroundTasks = None):
+async def update_guide_title(
+    guide_id: str, title_update: dict = Body(...), background_tasks: BackgroundTasks = None
+):
     """
     Aktualisiert nur den Titel einer Anleitung und gibt den vollständigen Guide zurück.
 
@@ -377,7 +398,9 @@ async def rebuild_guide_semantics(guide_id: str):
             log.info(
                 "Semantik-Rebuild für '%s': Basis hat sich während der Inferenz von %s auf %s "
                 "bewegt — Neuberechnung statt Überschreiben.",
-                guide_id, base_version, exc.current.get("version"),
+                guide_id,
+                base_version,
+                exc.current.get("version"),
             )
             source = exc.current
         except mutation.GuideMutationError as exc:
@@ -397,7 +420,9 @@ async def translate_guide(guide_id: str, body: dict = Body(...)):
     target_language = body.get("language")
     if not target_language or not isinstance(target_language, str):
         raise CodedHTTPException(
-            status_code=400, code="targetLanguageRequired", detail="Eine gültige Zielsprache ist erforderlich."
+            status_code=400,
+            code="targetLanguageRequired",
+            detail="Eine gültige Zielsprache ist erforderlich.",
         )
     target_language = target_language.strip().lower()
 
@@ -407,7 +432,9 @@ async def translate_guide(guide_id: str, body: dict = Body(...)):
     if not existing_guide:
         log.warning(f"--- Anleitung mit ID '{guide_id}' für Übersetzung nicht gefunden.")
         raise CodedHTTPException(
-            status_code=404, code="guideNotFound", detail=f"Guide mit ID '{guide_id}' nicht gefunden."
+            status_code=404,
+            code="guideNotFound",
+            detail=f"Guide mit ID '{guide_id}' nicht gefunden.",
         )
 
     translations = existing_guide.get("translations") or {}
@@ -416,7 +443,7 @@ async def translate_guide(guide_id: str, body: dict = Body(...)):
             status_code=409,
             code="translationExists",
             detail=f"Übersetzung für '{target_language}' existiert bereits. "
-                   f"Setzen Sie force=true, um sie zu überschreiben.",
+            f"Setzen Sie force=true, um sie zu überschreiben.",
             params={"language": target_language},
         )
 
@@ -424,7 +451,9 @@ async def translate_guide(guide_id: str, body: dict = Body(...)):
 
     # §7b — the expensive LLM call and the derived Unity-guide file write both run OUTSIDE the lock.
     try:
-        translated = await run_in_threadpool(ollama.translate_guide, existing_guide, target_language)
+        translated = await run_in_threadpool(
+            ollama.translate_guide, existing_guide, target_language
+        )
     except Exception as exc:
         log.error(f"Übersetzung für Anleitung '{guide_id}' fehlgeschlagen: {exc}", exc_info=True)
         raise CodedHTTPException(
@@ -436,6 +465,7 @@ async def translate_guide(guide_id: str, body: dict = Body(...)):
     unity_path: str | None = None
     try:
         from kiara.guides.translate import translate_unity_guide
+
         unity_path = await run_in_threadpool(
             translate_unity_guide, existing_guide["guideId"], target_language, translated
         )
@@ -458,7 +488,9 @@ async def translate_guide(guide_id: str, body: dict = Body(...)):
         return merged
 
     try:
-        updated_guide, _ = await _mutate(existing_guide["guideId"], _merge_language, derived_only=True)
+        updated_guide, _ = await _mutate(
+            existing_guide["guideId"], _merge_language, derived_only=True
+        )
     except mutation.GuideMutationError as exc:
         _raise_for_mutation_error(exc, path="translate")
         raise

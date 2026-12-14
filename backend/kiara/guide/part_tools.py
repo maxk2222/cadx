@@ -101,8 +101,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         "size reference (a length/diameter callout that is only a dimension "
         "annotation in the drawing). The name stops counting as unmatched. "
         "Placement substeps still can't target it — those need a steps fix.",
-        {"name": _s("manual name to mark as context"),
-         "reason": _s("why it is not a kit part")},
+        {"name": _s("manual name to mark as context"), "reason": _s("why it is not a kit part")},
         ["name"],
     ),
     "rename_required_name": _fn(
@@ -117,8 +116,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         {
             "name": _s("unresolvable required name as written in the plan"),
             "new_name": _s(
-                "qualified name of the intended registered part "
-                "(e.g. 'Rohrbogen DN22, 2x außen')"
+                "qualified name of the intended registered part (e.g. 'Rohrbogen DN22, 2x außen')"
             ),
         },
         ["name", "new_name"],
@@ -226,9 +224,7 @@ async def register_uploaded_part(s: GuideToolSession, a: dict[str, Any]) -> dict
             f"filename or asset_id from list_assets. available={avail[:20]}",
         }
     path = Path(str(asset.get("path") or ""))
-    existing = next(
-        (p for p in s.state.parts if p.asset_id and p.asset_id == aid), None
-    )
+    existing = next((p for p in s.state.parts if p.asset_id and p.asset_id == aid), None)
     if existing is not None:
         if existing.id == pid:
             # idempotent upsert — re-registering the same part_id+asset
@@ -445,9 +441,7 @@ def _ctx_phrase_in(ctx_norm: str, ref_norm: str) -> bool:
     if " " in ctx_norm:
         return bool(re.search(rf"\b{re.escape(ctx_norm)}\w*", ref_norm))
     return any(
-        t == ctx_norm
-        or t.startswith(ctx_norm)
-        or (len(ctx_norm) >= 4 and t.endswith(ctx_norm))
+        t == ctx_norm or t.startswith(ctx_norm) or (len(ctx_norm) >= 4 and t.endswith(ctx_norm))
         for t in ref_norm.split()
     )
 
@@ -631,9 +625,7 @@ def _resolve_required_kind(s: GuideToolSession, name: str) -> tuple[str | None, 
         (_norm(p.name), p.id) for p in s.state.parts
     ]:
         ct = Counter(
-            t
-            for t in re.findall(r"[a-zäöüß]+\d*|\d+", cand)
-            if len(t) >= 2 or t.isdigit()
+            t for t in re.findall(r"[a-zäöüß]+\d*|\d+", cand) if len(t) >= 2 or t.isdigit()
         )
         if not (need - ct) or not (ct - need):
             covers.add(apid)
@@ -698,9 +690,7 @@ async def match_required_parts(s: GuideToolSession, a: dict[str, Any]) -> dict[s
     for name in missing:
         cat, _ = _sig(name)
         same_cat = [
-            p.id
-            for p in s.state.parts
-            if cat != "other" and _sig(f"{p.name} {p.id}")[0] == cat
+            p.id for p in s.state.parts if cat != "other" and _sig(f"{p.name} {p.id}")[0] == cat
         ]
         if len(same_cat) >= 2:
             hints[name] = (
@@ -801,11 +791,7 @@ def _name_part_conflict(
             sib_ct: Counter = Counter()
             for sid, sn, _st in same_cat:
                 sib_ct.update(_ct(f"{sn} {sid}"))
-            private = [
-                t
-                for t in _ct(alias) - sib_ct
-                if _sig(t)[0] != acat
-            ]
+            private = [t for t in _ct(alias) - sib_ct if _sig(t)[0] != acat]
             if not private:
                 return (
                     f"is a generic {acat} name but {len(same_cat) + 1} "
@@ -921,9 +907,7 @@ async def generate_missing_part(s: GuideToolSession, a: dict[str, Any]) -> dict[
     desc = str(a.get("description", "")).strip()
     if len(desc) < 20:
         return {"ok": False, "error": "description too short — the generator needs real geometry"}
-    err = _generation_guard(
-        s, str(a.get("name", "")) or pid, desc, bool(a.get("force"))
-    )
+    err = _generation_guard(s, str(a.get("name", "")) or pid, desc, bool(a.get("force")))
     if err:
         return err
 
@@ -933,9 +917,7 @@ async def generate_missing_part(s: GuideToolSession, a: dict[str, Any]) -> dict[
     from kiara.spawn import SpawnError, spawn_generate, wait_job_terminal
 
     name = str(a.get("name", "")).strip() or pid
-    prompt = read_prompt("guide_generate.md").replace(
-        "{prompt}", f"{name}: {desc}"
-    )
+    prompt = read_prompt("guide_generate.md").replace("{prompt}", f"{name}: {desc}")
     try:
         async with session_scope() as db:
             project = await db.get(Project, s.project_id)
@@ -1038,11 +1020,7 @@ def _done_guard(s: GuideToolSession) -> dict[str, Any] | None:
     required = _required_names(s)
     if not required:
         return None
-    missing = [
-        n
-        for n in required
-        if _resolve_required(s, n) is None and not _is_context(s, n)
-    ]
+    missing = [n for n in required if _resolve_required(s, n) is None and not _is_context(s, n)]
     if missing:
         return {
             "ok": False,
@@ -1083,9 +1061,7 @@ async def rename_required_name(s: GuideToolSession, a: dict[str, Any]) -> dict[s
     touched = {"detected_part_names": 0, "required_parts": 0, "sub_steps": 0}
     doc = s.state.document
     if doc is not None:
-        doc.detected_part_names = [
-            new if _norm(n) == old_n else n for n in doc.detected_part_names
-        ]
+        doc.detected_part_names = [new if _norm(n) == old_n else n for n in doc.detected_part_names]
         touched["detected_part_names"] = sum(
             1 for n in doc.detected_part_names if _norm(n) == new_n
         )

@@ -223,9 +223,7 @@ def test_engagement_seats_plug_inside_socket() -> None:
         bbox=((-20, -20, 0), (20, 20, 50)),
     )
     ident = np.eye(4)
-    T = solver.transform_port_to_target(
-        pipe, pipe.ports[0], ident, sock.ports[0], sock
-    )
+    T = solver.transform_port_to_target(pipe, pipe.ports[0], ident, sock.ports[0], sock)
     gap, ndot = solver.evaluate_mate(pipe.ports[0], T, sock.ports[0], ident)
     assert gap < 1e-6 and ndot < -0.999
     mp_world = T[0:3, 0:3] @ np.asarray(pipe.ports[0].pos) + T[0:3, 3]
@@ -283,11 +281,19 @@ def test_legacy_unmeasured_ports_keep_soft_rules() -> None:
     radius-ratio model (planner tolerance via include_mismatch)."""
     peg = _part(
         "peg",
-        [PortInfo(name="p", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, 1], radius=4, gender="male")],
+        [
+            PortInfo(
+                name="p", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, 1], radius=4, gender="male"
+            )
+        ],
     )
     hole = _part(
         "plate",
-        [PortInfo(name="h", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, -1], radius=9, gender="female")],
+        [
+            PortInfo(
+                name="h", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, -1], radius=9, gender="female"
+            )
+        ],
     )
     assert solver.find_matching_ports(peg, hole) == []  # ratio < 0.5
     cands = solver.find_matching_ports(peg, hole, include_mismatch=True)

@@ -130,7 +130,9 @@ class BlenderClient:
     ) -> Any:
         payload = json.dumps({"type": cmd_type, "params": params or {}}).encode("utf-8")
         try:
-            with socket.create_connection((self.host, self.port), timeout=_CONNECT_TIMEOUT_S) as sock:
+            with socket.create_connection(
+                (self.host, self.port), timeout=_CONNECT_TIMEOUT_S
+            ) as sock:
                 sock.settimeout(timeout_s)
                 sock.sendall(payload)
                 return self._recv_result(sock)

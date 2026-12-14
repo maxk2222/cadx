@@ -156,9 +156,7 @@ def authoring_projection(doc: dict[str, Any]) -> dict[str, Any]:
     unknown field added by a newer client still changes the hash.
     """
     return {
-        key: value
-        for key, value in (doc or {}).items()
-        if key not in HASH_EXCLUDED_TOP_LEVEL_KEYS
+        key: value for key, value in (doc or {}).items() if key not in HASH_EXCLUDED_TOP_LEVEL_KEYS
     }
 
 

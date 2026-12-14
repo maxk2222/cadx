@@ -49,7 +49,16 @@ _COMPRESSION_EXTENSIONS = {
 # A normalized accessor's min and max hold the stored integers (KHR_mesh_quantization).
 _NORMALIZED_DIVISORS = {5120: 127.0, 5121: 255.0, 5122: 32767.0, 5123: 65535.0}
 _IDENTITY = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
-_MALFORMED_ERRORS = (AttributeError, IndexError, KeyError, OverflowError, RecursionError, TypeError, ValueError, struct.error)
+_MALFORMED_ERRORS = (
+    AttributeError,
+    IndexError,
+    KeyError,
+    OverflowError,
+    RecursionError,
+    TypeError,
+    ValueError,
+    struct.error,
+)
 _MALFORMED_REASON = "This GLB's contents are malformed, so it can't be read."
 
 
@@ -141,7 +150,9 @@ def replace_invalid_text(source: Path, target: Path) -> bool:
             try:
                 json_bytes.decode("utf-8")
             except UnicodeDecodeError:
-                container = _parse_container(json_bytes.decode("utf-8", errors="replace"), handle, file_size)
+                container = _parse_container(
+                    json_bytes.decode("utf-8", errors="replace"), handle, file_size
+                )
                 _write_glb(target, container.doc, handle, container, {})
                 return True
             return False
@@ -272,7 +283,11 @@ def _check_buffers(doc: dict[str, Any], container: _Container) -> None:
     for index, buffer in enumerate(buffers):
         uri = buffer.get("uri")
         if uri is None:
-            if index != 0 or container.bin_start is None or buffer["byteLength"] > container.bin_length:
+            if (
+                index != 0
+                or container.bin_start is None
+                or buffer["byteLength"] > container.bin_length
+            ):
                 _refuse(f"This GLB's buffer {index} has no matching binary data.")
         elif not _is_embedded(uri):
             _refuse(
@@ -289,7 +304,9 @@ def _check_buffers(doc: dict[str, Any], container: _Container) -> None:
             _refuse(f"This GLB's buffer view {index} runs past the end of its data.")
 
 
-def _position_box(doc: dict[str, Any], accessor_index: Any) -> tuple[list[float], list[float]] | None:
+def _position_box(
+    doc: dict[str, Any], accessor_index: Any
+) -> tuple[list[float], list[float]] | None:
     """The accessor's corners in model units, or None if it doesn't declare them."""
     accessor = _item(doc, "accessors", accessor_index)
     low, high = accessor.get("min"), accessor.get("max")
@@ -301,7 +318,11 @@ def _position_box(doc: dict[str, Any], accessor_index: Any) -> tuple[list[float]
         ):
             return None
 
-    divisor = _NORMALIZED_DIVISORS.get(accessor.get("componentType")) if accessor.get("normalized") else None
+    divisor = (
+        _NORMALIZED_DIVISORS.get(accessor.get("componentType"))
+        if accessor.get("normalized")
+        else None
+    )
     if divisor is None:
         return [float(v) for v in low], [float(v) for v in high]
     return [max(v / divisor, -1.0) for v in low], [max(v / divisor, -1.0) for v in high]
@@ -337,15 +358,32 @@ def _node_matrix(node: dict[str, Any]) -> list[list[float]]:
     x, y, z, w = node.get("rotation", (0.0, 0.0, 0.0, 1.0))
     sx, sy, sz = node.get("scale", (1.0, 1.0, 1.0))
     return [
-        [(1 - 2 * (y * y + z * z)) * sx, 2 * (x * y - z * w) * sy, 2 * (x * z + y * w) * sz, float(tx)],
-        [2 * (x * y + z * w) * sx, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z - x * w) * sz, float(ty)],
-        [2 * (x * z - y * w) * sx, 2 * (y * z + x * w) * sy, (1 - 2 * (x * x + y * y)) * sz, float(tz)],
+        [
+            (1 - 2 * (y * y + z * z)) * sx,
+            2 * (x * y - z * w) * sy,
+            2 * (x * z + y * w) * sz,
+            float(tx),
+        ],
+        [
+            2 * (x * y + z * w) * sx,
+            (1 - 2 * (x * x + z * z)) * sy,
+            2 * (y * z - x * w) * sz,
+            float(ty),
+        ],
+        [
+            2 * (x * z - y * w) * sx,
+            2 * (y * z + x * w) * sy,
+            (1 - 2 * (x * x + y * y)) * sz,
+            float(tz),
+        ],
         [0.0, 0.0, 0.0, 1.0],
     ]
 
 
 def _multiply(a: list[list[float]], b: list[list[float]]) -> list[list[float]]:
-    return [[sum(a[row][k] * b[k][column] for k in range(4)) for column in range(4)] for row in range(4)]
+    return [
+        [sum(a[row][k] * b[k][column] for k in range(4)) for column in range(4)] for row in range(4)
+    ]
 
 
 def _scene_bounds(doc: dict[str, Any]) -> dict[str, float]:
@@ -430,7 +468,9 @@ def _remove_external_images(doc: dict[str, Any]) -> list[str]:
     """§2k: Assimp writes paths from someone else's PC. Each goes, with its texture and every slot."""
     images = doc.get("images") or []
     removed = {
-        index for index, image in enumerate(images) if "uri" in image and not _is_embedded(image["uri"])
+        index
+        for index, image in enumerate(images)
+        if "uri" in image and not _is_embedded(image["uri"])
     }
     if not removed:
         return []
@@ -473,7 +513,9 @@ def _remove_external_images(doc: dict[str, Any]) -> list[str]:
     return warnings
 
 
-def _image_bytes(doc: dict[str, Any], image: dict[str, Any], handle: BinaryIO, container: _Container) -> bytes:
+def _image_bytes(
+    doc: dict[str, Any], image: dict[str, Any], handle: BinaryIO, container: _Container
+) -> bytes:
     if "uri" in image:
         return _decode_data_uri(image["uri"])
 
@@ -515,7 +557,15 @@ def _scaled_image(data: bytes, image_index: int) -> tuple[bytes, str] | None:
             return out.getvalue(), "image/jpeg"
     except UnsupportedMediaTypeError:
         raise
-    except (OSError, ValueError, SyntaxError, EOFError, struct.error, IndexError, Image.DecompressionBombError) as exc:
+    except (
+        OSError,
+        ValueError,
+        SyntaxError,
+        EOFError,
+        struct.error,
+        IndexError,
+        Image.DecompressionBombError,
+    ) as exc:
         # What Pillow raises for bad data. A server fault such as MemoryError isn't the file's doing.
         raise UnsupportedMediaTypeError(f"Image {image_index} of this GLB can't be read.") from exc
 
@@ -606,7 +656,9 @@ def _write_glb(
 ) -> None:
     pieces, bin_data_length = _lay_out_binary_chunk(doc, container, replacements)
 
-    json_bytes = json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    json_bytes = json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode(
+        "utf-8"
+    )
     json_bytes += b" " * (-len(json_bytes) % 4)
 
     has_bin = container.bin_start is not None

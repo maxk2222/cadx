@@ -964,11 +964,7 @@ def build_guide_doc(
         # shown verbatim rather than silently dropped
         part_names = list(
             dict.fromkeys(
-                str(
-                    restore_umlauts(
-                        (p.name if p is not None else "") or str(req), umap
-                    )
-                )
+                str(restore_umlauts((p.name if p is not None else "") or str(req), umap))
                 for req in (s.required_parts or [])
                 for p in (parts.get(str(req)) or parts_by_name.get(str(req)),)
             )
@@ -977,8 +973,11 @@ def build_guide_doc(
             obj_num += 1
             parts_pos = _v3(text_pos["x"], text_pos["y"] - 0.11, text_pos["z"])
             parts_obj = _build_text_field(
-                step_idx, obj_num, f"{_parts_label(state)}: " + ", ".join(part_names),
-                step_idx, parts_pos,
+                step_idx,
+                obj_num,
+                f"{_parts_label(state)}: " + ", ".join(part_names),
+                step_idx,
+                parts_pos,
             )
             parts_obj["sourceUnits"] = "m"
             parts_obj["role"] = "parts"
@@ -999,8 +998,13 @@ def build_guide_doc(
         obj_num += 1
         objects.append(
             _build_step_photo(
-                step_idx, obj_num, photo_location, step_idx, photo_pos,
-                photo_obj_id, resolution,
+                step_idx,
+                obj_num,
+                photo_location,
+                step_idx,
+                photo_pos,
+                photo_obj_id,
+                resolution,
             )
         )
 

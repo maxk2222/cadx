@@ -220,7 +220,13 @@ def guide_referenced_media_urls(guide_id: str) -> set[str]:
         for obj in step.get("objects") or []:
             if not isinstance(obj, dict):
                 continue
-            for field in ("photoLocation", "videoLocation", "voiceLocation", "modelLocation", "handDataLocation"):
+            for field in (
+                "photoLocation",
+                "videoLocation",
+                "voiceLocation",
+                "modelLocation",
+                "handDataLocation",
+            ):
                 value = obj.get(field)
                 if isinstance(value, str) and value.strip():
                     urls.add(value.strip())
@@ -239,7 +245,9 @@ def _may_index_discovered_file(file_name: str, file_url: str, referenced: set[st
 
 
 # Windows-Gerätenamen gelten auch mit Endung: `CON.fbx` öffnet das Gerät, nicht eine Datei.
-_WINDOWS_RESERVED_STEM_RE = re.compile(r"^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])$", re.IGNORECASE)
+_WINDOWS_RESERVED_STEM_RE = re.compile(
+    r"^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])$", re.IGNORECASE
+)
 
 
 def validate_upload_filename(raw_name: str | None) -> str:
@@ -320,9 +328,7 @@ async def save_asset_for_guide(guide_id: str, object_id: str, file: UploadFile) 
 
     asset_type = classify_project_asset(file_extension)
     if asset_type is None:
-        raise UnsupportedMediaTypeError(
-            f"file type '{file_extension or 'unknown'}' is not allowed"
-        )
+        raise UnsupportedMediaTypeError(f"file type '{file_extension or 'unknown'}' is not allowed")
     # C2 §2l: no new per-guide copies of a model.
     if asset_type == "cad_models":
         raise UnsupportedMediaTypeError("a model file belongs in the model store: POST /sync/store")
@@ -418,9 +424,7 @@ def _promote_and_index_project_media(
     # about to promote. Comparing plain-vs-prefixed would report "different old
     # file" and the post-commit cleanup below would delete the fresh upload.
     old_path = (
-        _long_path_safe(Path(str(prior["filePath"])))
-        if prior and prior.get("filePath")
-        else None
+        _long_path_safe(Path(str(prior["filePath"]))) if prior and prior.get("filePath") else None
     )
 
     backup: Path | None = None
@@ -452,7 +456,8 @@ def _promote_and_index_project_media(
         except OSError as exc:
             log.warning(
                 "post-commit: leaving orphan backup %s (harmless, URL intact): %s",
-                backup, exc,
+                backup,
+                exc,
             )
     if old_path is not None and old_path != final_path:
         try:
@@ -460,7 +465,8 @@ def _promote_and_index_project_media(
         except OSError as exc:
             log.warning(
                 "post-commit: leaving unindexed old file %s (URL intact): %s",
-                old_path, exc,
+                old_path,
+                exc,
             )
 
     log.info(f"✅ Guide asset stored: {final_path}")
@@ -479,7 +485,9 @@ def _rollback_promotion(final_path: Path, backup: Path | None, promoted: bool) -
         except OSError as exc:
             log.error(
                 "CATASTROPHIC: could not restore %s from backup %s — backup PRESERVED: %s",
-                final_path, backup, exc,
+                final_path,
+                backup,
+                exc,
             )
             raise StorageRecoveryError(
                 f"restore failed; previous media preserved at {backup}"
@@ -530,7 +538,8 @@ def scan_project_cad_files(guide_id: str) -> list[Path]:
         return []
 
     return [
-        path for path in directory.iterdir()
+        path
+        for path in directory.iterdir()
         if path.is_file() and path.suffix.lower() in ALLOWED_MODEL_EXTENSIONS
     ]
 
@@ -653,7 +662,9 @@ def _reindex_media_dir(
             )
         else:
             existing_items = media_repository.find_project_media_by_guide_id(guide_id)
-            exists = any(str(item.get("filePath") or "") == str(file_path) for item in existing_items)
+            exists = any(
+                str(item.get("filePath") or "") == str(file_path) for item in existing_items
+            )
             if not exists:
                 media_repository.insert_project_media(guide_id, media_doc)
 
@@ -727,7 +738,9 @@ def reindex_project_assets(guide_id: str) -> None:
                 )
             else:
                 existing_items = media_repository.find_project_media_by_guide_id(guide_id)
-                exists = any(str(item.get("filePath") or "") == str(file_path) for item in existing_items)
+                exists = any(
+                    str(item.get("filePath") or "") == str(file_path) for item in existing_items
+                )
                 if not exists:
                     media_repository.insert_project_media(guide_id, media_doc)
 

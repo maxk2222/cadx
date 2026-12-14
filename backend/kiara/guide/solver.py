@@ -207,9 +207,7 @@ def _engage_mm(
     if d <= 0.0:
         return 0.0
     deep = min(d * 0.85, 40.0)
-    prot = _plug_protrusion(
-        fixed_part if plug is fixed_port else moving_part, plug
-    )
+    prot = _plug_protrusion(fixed_part if plug is fixed_port else moving_part, plug)
     if prot is not None:
         deep = min(deep, prot)
     margin = _inner_r(sock) - _outer_r(plug)
@@ -240,9 +238,7 @@ def transform_port_to_target(
     floating at its rim.
     """
     if engage_mm is None:
-        engage_mm = _engage_mm(
-            moving_port, fixed_port, moving_part=moving, fixed_part=fixed_part
-        )
+        engage_mm = _engage_mm(moving_port, fixed_port, moving_part=moving, fixed_part=fixed_part)
     t_r = fixed_transform[0:3, 0:3]
     t_t = fixed_transform[0:3, 3]
     tp_pos = t_r @ (_v(fixed_port.pos) - _v(fixed_port.axis) * engage_mm) + t_t
@@ -543,8 +539,14 @@ def _port_exposure(part: GuidePart) -> dict[str, float]:
 # --------------------------------------------------------------------------- #
 
 _DIR_WORDS: tuple[tuple[tuple[str, ...], tuple[float, float, float]], ...] = (
-    (("nach unten", "vertikal nach unten", "senkrecht nach unten", "downward", "downwards"), (0.0, 0.0, -1.0)),
-    (("nach oben", "vertikal nach oben", "senkrecht nach oben", "upward", "upwards"), (0.0, 0.0, 1.0)),
+    (
+        ("nach unten", "vertikal nach unten", "senkrecht nach unten", "downward", "downwards"),
+        (0.0, 0.0, -1.0),
+    ),
+    (
+        ("nach oben", "vertikal nach oben", "senkrecht nach oben", "upward", "upwards"),
+        (0.0, 0.0, 1.0),
+    ),
     # insertion-end phrasing — "mit der unteren Seite in die Muffe" means
     # the part's BOTTOM end mates, so the body grows upward (and vice
     # versa). Only phrases carrying the insertion preposition count;
@@ -598,9 +600,7 @@ def candidate_grow_dir(
         return None
     ft = np.asarray(fixed_transform, dtype=float).reshape(4, 4)
     port_w = ft[0:3, 0:3] @ np.asarray(fp.pos, dtype=float) + ft[0:3, 3]
-    mn, mx = world_bbox(
-        moving.bbox_min, moving.bbox_max, np.asarray(cand_transform, dtype=float)
-    )
+    mn, mx = world_bbox(moving.bbox_min, moving.bbox_max, np.asarray(cand_transform, dtype=float))
     d = (mn + mx) / 2.0 - port_w
     n = float(np.linalg.norm(d))
     return d / n if n > 1e-6 else None
@@ -687,9 +687,7 @@ def find_matching_ports(
                 # (protrusion = full length) keeps every socket legal.
                 sock, plug = _receiver(mp, tp)
                 if sock is not None and plug is not None:
-                    prot = _plug_protrusion(
-                        fixed if plug is tp else moving, plug
-                    )
+                    prot = _plug_protrusion(fixed if plug is tp else moving, plug)
                     if prot is not None and prot < 80.0:
                         sock_d = _socket_depth(sock)
                         if sock_d < prot:
@@ -708,9 +706,7 @@ def find_matching_ports(
                     "moving_gender": mp.gender,
                     "fixed_gender": tp.gender,
                     "radius_mm": [mp.radius, tp.radius],
-                    "engage_mm": round(
-                        _engage_mm(mp, tp, moving_part=moving, fixed_part=fixed), 2
-                    ),
+                    "engage_mm": round(_engage_mm(mp, tp, moving_part=moving, fixed_part=fixed), 2),
                 }
             )
     out.sort(key=lambda c: (-c["score"], c["moving_port"], c["fixed_port"]))
@@ -768,9 +764,7 @@ def enclosure_hosts(
     hosts: set[str] = set()
     for hid, hb in boxes.items():
         inside = sum(
-            1
-            for k, bb in boxes.items()
-            if k != hid and union_containment(bb[0], bb[1], [hb]) > 0.5
+            1 for k, bb in boxes.items() if k != hid and union_containment(bb[0], bb[1], [hb]) > 0.5
         )
         if inside >= 2:
             hosts.add(hid)
@@ -792,8 +786,10 @@ def union_containment(
     if float(np.prod(span)) <= 1e-9:
         return 0.0
     # cell centers over the moving bbox
-    qs = [np.linspace(mn[i] + span[i] / (2 * grid), mx[i] - span[i] / (2 * grid), grid)
-          for i in range(3)]
+    qs = [
+        np.linspace(mn[i] + span[i] / (2 * grid), mx[i] - span[i] / (2 * grid), grid)
+        for i in range(3)
+    ]
     pts = np.stack(np.meshgrid(*qs, indexing="ij"), axis=-1).reshape(-1, 3)
     omins = np.asarray([o[0] for o in others], dtype=float)
     omaxs = np.asarray([o[1] for o in others], dtype=float)
@@ -802,7 +798,7 @@ def union_containment(
     in_any = np.all(pts[:, None, :] >= omins[None, :, :], axis=2) & np.all(
         pts[:, None, :] <= omaxs[None, :, :], axis=2
     )
-    return float(in_any.any(axis=1).sum()) / (grid ** 3)
+    return float(in_any.any(axis=1).sum()) / (grid**3)
 
 
 def buried_instances(
@@ -831,9 +827,13 @@ def buried_instances(
         for p in direct:
             chain2 |= partners.get(p, set()) - direct - {iid}
         far_frac = union_containment(
-            mn, mx, [bb for k, bb in boxes.items()
-                     if k not in direct and k not in chain2
-                     and k != iid and k not in enclosures]
+            mn,
+            mx,
+            [
+                bb
+                for k, bb in boxes.items()
+                if k not in direct and k not in chain2 and k != iid and k not in enclosures
+            ],
         )
         chain_worst = 0.0
         chain_host = None
@@ -844,11 +844,13 @@ def buried_instances(
         if far_frac > UNRELATED_FAR_FRAC:
             buried.append({"instance": iid, "buried_frac": round(far_frac, 3)})
         elif chain_worst > 0.85:
-            buried.append({
-                "instance": iid,
-                "buried_frac": round(chain_worst, 3),
-                "buried_in": chain_host,
-            })
+            buried.append(
+                {
+                    "instance": iid,
+                    "buried_frac": round(chain_worst, 3),
+                    "buried_in": chain_host,
+                }
+            )
     return buried
 
 
@@ -898,8 +900,7 @@ def routed_inside_instances(
             p
             for p in partners.get(iid, set())
             if p in boxes
-            and union_containment(boxes[p][0], boxes[p][1], host_boxes)
-            < ROUTED_PARTNER_OUT_FRAC
+            and union_containment(boxes[p][0], boxes[p][1], host_boxes) < ROUTED_PARTNER_OUT_FRAC
         }
         if not outside_partners:
             continue
@@ -969,6 +970,7 @@ def disconnected_instances(
     if enclosures:
         anchor = sorted(enclosures)[0]
     else:
+
         def _vol(k: str) -> float:
             mn, mx = boxes[k]
             return float(np.prod(np.asarray(mx) - np.asarray(mn)))
@@ -1064,21 +1066,15 @@ def solve_attachment(
     out = []
     for rot in rotation_snaps or DEFAULT_SNAPS:
         for mpv, flipped in ((mp, False), (mp_flip, True)):
-            m = transform_port_to_target(
-                moving, mpv, tf, tp, fixed, rotation_degrees=rot
-            )
+            m = transform_port_to_target(moving, mpv, tf, tp, fixed, rotation_degrees=rot)
             gap, ndot = evaluate_mate(mpv, m, tp, tf)
             out.append(
                 {
-                    "transform": [
-                        [round(float(v), 8) for v in row] for row in m.tolist()
-                    ],
+                    "transform": [[round(float(v), 8) for v in row] for row in m.tolist()],
                     "rotation_degrees": rot,
                     "joint_gap_mm": round(gap, 6),
                     "normal_dot": round(ndot, 6),
-                    "geometry_ok": bool(
-                        gap < GAP_GATE_MM and ndot <= NORMAL_DOT_GATE
-                    ),
+                    "geometry_ok": bool(gap < GAP_GATE_MM and ndot <= NORMAL_DOT_GATE),
                     "moving_port": mp.name,
                     "fixed_port": tp.name,
                     "axis_flipped": flipped,
@@ -1181,9 +1177,7 @@ def solve_bridge_attachment(
     if len(pairs) < 2:
         return None
     mp0_name, fx0, tf0_list, fp0_name = pairs[0]
-    primary = solve_attachment(
-        moving, mp0_name, fx0, tf0_list, fp0_name, rotation_snaps=[0.0]
-    )
+    primary = solve_attachment(moving, mp0_name, fx0, tf0_list, fp0_name, rotation_snaps=[0.0])
     if not primary:
         return None
     tf0 = np.asarray(tf0_list, dtype=float).reshape(4, 4)
@@ -1201,9 +1195,7 @@ def solve_bridge_attachment(
     # through the wall) whose roll can never close the second leg, while
     # the opposite convention closes with residual ~0 (observed: bridge
     # elbow hanging below the pipe tip instead of sitting on it)
-    for prim in {
-        bool(p.get("axis_flipped")): p for p in reversed(primary)
-    }.values():
+    for prim in {bool(p.get("axis_flipped")): p for p in reversed(primary)}.values():
         base = np.asarray(prim["transform"], dtype=float).reshape(4, 4)
         for deg in np.linspace(0.0, 360.0, 72, endpoint=False):
             m = delta_about_pivot(axis, float(deg), pivot) @ base
@@ -1321,9 +1313,13 @@ def solve_free_placement(
         # reads as a broken pile in renders and defeats collision/gap
         # checks; a row is a sane bill-of-materials-style starting layout
         # the refine pass can rearrange.
-        off = np.array([pmx[0] + size[0] / 2 + gap_mm - center[0],
-                        pctr[1] - center[1],
-                        -mn[2] + max(table_z, pmn[2])])
+        off = np.array(
+            [
+                pmx[0] + size[0] / 2 + gap_mm - center[0],
+                pctr[1] - center[1],
+                -mn[2] + max(table_z, pmn[2]),
+            ]
+        )
     t[0:3, 3] = off
     return [[float(v) for v in row] for row in t.tolist()]
 
@@ -1387,7 +1383,9 @@ TEXT_FIELD_OUT_FRAC = 0.35
 TEXT_FIELD_UP_MM = 60.0
 
 
-def _silhouette_exit(anchor: np.ndarray, direction: np.ndarray, mn: np.ndarray, mx: np.ndarray) -> float:
+def _silhouette_exit(
+    anchor: np.ndarray, direction: np.ndarray, mn: np.ndarray, mx: np.ndarray
+) -> float:
     """Distance along `direction` (unit, horizontal plane) until `anchor`
     exits the AABB — 2D ray-vs-slab: the ray leaves the box at the FIRST
     slab face it hits (min over axes of the exit-face distance). 0 when
@@ -1402,9 +1400,7 @@ def _silhouette_exit(anchor: np.ndarray, direction: np.ndarray, mn: np.ndarray, 
     return max(t, 0.0) if math.isfinite(t) else 0.0
 
 
-def text_field_pos(
-    anchor: Any, bbox_min: Any, bbox_max: Any, up_axis: int = 2
-) -> list[float]:
+def text_field_pos(anchor: Any, bbox_min: Any, bbox_max: Any, up_axis: int = 2) -> list[float]:
     """Default free-text placard position: pushed radially OUT of the
     assembly's horizontal silhouette, then lifted above the anchor's
     bbox top.
@@ -1431,7 +1427,11 @@ def text_field_pos(
     standoff = max(TEXT_FIELD_OUT_MM, TEXT_FIELD_OUT_FRAC * half_diag)
     xy = a[h] + radial * (t_exit + standoff)
     out = a.tolist()
-    out[h[0]], out[h[1]], out[up_axis] = float(xy[0]), float(xy[1]), float(a[up_axis]) + TEXT_FIELD_UP_MM
+    out[h[0]], out[h[1]], out[up_axis] = (
+        float(xy[0]),
+        float(xy[1]),
+        float(a[up_axis]) + TEXT_FIELD_UP_MM,
+    )
     return out
 
 
@@ -1459,8 +1459,12 @@ def step_caption_pos(
         scn_min = mn if scn_min is None else [min(a, b) for a, b in zip(scn_min, mn, strict=True)]
         scn_max = mx if scn_max is None else [max(a, b) for a, b in zip(scn_max, mx, strict=True)]
         if ps == step:
-            own_min = mn if own_min is None else [min(a, b) for a, b in zip(own_min, mn, strict=True)]
-            own_max = mx if own_max is None else [max(a, b) for a, b in zip(own_max, mx, strict=True)]
+            own_min = (
+                mn if own_min is None else [min(a, b) for a, b in zip(own_min, mn, strict=True)]
+            )
+            own_max = (
+                mx if own_max is None else [max(a, b) for a, b in zip(own_max, mx, strict=True)]
+            )
     if scn_min is None:
         return None
     u_min = own_min if own_min is not None else scn_min

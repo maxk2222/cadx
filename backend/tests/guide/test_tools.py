@@ -229,9 +229,7 @@ def test_resolve_required_uses_canonical_chain() -> None:
         guide_assets=[],
         executor=None,
     )
-    sess._aliases_store = {
-        "adapter dn22 auf dn15 innengewinde muffe": "adapter_dn22_dn15"
-    }
+    sess._aliases_store = {"adapter dn22 auf dn15 innengewinde muffe": "adapter_dn22_dn15"}
     assert part_tools._resolve_required(sess, "Adapter DN22, Innengewinde/Muffe") == (
         "adapter_dn22_dn15"
     )
@@ -269,9 +267,7 @@ def test_resolve_required_repeated_connector_is_discriminating() -> None:
         guide_assets=[],
         executor=None,
     )
-    sess._aliases_store = {
-        "adapter dn22 auf dn15 innengewinde muffe": "adapter_dn22_dn15"
-    }
+    sess._aliases_store = {"adapter dn22 auf dn15 innengewinde muffe": "adapter_dn22_dn15"}
     # the repeated connector: 'muffe' twice cannot live inside a name
     # whose second connector is 'spitzende'
     assert part_tools._resolve_required(sess, "Rohrbogen DN22, Muffe auf Muffe") is None
@@ -304,9 +300,7 @@ def test_rename_required_name_rewrites_plan() -> None:
             text="t",
             display_text="d",
             required_parts=["Muffe auf Muffe"],
-            sub_steps=[
-                GuideSubStep(action="place", part="Muffe auf Muffe", target="Rohr DN22")
-            ],
+            sub_steps=[GuideSubStep(action="place", part="Muffe auf Muffe", target="Rohr DN22")],
         )
     )
     sess = GuideToolSession(
@@ -464,7 +458,9 @@ def test_preassembly_places_deterministically() -> None:
             text="Plug einstecken",
             display_text="d",
             required_parts=["Plug"],
-            sub_steps=[GuideSubStep(action="attach", part="Plug", target="Base, linke obere Seite")],
+            sub_steps=[
+                GuideSubStep(action="attach", part="Plug", target="Base, linke obere Seite")
+            ],
         ),
     ]
     sess = GuideToolSession(
@@ -534,9 +530,14 @@ def test_emit_assembly_artifacts_empty(tmp_path) -> None:
     from kiara import storage
     from kiara.guide.guide_runner import _emit_assembly_artifacts
 
-    assert asyncio.run(
-        _emit_assembly_artifacts(GuideState(), storage.data_root() / "tmp_test_emit2", executor=None)
-    ) == {}
+    assert (
+        asyncio.run(
+            _emit_assembly_artifacts(
+                GuideState(), storage.data_root() / "tmp_test_emit2", executor=None
+            )
+        )
+        == {}
+    )
 
 
 def test_preassembly_pairs_symmetric_targets_1to1() -> None:
@@ -607,8 +608,13 @@ def test_add_arrow_resolves_forgiving_ids() -> None:
         AssemblyInstance(instance_id="pipe_l70#1", part_id="pipe_l70", placed_in_step=2)
     )
     sess = GuideToolSession(
-        ctx, mission="annotate", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,  # type: ignore[arg-type]
+        ctx,
+        mission="annotate",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,  # type: ignore[arg-type]
     )
     for pid in ("pipe_l70#1", "Rohr DN22", "pipe_l70"):
         res = asyncio.run(add_arrow(sess, {"step": "step 2", "part_id": pid, "direction": "down"}))
@@ -649,8 +655,13 @@ def test_add_text_defaults_and_explicit_position() -> None:
         )
     )
     sess = GuideToolSession(
-        ctx, mission="annotate", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,  # type: ignore[arg-type]
+        ctx,
+        mission="annotate",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,  # type: ignore[arg-type]
     )
     res = asyncio.run(add_text(sess, {"step": 2, "text": "beide Seiten", "part_id": "pipe_l70#1"}))
     assert res["ok"] is True
@@ -660,9 +671,7 @@ def test_add_text_defaults_and_explicit_position() -> None:
     # sits on the bbox centre → degenerate radial → front (+Y), exits the
     # silhouette at y=60 → y=60+40, z=70+60
     assert ann["position"] == [50.0, 100.0, 130.0]
-    res = asyncio.run(
-        add_text(sess, {"step": 2, "text": "oben", "position": [1, 2, 3]})
-    )
+    res = asyncio.run(add_text(sess, {"step": 2, "text": "oben", "position": [1, 2, 3]}))
     assert res["ok"] is True and state.annotations[-1]["position"] == [1.0, 2.0, 3.0]
     res = asyncio.run(add_text(sess, {"step": 2, "text": "frei"}))
     assert res["ok"] is True and state.annotations[-1]["position"] == [50.0, 100.0, 130.0]
@@ -686,33 +695,48 @@ def test_add_text_pushes_off_center_radially() -> None:
     state = GuideState()
     state.parts.append(
         GuidePart(
-            id="base", name="Base", mesh_path="/tmp/a.glb",
-            bbox_min=[-50, -50, 0], bbox_max=[50, 50, 20],
+            id="base",
+            name="Base",
+            mesh_path="/tmp/a.glb",
+            bbox_min=[-50, -50, 0],
+            bbox_max=[50, 50, 20],
         )
     )
     state.parts.append(
         GuidePart(
-            id="knob", name="Knob", mesh_path="/tmp/b.glb",
-            bbox_min=[-10, -10, 0], bbox_max=[10, 10, 10],
+            id="knob",
+            name="Knob",
+            mesh_path="/tmp/b.glb",
+            bbox_min=[-10, -10, 0],
+            bbox_max=[10, 10, 10],
         )
     )
     state.steps.append(GuideStep(number=1, text="t", display_text="d"))
     state.assembly.instances.append(
         AssemblyInstance(
-            instance_id="base#1", part_id="base", placed_in_step=1,
+            instance_id="base#1",
+            part_id="base",
+            placed_in_step=1,
             transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
         )
     )
     # knob sits at +X edge of the base plate: world bbox x 40..60
     state.assembly.instances.append(
         AssemblyInstance(
-            instance_id="knob#1", part_id="knob", placed_in_step=1,
+            instance_id="knob#1",
+            part_id="knob",
+            placed_in_step=1,
             transform=[[1, 0, 0, 50], [0, 1, 0, 0], [0, 0, 1, 20], [0, 0, 0, 1]],
         )
     )
     sess = GuideToolSession(
-        ctx, mission="annotate", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,  # type: ignore[arg-type]
+        ctx,
+        mission="annotate",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,  # type: ignore[arg-type]
     )
     res = asyncio.run(add_text(sess, {"step": 1, "text": "festziehen", "part_id": "knob#1"}))
     assert res["ok"] is True
@@ -742,17 +766,33 @@ def test_resolve_asset_rescues_hallucinated_uuid() -> None:
 
     assets = [
         {"id": "aaa-1", "filename": "Casing.glb", "kind": "cad", "path": "/x/Casing.glb"},
-        {"id": "bbb-2", "filename": "Adapter_rn22_internal_thread_to_plain.glb",
-         "kind": "cad", "path": "/x/Adapter_rn22_internal_thread_to_plain.glb"},
-        {"id": "ccc-3", "filename": "Elbow_90deg_RN22_socket_to_spigot.glb",
-         "kind": "cad", "path": "/x/Elbow_90deg_RN22_socket_to_spigot.glb"},
-        {"id": "ddd-4", "filename": "Elbow_90deg_RN22_soket_to_socket.glb",
-         "kind": "cad", "path": "/x/Elbow_90deg_RN22_soket_to_socket.glb"},
+        {
+            "id": "bbb-2",
+            "filename": "Adapter_rn22_internal_thread_to_plain.glb",
+            "kind": "cad",
+            "path": "/x/Adapter_rn22_internal_thread_to_plain.glb",
+        },
+        {
+            "id": "ccc-3",
+            "filename": "Elbow_90deg_RN22_socket_to_spigot.glb",
+            "kind": "cad",
+            "path": "/x/Elbow_90deg_RN22_socket_to_spigot.glb",
+        },
+        {
+            "id": "ddd-4",
+            "filename": "Elbow_90deg_RN22_soket_to_socket.glb",
+            "kind": "cad",
+            "path": "/x/Elbow_90deg_RN22_soket_to_socket.glb",
+        },
     ]
     sess = GuideToolSession(
-        MagicMock(), mission="parts", state=GuideState(), state_dir="/tmp/x",
+        MagicMock(),
+        mission="parts",
+        state=GuideState(),
+        state_dir="/tmp/x",
         project_id=None,  # type: ignore[arg-type]
-        guide_assets=assets, executor=None,
+        guide_assets=assets,
+        executor=None,
     )
     # exact id still wins
     assert _resolve_asset(sess, "aaa-1", part_id="x", name="y")["id"] == "aaa-1"
@@ -760,15 +800,22 @@ def test_resolve_asset_rescues_hallucinated_uuid() -> None:
     assert _resolve_asset(sess, "Casing.glb", part_id="c", name="Casing")["id"] == "aaa-1"
     # hallucinated uuid + descriptive part fields → unambiguous filename match
     got = _resolve_asset(
-        sess, "4f636566-9525-4d99-865a-9364d449219b",
-        part_id="adapter_rn22_ig_plain", name="Adapter DN22, Innengewinde/Muffe",
+        sess,
+        "4f636566-9525-4d99-865a-9364d449219b",
+        part_id="adapter_rn22_ig_plain",
+        name="Adapter DN22, Innengewinde/Muffe",
     )
     assert got and got["id"] == "bbb-2"
     # ambiguous part fields (generic elbow name matches both) stay an error
-    assert _resolve_asset(
-        sess, "deadbeef-0000-1111-2222-333344445555",
-        part_id="bogen", name="Rohrbogen",
-    ) is None
+    assert (
+        _resolve_asset(
+            sess,
+            "deadbeef-0000-1111-2222-333344445555",
+            part_id="bogen",
+            name="Rohrbogen",
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -778,14 +825,16 @@ async def test_image_lookup_circuit_breaker() -> None:
     from kiara.guide.session import _IMAGE_FAIL_CAP
 
     sess = GuideToolSession(
-        MagicMock(), mission="review", state=GuideState(), state_dir="/tmp/x",
+        MagicMock(),
+        mission="review",
+        state=GuideState(),
+        state_dir="/tmp/x",
         project_id=None,  # type: ignore[arg-type]
-        guide_assets=[], executor=None,
+        guide_assets=[],
+        executor=None,
     )
     for _ in range(_IMAGE_FAIL_CAP):
-        res = await sess._dispatch(
-            "get_figure_image", {"page": 99, "figure_index": 99}
-        )
+        res = await sess._dispatch("get_figure_image", {"page": 99, "figure_index": 99})
         assert res["ok"] is False
     assert sess._bad_image_calls == _IMAGE_FAIL_CAP
     res = await sess._dispatch("get_figure_image", {"page": 99, "figure_index": 99})
@@ -831,7 +880,8 @@ async def test_solve_attachment_empty_ports_names_fix() -> None:
     ]
     state.assembly.instances = [
         AssemblyInstance(
-            instance_id="elbow#1", part_id="elbow",
+            instance_id="elbow#1",
+            part_id="elbow",
             transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
         )
     ]
@@ -865,8 +915,12 @@ def test_register_duplicate_part_id_upserts_quantity() -> None:
     state = GuideState()
     state.parts.append(GuidePart(id="pipe", name="Rohr", asset_id="a1"))
     sess = GuideToolSession(
-        ctx, mission="parts", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[{"id": "a1", "filename": "pipe.glb", "path": "/nope/pipe.glb"}],
+        ctx,
+        mission="parts",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[{"id": "a1", "filename": "pipe.glb", "path": "/nope/pipe.glb"}],
         executor=None,
     )
     r = asyncio.run(
@@ -893,14 +947,16 @@ def test_register_duplicate_asset_auto_aliases() -> None:
     state = GuideState()
     state.parts.append(GuidePart(id="pipe_l70", name="Rohr DN22, l = 70 mm", asset_id="a1"))
     sess = GuideToolSession(
-        ctx, mission="parts", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[{"id": "a1", "filename": "pipe.glb", "path": "/nope/pipe.glb"}],
+        ctx,
+        mission="parts",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[{"id": "a1", "filename": "pipe.glb", "path": "/nope/pipe.glb"}],
         executor=None,
     )
     r = asyncio.run(
-        register_uploaded_part(
-            sess, {"part_id": "rohr_70", "name": "Rohr 70mm", "asset_id": "a1"}
-        )
+        register_uploaded_part(sess, {"part_id": "rohr_70", "name": "Rohr 70mm", "asset_id": "a1"})
     )
     assert r["ok"] and r["aliased_to"] == "pipe_l70" and "Rohr 70mm" in r["aliases_added"], r
     assert len(state.parts) == 1  # no duplicate part row
@@ -926,14 +982,21 @@ def test_place_instance_respects_quantity() -> None:
     for n in (1, 2):  # the plan needs 2 copies; the kit ships 1
         state.steps.append(
             GuideStep(
-                number=n, text="t", display_text="d",
+                number=n,
+                text="t",
+                display_text="d",
                 required_parts=["Bogen"],
                 sub_steps=[{"action": "attach", "part": "Bogen", "target": ""}],
             )
         )
     sess = GuideToolSession(
-        ctx, mission="assembly", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="assembly",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     cand = {"transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]}
     sess._preview_cache["c1"] = dict(cand)
@@ -942,9 +1005,7 @@ def test_place_instance_respects_quantity() -> None:
     assert r1["ok"], r1
     # step 2 legitimately needs a copy — but the kit's single elbow is
     # already placed, so the kit bound fires before any step quota
-    r2 = asyncio.run(
-        place_instance(sess, {"part_id": "elbow", "candidate_id": "c2", "step": 2})
-    )
+    r2 = asyncio.run(place_instance(sess, {"part_id": "elbow", "candidate_id": "c2", "step": 2}))
     assert r2["ok"] is False and "ships only 1x" in r2["error"], r2
 
 
@@ -968,28 +1029,39 @@ def test_place_instance_premount_lives_outside_kit_bound() -> None:
     for n in (1, 2):
         state.assembly.instances.append(
             AssemblyInstance(
-                part_id="adapter", instance_id=f"adapter#{n}",
+                part_id="adapter",
+                instance_id=f"adapter#{n}",
                 transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
-                placed_in_step=n, substep_idx=0,
+                placed_in_step=n,
+                substep_idx=0,
             )
         )
         state.steps.append(
             GuideStep(
-                number=n, text="t", display_text="d",
+                number=n,
+                text="t",
+                display_text="d",
                 required_parts=["Adapter DN22"],
                 sub_steps=[{"action": "attach", "part": "Adapter DN22", "target": ""}],
             )
         )
     state.steps.append(
         GuideStep(
-            number=5, text="t", display_text="d",
+            number=5,
+            text="t",
+            display_text="d",
             required_parts=["Bogen"],
             sub_steps=[{"action": "insert", "part": "Bogen", "target": "vormontierter Adapter"}],
         )
     )
     sess = GuideToolSession(
-        ctx, mission="assembly", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="assembly",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     tf = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, -500, 1]]
     sess._preview_cache["pm1"] = {"transform": tf, "collision_free": True}
@@ -997,18 +1069,34 @@ def test_place_instance_premount_lives_outside_kit_bound() -> None:
     sess._preview_cache["pm3"] = {"transform": tf, "collision_free": True}
     sess._premount_quota = {"adapter": 2}
     for cid, want_no in (("pm1", 3), ("pm2", 4)):
-        r = asyncio.run(place_instance(sess, {
-            "part_id": "adapter", "candidate_id": cid, "step": 5,
-            "premount": True, "_premount_task": True,
-        }))
+        r = asyncio.run(
+            place_instance(
+                sess,
+                {
+                    "part_id": "adapter",
+                    "candidate_id": cid,
+                    "step": 5,
+                    "premount": True,
+                    "_premount_task": True,
+                },
+            )
+        )
         assert r["ok"], r
         inst = sess.state.assembly.instances[-1]
         assert inst.premounted and inst.instance_id == f"adapter#{want_no}"
     # the premount quota itself stays a hard bound
-    r3 = asyncio.run(place_instance(sess, {
-        "part_id": "adapter", "candidate_id": "pm3", "step": 5,
-        "premount": True, "_premount_task": True,
-    }))
+    r3 = asyncio.run(
+        place_instance(
+            sess,
+            {
+                "part_id": "adapter",
+                "candidate_id": "pm3",
+                "step": 5,
+                "premount": True,
+                "_premount_task": True,
+            },
+        )
+    )
     assert r3["ok"] is False and "premounted" in r3["error"], r3
 
 
@@ -1031,27 +1119,44 @@ def test_kit_replacement_ignores_premounted_instances() -> None:
     for n, prem in ((2, False), (3, True), (4, True)):
         state.assembly.instances.append(
             AssemblyInstance(
-                part_id="adapter", instance_id=f"adapter#{n}",
+                part_id="adapter",
+                instance_id=f"adapter#{n}",
                 transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
-                placed_in_step=n, substep_idx=0, premounted=prem,
+                placed_in_step=n,
+                substep_idx=0,
+                premounted=prem,
             )
         )
     state.steps.append(
         GuideStep(
-            number=1, text="t", display_text="d",
+            number=1,
+            text="t",
+            display_text="d",
             required_parts=["Adapter DN22"],
             sub_steps=[{"action": "attach", "part": "Adapter DN22", "target": ""}],
         )
     )
     sess = GuideToolSession(
-        ctx, mission="assembly", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="assembly",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     tf = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, -500, 1]]
     sess._preview_cache["k1"] = {"transform": tf, "collision_free": True}
-    r = asyncio.run(place_instance(sess, {
-        "part_id": "adapter", "candidate_id": "k1", "step": 1,
-    }))
+    r = asyncio.run(
+        place_instance(
+            sess,
+            {
+                "part_id": "adapter",
+                "candidate_id": "k1",
+                "step": 1,
+            },
+        )
+    )
     assert r["ok"], r
 
 
@@ -1076,21 +1181,35 @@ def test_geometry_audit_survives_stale_joint_refs() -> None:
     for iid, pid in (("casing#1", "casing"), ("adapter#2", "adapter")):
         state.assembly.instances.append(
             AssemblyInstance(
-                part_id=pid, instance_id=iid,
+                part_id=pid,
+                instance_id=iid,
                 transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
             )
         )
     state.assembly.joints += [
-        {"moving_instance": "adapter#2", "fixed_instance": "casing#1",
-         "moving_port": "rim_0", "fixed_port": "rim_0"},
+        {
+            "moving_instance": "adapter#2",
+            "fixed_instance": "casing#1",
+            "moving_port": "rim_0",
+            "fixed_port": "rim_0",
+        },
         # stale edge: a partner's partner onto the torn-down adapter#1 —
         # it lands in chain2 and boxes['adapter#1'] raised KeyError
-        {"moving_instance": "adapter#2", "fixed_instance": "adapter#1",
-         "moving_port": "rim_1", "fixed_port": "rim_1"},
+        {
+            "moving_instance": "adapter#2",
+            "fixed_instance": "adapter#1",
+            "moving_port": "rim_1",
+            "fixed_port": "rim_1",
+        },
     ]
     sess = GuideToolSession(
-        ctx, mission="assembly", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="assembly",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     audit = joint_geometry_audit(sess)
     assert isinstance(audit, dict)  # no KeyError on the stale id
@@ -1117,37 +1236,50 @@ def test_place_instance_rejects_candidate_on_wrong_target() -> None:
     ]
     state.assembly.instances.append(
         AssemblyInstance(
-            part_id="adapter", instance_id="adapter#1",
+            part_id="adapter",
+            instance_id="adapter#1",
             transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
-            placed_in_step=1, substep_idx=0,
+            placed_in_step=1,
+            substep_idx=0,
         )
     )
     state.steps.append(
         GuideStep(
-            number=2, text="t", display_text="d",
+            number=2,
+            text="t",
+            display_text="d",
             required_parts=["Rohr 70"],
             sub_steps=[{"action": "insert", "part": "Rohr 70", "target": "Adapter DN22"}],
         )
     )
     sess = GuideToolSession(
-        ctx, mission="assembly", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="assembly",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     tf = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
     # candidate mates pipe→casing (wrong: plan wants adapter)
     sess._preview_cache["bad"] = {
-        "transform": tf, "moving_port": "p_out", "fixed_port": "rim_0",
-        "fixed_part": "casing", "fixed_instance": "casing#1",
+        "transform": tf,
+        "moving_port": "p_out",
+        "fixed_port": "rim_0",
+        "fixed_part": "casing",
+        "fixed_instance": "casing#1",
     }
-    r_bad = asyncio.run(
-        place_instance(sess, {"part_id": "pipe", "candidate_id": "bad", "step": 2})
-    )
+    r_bad = asyncio.run(place_instance(sess, {"part_id": "pipe", "candidate_id": "bad", "step": 2}))
     assert r_bad["ok"] is False and "requires target" in r_bad["error"], r_bad
     assert "adapter" in r_bad["error"]
     # same candidate shape but mating pipe→adapter passes the target check
     sess._preview_cache["good"] = {
-        "transform": tf, "moving_port": "p_out", "fixed_port": "sock",
-        "fixed_part": "adapter", "fixed_instance": "adapter#1",
+        "transform": tf,
+        "moving_port": "p_out",
+        "fixed_port": "sock",
+        "fixed_part": "adapter",
+        "fixed_instance": "adapter#1",
     }
     r_good = asyncio.run(
         place_instance(sess, {"part_id": "pipe", "candidate_id": "good", "step": 2})
@@ -1174,26 +1306,36 @@ def test_place_instance_skips_target_check_for_env_targets() -> None:
     ]
     state.steps.append(
         GuideStep(
-            number=1, text="t", display_text="d",
+            number=1,
+            text="t",
+            display_text="d",
             required_parts=["Adapter DN22"],
-            sub_steps=[{
-                "action": "fasten", "part": "Adapter DN22",
-                "target": "linkes oberes Anschlussrohr",
-            }],
+            sub_steps=[
+                {
+                    "action": "fasten",
+                    "part": "Adapter DN22",
+                    "target": "linkes oberes Anschlussrohr",
+                }
+            ],
         )
     )
     sess = GuideToolSession(
-        ctx, mission="assembly", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="assembly",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     sess._preview_cache["c"] = {
         "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
-        "moving_port": "thr", "fixed_port": "rim_0",
-        "fixed_part": "casing", "fixed_instance": "casing#1",
+        "moving_port": "thr",
+        "fixed_port": "rim_0",
+        "fixed_part": "casing",
+        "fixed_instance": "casing#1",
     }
-    r = asyncio.run(
-        place_instance(sess, {"part_id": "adapter", "candidate_id": "c", "step": 1})
-    )
+    r = asyncio.run(place_instance(sess, {"part_id": "adapter", "candidate_id": "c", "step": 1}))
     assert r["ok"], r
 
 
@@ -1212,23 +1354,22 @@ def test_alias_part_rejects_contradictory_size_and_category() -> None:
     state = GuideState()
     state.parts.append(GuidePart(id="rohr_70", name="Rohr DN22, l = 70 mm"))
     sess = GuideToolSession(
-        ctx, mission="parts", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="parts",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     # different length marker → reject
-    r = asyncio.run(
-        alias_part(sess, {"part_id": "rohr_70", "alias": "Rohr DN22, l = 500 mm"})
-    )
+    r = asyncio.run(alias_part(sess, {"part_id": "rohr_70", "alias": "Rohr DN22, l = 500 mm"}))
     assert r["ok"] is False and "size" in r["error"], r
     # elbow name onto a pipe part → reject
-    r2 = asyncio.run(
-        alias_part(sess, {"part_id": "rohr_70", "alias": "Rohrbogen DN22 Muffe"})
-    )
+    r2 = asyncio.run(alias_part(sess, {"part_id": "rohr_70", "alias": "Rohrbogen DN22 Muffe"}))
     assert r2["ok"] is False and "elbow" in r2["error"], r2
     # same-size same-cat rename → allowed
-    r3 = asyncio.run(
-        alias_part(sess, {"part_id": "rohr_70", "alias": "kurzes Rohr DN22"})
-    )
+    r3 = asyncio.run(alias_part(sess, {"part_id": "rohr_70", "alias": "kurzes Rohr DN22"}))
     assert r3["ok"], r3
 
 
@@ -1277,8 +1418,13 @@ def test_place_instance_rejects_buried_candidate() -> None:
         )
     )
     sess = GuideToolSession(
-        ctx, mission="assembly", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="assembly",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     # candidate mated to the adapter (partner excluded from burial counting)
     # but the pipe AABB lies entirely INSIDE the casing box
@@ -1290,9 +1436,7 @@ def test_place_instance_rejects_buried_candidate() -> None:
         "fixed_part": "adapter",
         "fixed_instance": "adapter#1",
     }
-    r = asyncio.run(
-        place_instance(sess, {"part_id": "pipe", "candidate_id": "cb", "step": 1})
-    )
+    r = asyncio.run(place_instance(sess, {"part_id": "pipe", "candidate_id": "cb", "step": 1}))
     assert r["ok"] is False and "buries" in r["error"] and "casing#1" in r["error"], r
     # a candidate whose body stays outside passes the gate
     sess._preview_cache["cg"] = {
@@ -1303,9 +1447,7 @@ def test_place_instance_rejects_buried_candidate() -> None:
         "fixed_part": "adapter",
         "fixed_instance": "adapter#1",
     }
-    r2 = asyncio.run(
-        place_instance(sess, {"part_id": "pipe", "candidate_id": "cg", "step": 1})
-    )
+    r2 = asyncio.run(place_instance(sess, {"part_id": "pipe", "candidate_id": "cg", "step": 1}))
     assert r2["ok"], r2
 
 
@@ -1327,8 +1469,13 @@ def test_create_step_rejects_duplicate_title() -> None:
         GuideStep(number=1, title="Adapter links schrauben", text="t", display_text="d")
     )
     sess = GuideToolSession(
-        ctx, mission="steps", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="steps",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     r = asyncio.run(
         create_step(
@@ -1394,8 +1541,13 @@ def test_place_instance_rejects_swallowing_candidate() -> None:
         )
     )
     sess = GuideToolSession(
-        ctx, mission="assembly", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="assembly",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     # elbow candidate mated to the casing but its box covers adapter#1 fully
     sess._preview_cache["sw"] = {
@@ -1406,9 +1558,7 @@ def test_place_instance_rejects_swallowing_candidate() -> None:
         "fixed_part": "casing",
         "fixed_instance": "casing#1",
     }
-    r = asyncio.run(
-        place_instance(sess, {"part_id": "elbow", "candidate_id": "sw", "step": 1})
-    )
+    r = asyncio.run(place_instance(sess, {"part_id": "elbow", "candidate_id": "sw", "step": 1}))
     assert r["ok"] is False and "lands on top of" in r["error"], r
 
 
@@ -1435,8 +1585,13 @@ def test_create_steps_upserts_existing_numbers() -> None:
     )
     state.steps.append(st)
     sess = GuideToolSession(
-        ctx, mission="steps", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="steps",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     r = asyncio.run(
         create_steps(
@@ -1448,9 +1603,7 @@ def test_create_steps_upserts_existing_numbers() -> None:
                         "title": "Adapter links",
                         "text": "new text body here",
                         "display_text": "new display",
-                        "sub_steps": [
-                            {"action": "insert", "part": "Rohr", "target": "Adapter"}
-                        ],
+                        "sub_steps": [{"action": "insert", "part": "Rohr", "target": "Adapter"}],
                     },
                     {
                         "number": 2,
@@ -1492,10 +1645,16 @@ def test_generate_missing_part_rejects_premounted() -> None:
         executor=None,
     )
     for args in (
-        {"part_id": "anschlussrohr", "name": "Anschlussrohr (vormontiert)",
-         "description": "straight pipe stub DN22 welded to the casing"},
-        {"part_id": "verkleidung", "name": "Verkleidung",
-         "description": "housing cover, premounted on the heat pump"},
+        {
+            "part_id": "anschlussrohr",
+            "name": "Anschlussrohr (vormontiert)",
+            "description": "straight pipe stub DN22 welded to the casing",
+        },
+        {
+            "part_id": "verkleidung",
+            "name": "Verkleidung",
+            "description": "housing cover, premounted on the heat pump",
+        },
     ):
         r = asyncio.run(generate_missing_part(sess, args))
         assert r["ok"] is False and "premounted" in r["error"], r
@@ -1593,9 +1752,7 @@ def test_write_streak_breaker() -> None:
     r = asyncio.run(sess._dispatch("update_sub_step", dict(base)))
     assert r["ok"] is False and not r.get("_streak_exempt"), r
     # a different entity is unaffected
-    r = asyncio.run(
-        sess._dispatch("update_sub_step", {"step": "12", "index": "1", "text": "v"})
-    )
+    r = asyncio.run(sess._dispatch("update_sub_step", {"step": "12", "index": "1", "text": "v"}))
     assert r["ok"], r
 
 
@@ -1641,12 +1798,18 @@ def test_write_streak_breaker_entity_churn() -> None:
         assert r["ok"], (n, r)
         if n >= 2:
             assert "warning" in r, (n, r)
-    r = asyncio.run(sess._dispatch("update_step", {"number": "10", "text": "v5", "display_text": "d5"}))
+    r = asyncio.run(
+        sess._dispatch("update_step", {"number": "10", "text": "v5", "display_text": "d5"})
+    )
     assert r["ok"] is False and r["_streak_exempt"] and "stored content" in r["error"], r
     for _ in range(3):
-        r = asyncio.run(sess._dispatch("update_step", {"number": "10", "text": "vx", "display_text": "dx"}))
+        r = asyncio.run(
+            sess._dispatch("update_step", {"number": "10", "text": "vx", "display_text": "dx"})
+        )
         assert r["ok"] is False and r["_streak_exempt"], r
-    r = asyncio.run(sess._dispatch("update_step", {"number": "10", "text": "vx", "display_text": "dx"}))
+    r = asyncio.run(
+        sess._dispatch("update_step", {"number": "10", "text": "vx", "display_text": "dx"})
+    )
     assert r["ok"] is False and not r.get("_streak_exempt"), r
 
 
@@ -1678,13 +1841,9 @@ def test_write_streak_counts_successes_only() -> None:
         executor=None,
     )
     for _ in range(8):
-        r = asyncio.run(
-            sess._dispatch("update_sub_step", {"step": "1", "index": "9", "text": "x"})
-        )
+        r = asyncio.run(sess._dispatch("update_sub_step", {"step": "1", "index": "9", "text": "x"}))
         assert r["ok"] is False, r  # index out of range — never reaches the streak
-    r = asyncio.run(
-        sess._dispatch("update_sub_step", {"step": "1", "index": "0", "text": "ok"})
-    )
+    r = asyncio.run(sess._dispatch("update_sub_step", {"step": "1", "index": "0", "text": "ok"}))
     assert r["ok"], r
 
 
@@ -1760,9 +1919,7 @@ def test_lint_cycles_persisted(tmp_path) -> None:
             title="x",
             text="x",
             action_type="assembly",
-            sub_steps=[
-                GuideSubStep(action="attach", part="Adapter", target="Rohr DN22")
-            ],
+            sub_steps=[GuideSubStep(action="attach", part="Adapter", target="Rohr DN22")],
         ),
         GuideStep(
             number=3,
@@ -1799,33 +1956,36 @@ def test_alias_discriminativity_gate() -> None:
         ("pipe_l70", "Rohr DN22, l = 70 mm", "Pipe_l70_mm.glb"),
     ]
     # generic compound → blocked
-    hit = _name_part_conflict(
-        "Anschlussrohr", "Rohr DN22, l = 500 mm", "pipe_l500", sibs
-    )
+    hit = _name_part_conflict("Anschlussrohr", "Rohr DN22, l = 500 mm", "pipe_l500", sibs)
     assert hit and "generic" in hit
     # qualified alias carries the discriminator → allowed
-    assert _name_part_conflict(
-        "oberes Anschlussrohr l=70", "Rohr DN22, l = 70 mm", "pipe_l70", sibs
-    ) is None
+    assert (
+        _name_part_conflict("oberes Anschlussrohr l=70", "Rohr DN22, l = 70 mm", "pipe_l70", sibs)
+        is None
+    )
     # manual-side feature names discriminate too — 'Muffe auf Spitzende'
     # is the BOM's own name for the spigot elbow
     esibs = [
         ("elbow_io", "Rohrbogen DN22, 1x aussen 1x innen", "Elbow_RN22_socket_to_spigot.glb"),
         ("elbow_oo", "Rohrbogen DN22, 2x aussen", "Elbow_RN22_socket_to_socket.glb"),
     ]
-    assert _name_part_conflict(
-        "Rohrbogen DN 22, Muffe auf Spitzende",
-        "Rohrbogen DN22, 1x aussen 1x innen",
-        "elbow_io",
-        esibs,
-    ) is None
-    assert _name_part_conflict(
-        "Rohrbogen", "Rohrbogen DN22, 1x aussen 1x innen", "elbow_io", esibs
+    assert (
+        _name_part_conflict(
+            "Rohrbogen DN 22, Muffe auf Spitzende",
+            "Rohrbogen DN22, 1x aussen 1x innen",
+            "elbow_io",
+            esibs,
+        )
+        is None
     )
+    assert _name_part_conflict("Rohrbogen", "Rohrbogen DN22, 1x aussen 1x innen", "elbow_io", esibs)
     # single-part category → no gate
-    assert _name_part_conflict(
-        "Verkleidung", "Gehäuse", "casing", [*sibs, ("casing", "Gehäuse", "C.glb")]
-    ) is None
+    assert (
+        _name_part_conflict(
+            "Verkleidung", "Gehäuse", "casing", [*sibs, ("casing", "Gehäuse", "C.glb")]
+        )
+        is None
+    )
 
 
 def test_sig_compound_rohr_is_pipe() -> None:
@@ -1898,35 +2058,50 @@ def test_declared_mates_audits_orient_substep_leg() -> None:
     ]
     state.steps.append(
         GuideStep(
-            number=8, text="t", display_text="d",
+            number=8,
+            text="t",
+            display_text="d",
             required_parts=["Rohrbogen DN22 2x aussen"],
             sub_steps=[
-                {"action": "insert", "part": "Rohrbogen DN22 2x aussen",
-                 "part_pid": "elbow_oo",
-                 "target": "oberes Ende des linken vertikalen Rohrs",
-                 "target_pid": "pipe_l500"},
-                {"action": "orient", "part": "Rohrbogen DN22 2x aussen",
-                 "part_pid": "elbow_oo",
-                 "target": "linkes oberes Rohr DN22 l=70",
-                 "target_pid": "pipe_l70"},
+                {
+                    "action": "insert",
+                    "part": "Rohrbogen DN22 2x aussen",
+                    "part_pid": "elbow_oo",
+                    "target": "oberes Ende des linken vertikalen Rohrs",
+                    "target_pid": "pipe_l500",
+                },
+                {
+                    "action": "orient",
+                    "part": "Rohrbogen DN22 2x aussen",
+                    "part_pid": "elbow_oo",
+                    "target": "linkes oberes Rohr DN22 l=70",
+                    "target_pid": "pipe_l70",
+                },
             ],
         )
     )
     state.assembly.instances += [
-        AssemblyInstance(instance_id="elbow_oo#1", part_id="elbow_oo",
-                         placed_in_step=8, substep_idx=0),
-        AssemblyInstance(instance_id="pipe_l500#1", part_id="pipe_l500",
-                         placed_in_step=7, substep_idx=0),
-        AssemblyInstance(instance_id="pipe_l70#1", part_id="pipe_l70",
-                         placed_in_step=3, substep_idx=0),
+        AssemblyInstance(
+            instance_id="elbow_oo#1", part_id="elbow_oo", placed_in_step=8, substep_idx=0
+        ),
+        AssemblyInstance(
+            instance_id="pipe_l500#1", part_id="pipe_l500", placed_in_step=7, substep_idx=0
+        ),
+        AssemblyInstance(
+            instance_id="pipe_l70#1", part_id="pipe_l70", placed_in_step=3, substep_idx=0
+        ),
     ]
     state.assembly.joints.append(
-        {"step": 8, "moving_instance": "elbow_oo#1",
-         "fixed_instance": "pipe_l500#1"}
+        {"step": 8, "moving_instance": "elbow_oo#1", "fixed_instance": "pipe_l500#1"}
     )
     sess = GuideToolSession(
-        ctx, mission="assembly", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="assembly",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     dm = _declared_mates(sess)
     miss = [m for m in dm["unfulfilled_mates"] if m["instance"] == "elbow_oo#1"]
@@ -1954,8 +2129,13 @@ def test_page_image_refetch_is_refused(tmp_path) -> None:
     ctx = MagicMock()
     ctx.runtime_settings = MagicMock(guide_image_budget=8)
     sess = GuideToolSession(
-        ctx, mission="steps", state=state, state_dir=str(tmp_path),
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="steps",
+        state=state,
+        state_dir=str(tmp_path),
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     first = sess._tool_get_page_image({"page": 1})
     assert first["ok"] is True and first.get("_images") == [str(img)]
@@ -1979,7 +2159,8 @@ def test_figure_image_refetch_is_refused(tmp_path) -> None:
         page_count=1,
         pages=[
             PageSummary(
-                page=1, image_path="",
+                page=1,
+                image_path="",
                 figures=[{"index": 1, "image_path": str(img)}],
             )
         ],
@@ -1987,8 +2168,13 @@ def test_figure_image_refetch_is_refused(tmp_path) -> None:
     ctx = MagicMock()
     ctx.runtime_settings = MagicMock(guide_image_budget=8)
     sess = GuideToolSession(
-        ctx, mission="steps", state=state, state_dir=str(tmp_path),
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="steps",
+        state=state,
+        state_dir=str(tmp_path),
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     first = sess._tool_get_figure_image({"page": 1, "index": 1})
     assert first["ok"] is True and first.get("_images") == [str(img)]
@@ -2019,14 +2205,26 @@ def test_error_suggestions_exclude_consumed_ports() -> None:
         bbox_max=[12, 12, 70],
         ports=[
             PortInfo(
-                name="end_0", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, -1],
-                radius=10.0, inner_radius=10.0, outer_radius=11.0,
-                depth=500.0, gender="female",
+                name="end_0",
+                kind="cylinder",
+                pos=[0, 0, 0],
+                axis=[0, 0, -1],
+                radius=10.0,
+                inner_radius=10.0,
+                outer_radius=11.0,
+                depth=500.0,
+                gender="female",
             ),
             PortInfo(
-                name="end_1", kind="cylinder", pos=[0, 0, 70], axis=[0, 0, 1],
-                radius=10.0, inner_radius=10.0, outer_radius=11.0,
-                depth=500.0, gender="female",
+                name="end_1",
+                kind="cylinder",
+                pos=[0, 0, 70],
+                axis=[0, 0, 1],
+                radius=10.0,
+                inner_radius=10.0,
+                outer_radius=11.0,
+                depth=500.0,
+                gender="female",
             ),
         ],
     )
@@ -2037,9 +2235,15 @@ def test_error_suggestions_exclude_consumed_ports() -> None:
         bbox_max=[20, 20, 20],
         ports=[
             PortInfo(
-                name="rim_2", kind="cylinder", pos=[0, 0, 0], axis=[0, 0, 1],
-                radius=9.9, inner_radius=9.885, outer_radius=10.984,
-                depth=12.0, gender="female",
+                name="rim_2",
+                kind="cylinder",
+                pos=[0, 0, 0],
+                axis=[0, 0, 1],
+                radius=9.9,
+                inner_radius=9.885,
+                outer_radius=10.984,
+                depth=12.0,
+                gender="female",
             ),
         ],
     )
@@ -2058,8 +2262,13 @@ def test_error_suggestions_exclude_consumed_ports() -> None:
         }
     )
     sess = GuideToolSession(
-        ctx, mission="assembly", state=state, state_dir="/tmp/x",
-        project_id=None, guide_assets=[], executor=None,
+        ctx,
+        mission="assembly",
+        state=state,
+        state_dir="/tmp/x",
+        project_id=None,
+        guide_assets=[],
+        executor=None,
     )
     assert _consumed_ports(sess, inst) == {"end_0"}
 

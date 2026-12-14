@@ -85,9 +85,7 @@ def test_rebind_guide_paths_repoints_module_constants(
     assert run_b / "global_assets" == mi.GLOBAL_ASSETS_DIR
 
 
-def test_repository_engine_rebinds_on_url_change(
-    tmp_path, monkeypatch, _restore_guide_globals
-):
+def test_repository_engine_rebinds_on_url_change(tmp_path, monkeypatch, _restore_guide_globals):
     """The sync repository engine must commit to the CURRENT DATABASE_URL —
     not stay bound to the first engine ever built in this process."""
     import kiara.guides.repository as repo

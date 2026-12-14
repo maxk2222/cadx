@@ -39,8 +39,12 @@ def _part(
     )
 
 
-def _cyl(name: str, pos: tuple[float, ...], axis: tuple[float, ...], gender: str = "female") -> PortInfo:
-    return PortInfo(name=name, kind="cylinder", pos=list(pos), axis=list(axis), radius=11.0, gender=gender)
+def _cyl(
+    name: str, pos: tuple[float, ...], axis: tuple[float, ...], gender: str = "female"
+) -> PortInfo:
+    return PortInfo(
+        name=name, kind="cylinder", pos=list(pos), axis=list(axis), radius=11.0, gender=gender
+    )
 
 
 def _sess(parts: list[GuidePart], assembly: AssemblyState | None = None) -> SimpleNamespace:
@@ -106,14 +110,10 @@ def test_routed_inside_engagement_and_content_stay_clean() -> None:
     flags = solver.routed_inside_instances(boxes, [("pcb#1", "pipe#1")], frac)
     assert flags == []
     # below the mesh threshold → no evidence, no flag
-    flags = solver.routed_inside_instances(
-        boxes, [("pipe#1", "elbow#1")], lambda h, p: 0.2
-    )
+    flags = solver.routed_inside_instances(boxes, [("pipe#1", "elbow#1")], lambda h, p: 0.2)
     assert flags == []
     # mesh probe cannot evaluate (None) → no evidence, never a violation
-    flags = solver.routed_inside_instances(
-        boxes, [("pipe#1", "elbow#1")], lambda h, p: None
-    )
+    flags = solver.routed_inside_instances(boxes, [("pipe#1", "elbow#1")], lambda h, p: None)
     assert flags == []
 
 

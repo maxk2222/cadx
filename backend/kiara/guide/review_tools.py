@@ -133,9 +133,7 @@ async def write_review_report(s: GuideToolSession, a: dict[str, Any]) -> dict[st
             if sev not in ("blocker", "warning", "note"):
                 sev = "note"
             if mission not in ("doc", "steps", "parts", "assembly", "build", "annotate"):
-                mission = (
-                    "build" if s.state.guide_mode == "blender" else "assembly"
-                )
+                mission = "build" if s.state.guide_mode == "blender" else "assembly"
             findings.append(
                 ReviewFinding(
                     severity=sev,

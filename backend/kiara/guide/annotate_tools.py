@@ -29,7 +29,9 @@ SCHEMAS: dict[str, dict[str, Any]] = {
             "direction": _s(
                 "fallback approach direction when the part has no joint: down|up|left|right|front|back|into|-x|+x|-y|+y|-z|+z"
             ),
-            "label": _s("optional short imperative phrase e.g. 'Adapter aufschrauben', never a bare verb"),
+            "label": _s(
+                "optional short imperative phrase e.g. 'Adapter aufschrauben', never a bare verb"
+            ),
         },
         ["step", "part_id", "direction"],
     ),
@@ -182,11 +184,7 @@ def _joint_arrow_evidence(
             return None, travel
         part = state.part_by_id(pid)
         port = next(
-            (
-                p
-                for p in (part.ports if part else [])
-                if p.name == j.get("moving_port")
-            ),
+            (p for p in (part.ports if part else []) if p.name == j.get("moving_port")),
             None,
         )
         mm = np.asarray(moving.transform, dtype=float).reshape(4, 4)
@@ -241,9 +239,7 @@ def _top_anchor(
         pid = _resolve_arrow_part(s, raw)
         part = s.state.part_by_id(pid) if pid else None
         if part is not None:
-            inst = next(
-                (i for i in _insts_of_part(s, part.id) if i.transform is not None), None
-            )
+            inst = next((i for i in _insts_of_part(s, part.id) if i.transform is not None), None)
     if inst is None or part is None or inst.transform is None:
         return None, part.id if part else None
     pid = inst.instance_id or inst.part_id  # leader lands on THIS instance

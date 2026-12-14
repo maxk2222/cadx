@@ -3,7 +3,6 @@ must leave every helper returning None so callers stay on Python paths."""
 
 from __future__ import annotations
 
-import importlib
 import os
 import subprocess
 import sys
@@ -15,7 +14,7 @@ trimesh = pytest.importorskip("trimesh")
 
 
 def test_per_kind_switches(monkeypatch):
-    kiara_native = pytest.importorskip("kiara_native")
+    pytest.importorskip("kiara_native")
     from kiara.cad import native
 
     monkeypatch.setenv("KIARA_NATIVE_GEOM", "0")
@@ -44,7 +43,7 @@ def test_master_switch_blocks_import():
 def test_helpers_degrade_without_native(monkeypatch):
     """Even with the module importable, helpers return None on bad input —
     callers must never see an exception escape the adapter."""
-    kiara_native = pytest.importorskip("kiara_native")
+    pytest.importorskip("kiara_native")
     from kiara.cad import native
 
     assert native.contains(None, np.zeros((1, 3))) is None
@@ -63,9 +62,7 @@ def test_module_absent_is_valid(tmp_path, monkeypatch):
         "print(native.native_enabled())"
     )
     env = {**os.environ, "PYTHONNOUSERSITE": "1"}
-    r = subprocess.run(
-        [sys.executable, "-c", code], capture_output=True, text=True, env=env
-    )
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env)
     # either native still resolves (installed) or the reload path works —
     # both are valid, what must NOT happen is a crash
     assert r.returncode == 0, r.stderr

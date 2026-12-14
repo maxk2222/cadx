@@ -69,10 +69,14 @@ def _check_abi(apk: Path, platform: str) -> None:
         raise PublishError(f"{apk} is not a readable APK: {exc}") from exc
     wanted = PLATFORM_ABI[platform]
     if not any(name.startswith(wanted) for name in names):
-        raise PublishError(f"{apk.name} has no {wanted} libraries, so it isn't a {PLATFORM_LABELS[platform]} build.")
+        raise PublishError(
+            f"{apk.name} has no {wanted} libraries, so it isn't a {PLATFORM_LABELS[platform]} build."
+        )
 
 
-def publish(platform: str, apk: Path, version_name: str, version_code: int, force: bool = False) -> dict[str, Any]:
+def publish(
+    platform: str, apk: Path, version_name: str, version_code: int, force: bool = False
+) -> dict[str, Any]:
     if platform not in PLATFORM_LABELS:
         raise PublishError(f"Unknown platform {platform!r}; use ml2 or quest.")
     if not version_name.strip():
@@ -95,10 +99,10 @@ def publish(platform: str, apk: Path, version_name: str, version_code: int, forc
         and not force
         and version_code <= current["versionCode"]
     ):
-            raise PublishError(
-                f"{platform} already has version code {current['versionCode']}; "
-                f"{version_code} isn't higher (use --force for a test)."
-            )
+        raise PublishError(
+            f"{platform} already has version code {current['versionCode']}; "
+            f"{version_code} isn't higher (use --force for a test)."
+        )
 
     final_name = f"KIARA_{PLATFORM_LABELS[platform]}_{version_name.strip()}.apk"
     if Path(final_name).name != final_name:
@@ -134,12 +138,16 @@ def publish(platform: str, apk: Path, version_name: str, version_code: int, forc
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Publish a KIARA headset build for the in-app updater.")
+    parser = argparse.ArgumentParser(
+        description="Publish a KIARA headset build for the in-app updater."
+    )
     parser.add_argument("--platform", required=True, choices=sorted(PLATFORM_LABELS))
     parser.add_argument("--apk", required=True, type=Path)
     parser.add_argument("--version-name", required=True)
     parser.add_argument("--version-code", required=True, type=int)
-    parser.add_argument("--force", action="store_true", help="allow a version code that isn't higher (tests only)")
+    parser.add_argument(
+        "--force", action="store_true", help="allow a version code that isn't higher (tests only)"
+    )
     args = parser.parse_args(argv)
 
     try:

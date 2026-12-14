@@ -920,7 +920,11 @@ def _cavity_void_mesh_sealed(domain: VoxelDomain, void: np.ndarray) -> bool:
         _locs, ray_idx, _tri = ray(origins, dirs, multiple_hits=True)
     except Exception:
         return False
-    hits = np.bincount(np.asarray(ray_idx, dtype=int), minlength=256) if len(ray_idx) else np.zeros(256, int)
+    hits = (
+        np.bincount(np.asarray(ray_idx, dtype=int), minlength=256)
+        if len(ray_idx)
+        else np.zeros(256, int)
+    )
     # a sealed cavity walls off EVERY direction — each ray crosses the shell
     # (>=2 surface hits). A real opening frees only its own small cone of
     # rays, so the gate must be near-perfect: allow only grazing/numerical
@@ -1017,10 +1021,7 @@ def region_cell_mask(  # noqa: C901
                 wall_grow = 2
         if not sealed.any():
             return np.zeros(domain.solid.shape, dtype=bool)
-        wall = (
-            ndimage.binary_dilation(sealed, structure=st, iterations=wall_grow)
-            & domain.solid
-        )
+        wall = ndimage.binary_dilation(sealed, structure=st, iterations=wall_grow) & domain.solid
         return _z_clip(domain, region, wall)
     if kind == "box":
         edge = region.diameter_mm or 4 * region.margin_mm
