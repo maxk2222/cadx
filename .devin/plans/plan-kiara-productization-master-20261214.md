@@ -571,3 +571,70 @@ nur User-Entscheide/externe Pakete wie im Register.
   Reload gegen den Test (genau so passiert, daisyrose lud mitten im vllm-
   Profiling und frass die GPU).
 - mesh hat KEINEN öffentlichen unload-endpoint — Eviction ist internes LRU.
+
+## Session 9 (2026-12-14) — Gründliches Gesamt-Audit der Plan-Implementierung
+
+Auftragsgemäß vollständige Verifikation aller Workstream-Claims gegen Code-
+Realität + Live-Produktion, nicht gegen den Fortschrittslog. Ergebnis: die
+substanzielle Implementierung bestätigt sich weitgehend — aber genau die
+Art von Befunden, für die man auditiert:
+
+### Gefunden + GEFIXT (alle live in Produktion verifiziert)
+
+1. **Produktiver Edge lief mit stale pre-hardening Binary** (Hauptbefund).
+   Die systemd-unit zeigte auf `%h/edge-build/...` (manuelle Kopie aus
+   Session 5), gebaut+deployed wurde aber in `~/cadx/edge` — killpg-
+   Härtung, vllm-lane, Parser-Probe fehlten alle im laufenden Prozess,
+   obwohl Session-8-Verifikation "active + tunnel connected" meldete.
+   Lektion: Prozesszustand ≠ Artefakt-Identität — Verifikation muss das
+   laufende Binary selbst prüfen (strings/exe-link). Root-cause-Fix: Unit
+   zeigt jetzt auf die cadx-Quelle (kein sync-Schritt mehr zum Vergessen),
+   EDGE_VLLM_BIN aktiv. Verifiziert: killpg+probe+vllm-env alle =1 im
+   laufenden Prozess.
+2. **mmproj-Pairing dir-global → komplette llama-lane in Produktion
+   kaputt** (`1a64aff9`). "Genau ein Projektor im dir" hängte
+   mmproj-BF16.gguf an JEDES Modell inkl. text-only qwen3-0.6b —
+   llama-server starb bei jedem Spawn ("failed to load multimodal
+   model"). Entstand vermutlich als die Vision-Weights später im dir
+   landeten; Tunnel funktionierte in Session 4/5 noch. Fix: per-Modell-
+   Pairing — Name-Affinität (dtype-Tokens tragen keine Modell-Evidenz),
+   1:1-dir-Fallback, sonst ehrlich nichts. 3 Regressionstests in exakt
+   der Produktions-Fehlergestalt. Live: 200 'Audit-tunnel-ok.' durch
+   den Tunnel, usage+cache-tokens korrekt.
+3. **Embeddings-Overclaim** (`f9d21aea`+followup): caps meldeten
+   embeddings:true, llama spawnte ohne --embeddings → 501. Probe+Flag
+   + --pooling last (llama-default 'none' ist nicht OAI-kompatibel).
+   Live: 200 mit 1024 dims. kiara nutzt embeddings aktuell nirgends —
+   theoretische Vertragsfläche, aber Overclaims verletzen die
+   Ehrlichkeitsregel.
+
+### Verifiziert bestanden (Auswahl)
+
+- Auth-Matrix live: 401 auf projects/settings/instructions ohne Login,
+  200 health/sync-health; argon2id-OWASP, sha256-server-sessions,
+  uniform-401, Enforcement sauber am include-Level (24/24 Router
+  abgedeckt), mcp-token-provisioning, cookie httponly+samesite=lax
+  deliberate. Alembic: 31 Migrationen single-head b9r0s1t2u3v4.
+- Mesh-Produktion: daisyrose loaded ctx=98304, autoload-env,
+  llm-children.json pgid-registry aktuell. Orphan-sweep validiert vor
+  dem Kill (leader + member-cmdline) — kein blind-killpg.
+- Tests alle grün: mesh 266+17skip, frontend 183/183, i18n-parity 10/10,
+  edge rust 6/6, contract 12+1skip, sync-parity 28/28.
+- Think-splitting: stream+nonstream Verdrahtung korrekt (adapter-
+  capability + enable_thinking=false-Exklusion).
+- Update/watcheog: compose-healing konservativ korrekt (down-stack
+  und ExitCode-0 werden nie resurrected).
+
+### Dokumentierte Abweichungen/Restbefunde (in open-items.md)
+
+- contract §8 management-surface (load/unload/weights/download/register)
+  im rust-edge nicht implementiert — catch-all proxied zum Child (404).
+  Funktional akzeptabel (kiara nutzt Tunnel nur für llm-ops), aber die
+  "drop-in-Ersatz"-Formulierung aus D2 stimmt so nicht vollständig.
+- docker-compose.override.yml auf kiara-dev: mechanisch unmögliches
+  Intent (compose merged port-Sequenzen — Weglassen entfernt kein
+  Mapping) + stale Kommentare; host-nginx läuft weiter (sudo-Item).
+- fake-adapter im prod-listing: kosmetisch, Selektion korrekt gegatet.
+- embeddings vllm-lane unverifiziert (vllm serve generative modelle —
+  pooling-Support versionsabhängig); kein Consumer existiert.
+- KIARA_SYNC_TOKEN weiterhin unset (User-Entscheidung Plan-Frage 4).

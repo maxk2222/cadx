@@ -208,3 +208,31 @@ reasoning, failure is visible not silent-corrupting.
   own cmdline contains the searched pattern kills the ssh shell itself.
   Mitigation that works: regex-trick `grep -E "879[8]"` (the pattern string
   itself doesn't contain the literal). Never use bare port/pattern matches.
+
+## audit session-9 residual items (2026-12-14)
+
+- **contract §8 management surface missing in rust edge** — the llm lifecycle
+  endpoints (`/v1/models/{id}/load|unload|weights|download`, `/register`)
+  fall through the catch-all to the child (404). kiara uses the tunnel only
+  for llm operations so nothing breaks, but the D2 "drop-in replacement"
+  formulation overstates completeness. Either implement or amend the
+  contract with an explicit rust-edge scope statement. Priority medium-low.
+- **docker-compose.override.yml drift on kiara-dev** — comments claim :80
+  dropped, but compose sequence-merging makes port removal-by-omission
+  impossible AND :80 is in fact bound + serving (nginx conflict apparently
+  resolved otherwise). Rewrite the override to reflect reality + resolve
+  the host-nginx question properly (sudo item, still open since session 3).
+- **fake adapter listed in production mesh** — cosmetic only (selection
+  gated on MESH_FAKE correctly); consider filtering fake adapters from
+  listings unless cfg.fake. Trivial.
+- **vllm-lane embeddings unverified** — vllm serve on generative models
+  exposes embeddings version-dependently; the edge caps claim covers what
+  the llama lane delivers. If a real embeddings consumer ever appears,
+  verify per-lane reality then. No consumer exists today.
+- **KIARA_SYNC_TOKEN unset on kiara-dev** — plan question 4 still awaits
+  the user decision; the AR app does not send tokens yet (Unity-side
+  rollout documented in docs/ar-app-integration-tasks.md).
+- **edge-build/ directory on kiara-dev** — stale pre-hardening binary copy
+  still exists at ~/edge-build; now unused after the unit fix. Can be
+  deleted (kept as evidence for now); install_service.sh should document
+  the single-source-of-truth deployment pattern.
