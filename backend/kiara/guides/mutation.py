@@ -23,6 +23,7 @@ A rejected precondition raises before step 4 — nothing mutates (§7a.6).
 
 from __future__ import annotations
 
+import shutil
 import logging
 import threading
 from collections.abc import Callable
@@ -314,9 +315,15 @@ def delete_guide(
 
         s.delete(row)
         try:
-            from kiara.guides.paths import guide_instruction_path
+            from kiara.guides.paths import guide_dir
 
-            guide_instruction_path(key).unlink(missing_ok=True)
+            # the whole guide tree goes — instruction json, media_index and
+            # every cad_models/images/videos/audio/hands file. The old
+            # suite only unlinked instruction.json and leaked the media
+            # tree on every delete (documented known bug there). Failure
+            # to clean files never rolls back the authoritative DB delete:
+            # orphaned files are a disk leak, not an inconsistency.
+            shutil.rmtree(guide_dir(key), ignore_errors=True)
         except Exception:
             pass
         return True
