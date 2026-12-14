@@ -225,6 +225,24 @@ async fn put_config(State(st): State<Arc<AppState>>, Json(body): Json<Value>) ->
 /// transparent streaming proxy to the supervised child. auto-load: the
 /// request body's `model` field selects which weights serve (contract §9 —
 /// the client never orchestrates loading). SSE streams forward verbatim.
+
+/// reqwest error classification for the auto-heal retry: only a failed
+/// connect is the child-crash signature. timeouts or mid-stream errors
+/// mean the child was reachable — retrying those would double-execute
+/// generations, which is strictly worse than an honest error
+fn is_connect_error(e: &reqwest::Error) -> bool {
+    let mut cur: Option<&dyn std::error::Error> = Some(e);
+    while let Some(err) = cur {
+        if err.to_string().contains("connection refused")
+            || err.to_string().contains("error trying to connect")
+        {
+            return true;
+        }
+        cur = err.source();
+    }
+    e.is_connect()
+}
+
 async fn proxy(State(st): State<Arc<AppState>>, req: Request) -> Response {
     let path = req
         .uri()
@@ -242,6 +260,7 @@ async fn proxy(State(st): State<Arc<AppState>>, req: Request) -> Response {
 
     // model selection — completions/embeddings name it in the body; the
     // auto-load invariant applies whenever we can determine one
+    let mut requested_model: Option<String> = None;
     if method == Method::POST {
         if let Ok(v) = serde_json::from_slice::<Value>(&body_bytes) {
             if let Some(model) = v.get("model").and_then(|m| m.as_str()) {
@@ -252,6 +271,7 @@ async fn proxy(State(st): State<Arc<AppState>>, req: Request) -> Response {
                     )
                         .into_response();
                 }
+                requested_model = Some(model.to_string());
                 if let Err(e) = st.sup.ensure_loaded(model).await {
                     warn!(%e, model, "auto-load failed");
                     return (
@@ -305,9 +325,35 @@ async fn proxy(State(st): State<Arc<AppState>>, req: Request) -> Response {
     let rb = client
         .request(method.clone(), &url)
         .header("content-type", "application/json")
-        .body(body_bytes);
+        .body(body_bytes.clone());
 
-    match rb.send().await {
+    // auto-heal: if the child died in the ensure→request window the
+    // connect fails — re-ensure once and retry rather than handing the
+    // caller a spurious 502 for a recoverable crash. exactly one retry:
+    // a crash-looping model must surface its failure, not spin forever
+    let first = rb.send().await;
+    let send_result = match first {
+        Err(e) if requested_model.is_some() && is_connect_error(&e) => {
+            let model = requested_model.clone().unwrap();
+            warn!(%e, model, "upstream connect failed — re-ensuring once");
+            match st.sup.ensure_loaded(&model).await {
+                Ok(()) => {
+                    let rb2 = client
+                        .request(method.clone(), &url)
+                        .header("content-type", "application/json")
+                        .body(body_bytes);
+                    rb2.send().await
+                }
+                Err(ensure_err) => {
+                    warn!(%ensure_err, model, "re-ensure after crash failed");
+                    Err(e)
+                }
+            }
+        }
+        other => other,
+    };
+
+    match send_result {
         Ok(upstream) => {
             let status = StatusCode::from_u16(upstream.status().as_u16())
                 .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);

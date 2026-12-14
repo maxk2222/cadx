@@ -42,7 +42,19 @@ impl Supervisor {
     }
 
     pub async fn loaded_model(&self) -> Option<String> {
-        self.inner.lock().await.loaded_model.clone()
+        // liveness-honest: the flag alone is stale the moment the child
+        // crashes — health/model reporting must never present a corpse
+        // as resident. recovery itself stays demand-driven (the next
+        // ensure_loaded respawns); only the reporting is corrected here
+        let mut st = self.inner.lock().await;
+        if let Some(child) = st.child.as_mut() {
+            if child.try_wait().ok().flatten().is_some() {
+                st.loaded_model = None;
+                st.child = None;
+                return None;
+            }
+        }
+        st.loaded_model.clone()
     }
 
     /// scan *.gguf directly under model_dir — ids are file stems, which is
