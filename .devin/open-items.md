@@ -187,14 +187,24 @@ reasoning, failure is visible not silent-corrupting.
 
 ## new findings (2026-12-14 session 8)
 
-- **kiara-edge journal silent**: the systemd unit captures no application
-  stdout in journalctl (only systemd start/stop noise) even though the process
-  logs tracing events. Probably unit missing StandardOutput or tracing filter.
-  Diagnose observability only — tunnel connectivity verified via ss/netstat.
-  Priority low.
+- ~~kiara-edge journal silent~~ → NOT A BUG: unit sets
+  `StandardOutput=append:%h/edge-link.log` — application logs live in that
+  file, not the journal. Tunnel connectivity confirmed there.
 - **admin login shape**: `admin/admin` against kiara-dev /api/auth/login
   returned 401 — either the password IS changed (then close the long-standing
   item) or the login payload shape differs (verify next session).
 - **no mesh unload endpoint**: maintenance windows need the
   stop-updater→stop-mesh→test→restore dance; a `/v1/models/{id}/unload`
   endpoint would make this clean. Small mesh feature.
+- **SIGTERM-instant-death orphan residue (edge)**: process-group kill is now
+  implemented for all Rust-controlled paths (swap/shutdown/drop), but a raw
+  SIGTERM/SIGKILL on the edge itself runs no destructors — vllm grandchildren
+  leak VRAM until manual cleanup (observed live: two test-vllm orphans blocked
+  the daisyrose production reload). systemd KillMode=control-group (default)
+  sweeps the unit cgroup on service stop, so the SYSTEMD production path is
+  covered; manual/nohup edge runs are not. If manual runs matter, port the
+  mesh-side pgid-state-file + watchdog-sweep pattern. Priority medium-low.
+- **`pkill -f` self-kill trap — THIRD occurrence**: any remote command whose
+  own cmdline contains the searched pattern kills the ssh shell itself.
+  Mitigation that works: regex-trick `grep -E "879[8]"` (the pattern string
+  itself doesn't contain the literal). Never use bare port/pattern matches.
