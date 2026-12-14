@@ -348,5 +348,7 @@
   "upd_phase_state_failed": "failed",
   "upd_phase_state_idle": "idle",
   "sidecar_queue_title": "Sidecar queue",
-  "sidecar_queue_hint": "Global priority for sidecar requests (internal = KIARA backend/tools, external = LAN clients). Higher values are served first; one step equals one fairness window — long waiters catch up."
+  "sidecar_queue_hint": "Global priority for sidecar requests (internal = KIARA backend/tools, external = LAN clients). Higher values are served first; one step equals one fairness window — long waiters catch up.",
+  "machine_line_vram": "{{device}} · VRAM {{vramFree}}/{{vramTotal}} GB free · RAM {{memFree}}/{{memTotal}} GB free",
+  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB free"
 }

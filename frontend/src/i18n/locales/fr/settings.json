@@ -350,5 +350,7 @@
   "upd_phase_state_failed": "échoué",
   "upd_phase_state_idle": "inactif",
   "sidecar_queue_title": "File du sidecar",
-  "sidecar_queue_hint": "Priorité globale des requêtes vers le sidecar (internes = backend KIARA/outils, externes = clients LAN). Les valeurs élevées sont servies en premier ; un cran vaut une fenêtre d'équité."
+  "sidecar_queue_hint": "Priorité globale des requêtes vers le sidecar (internes = backend KIARA/outils, externes = clients LAN). Les valeurs élevées sont servies en premier ; un cran vaut une fenêtre d'équité.",
+  "machine_line_vram": "{{device}} · VRAM {{vramFree}}/{{vramTotal}} GB libres · RAM {{memFree}}/{{memTotal}} GB libres",
+  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB libres"
 }

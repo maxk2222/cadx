@@ -1033,7 +1033,20 @@ export default function SettingsPage() {
               t("hf_hint"),
             )}
           </Card>
-          <ModelsTab models={models} />
+          <ModelsTab
+            models={models}
+            machine={
+              meshHealth.data
+                ? {
+                    device: meshHealth.data.device,
+                    mem_free_mb: meshHealth.data.mem_free_mb,
+                    mem_total_mb: meshHealth.data.mem_total_mb,
+                    vram_free_mb: meshHealth.data.vram_free_mb,
+                    vram_total_mb: meshHealth.data.vram_total_mb,
+                  }
+                : null
+            }
+          />
         </>
       )}
 
@@ -1233,8 +1246,15 @@ export default function SettingsPage() {
               >
                 <option value="auto">{t("auto_device")}</option>
                 {meshModels.map((m) => (
-                  <option key={m.id} value={m.id} disabled={!m.available}>
+                  <option
+                    key={m.id}
+                    value={m.id}
+                    disabled={!m.available || m.runnable === false}
+                  >
                     {m.name || m.id} ({m.device}){m.available ? "" : ` — ${t("not_installed")}`}
+                    {m.runnable === false
+                      ? ` — ⛔ ${m.unavailable_reason ?? t("not_runnable")}`
+                      : ""}
                   </option>
                 ))}
                 {form.mesh_model &&

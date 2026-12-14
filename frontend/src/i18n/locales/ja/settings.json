@@ -348,5 +348,7 @@
   "upd_phase_state_failed": "失敗",
   "upd_phase_state_idle": "アイドル",
   "sidecar_queue_title": "サイドカーキュー",
-  "sidecar_queue_hint": "サイドカーへのリクエストのグローバル（ = KIARAバックエンド/ツール、 = LANクライアント）。がきいほどにされます。1 = フェアネスウィンドウ1つで、はいつきます。"
+  "sidecar_queue_hint": "サイドカーへのリクエストのグローバル（ = KIARAバックエンド/ツール、 = LANクライアント）。がきいほどにされます。1 = フェアネスウィンドウ1つで、はいつきます。",
+  "machine_line_vram": "{{device}} · VRAM {{vramFree}}/{{vramTotal}} GB 空き · RAM {{memFree}}/{{memTotal}} GB 空き",
+  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB 空き"
 }

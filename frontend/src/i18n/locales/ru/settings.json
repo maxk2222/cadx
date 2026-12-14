@@ -352,5 +352,7 @@
   "upd_phase_state_failed": "ошибка",
   "upd_phase_state_idle": "простой",
   "sidecar_queue_title": " sidecar",
-  "sidecar_queue_hint": "    sidecar ( =  KIARA/,  = LAN-).    ;   =    —   ."
+  "sidecar_queue_hint": "    sidecar ( =  KIARA/,  = LAN-).    ;   =    —   .",
+  "machine_line_vram": "{{device}} · VRAM свободно {{vramFree}}/{{vramTotal}} GB · RAM свободно {{memFree}}/{{memTotal}} GB",
+  "machine_line_ram": "{{device}} · RAM свободно {{memFree}}/{{memTotal}} GB"
 }

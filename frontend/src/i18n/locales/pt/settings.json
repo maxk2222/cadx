@@ -350,5 +350,7 @@
   "upd_phase_state_failed": "falhou",
   "upd_phase_state_idle": "ocioso",
   "sidecar_queue_title": "Fila do sidecar",
-  "sidecar_queue_hint": "Prioridade global dos pedidos ao sidecar (internos = backend KIARA/ferramentas, externos = clientes LAN). Valores maiores são atendidos primeiro; um passo equivale a uma janela de equidade."
+  "sidecar_queue_hint": "Prioridade global dos pedidos ao sidecar (internos = backend KIARA/ferramentas, externos = clientes LAN). Valores maiores são atendidos primeiro; um passo equivale a uma janela de equidade.",
+  "machine_line_vram": "{{device}} · VRAM {{vramFree}}/{{vramTotal}} GB livres · RAM {{memFree}}/{{memTotal}} GB livres",
+  "machine_line_ram": "{{device}} · RAM {{memFree}}/{{memTotal}} GB livres"
 }

@@ -58,7 +58,19 @@ function StateCell({ m }: { m: MeshModelInfo }) {
 
 /** "Local models" settings tab — grouped model table with download
  *  management, a custom-HF-repo register form and the live sidecar queue. */
-export default function ModelsTab({ models }: { models: MeshModelInfo[] }) {
+export default function ModelsTab({
+  models,
+  machine,
+}: {
+  models: MeshModelInfo[];
+  machine?: {
+    device: string;
+    mem_free_mb?: number | null;
+    mem_total_mb?: number | null;
+    vram_free_mb?: number | null;
+    vram_total_mb?: number | null;
+  } | null;
+}) {
   const { t } = useTranslation("settings");
   const qc = useQueryClient();
   const toast = useToast();
@@ -257,6 +269,23 @@ export default function ModelsTab({ models }: { models: MeshModelInfo[] }) {
     <div className={q ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]" : ""}>
       <Card className="p-4">
         <SectionTitle>{t("mdl_title")}</SectionTitle>
+        {machine?.device ? (
+          <div className="mb-3 text-xs text-faint">
+            {machine.vram_total_mb
+              ? t("machine_line_vram", {
+                  device: machine.device,
+                  vramFree: Math.round((machine.vram_free_mb ?? 0) / 100) / 10,
+                  vramTotal: Math.round(machine.vram_total_mb / 100) / 10,
+                  memFree: Math.round((machine.mem_free_mb ?? 0) / 100) / 10,
+                  memTotal: Math.round((machine.mem_total_mb ?? 0) / 100) / 10,
+                })
+              : t("machine_line_ram", {
+                  device: machine.device,
+                  memFree: Math.round((machine.mem_free_mb ?? 0) / 100) / 10,
+                  memTotal: Math.round((machine.mem_total_mb ?? 0) / 100) / 10,
+                })}
+          </div>
+        ) : null}
         {KINDS.map((kind) => {
           const rows = models.filter((m) => m.kind === kind);
           return (

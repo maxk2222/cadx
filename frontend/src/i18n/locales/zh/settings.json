@@ -348,5 +348,7 @@
   "upd_phase_state_failed": "失败",
   "upd_phase_state_idle": "空闲",
   "sidecar_queue_title": "Sidecar ",
-  "sidecar_queue_hint": "Sidecar （ = KIARA /， = LAN ）。； —— 。"
+  "sidecar_queue_hint": "Sidecar （ = KIARA /， = LAN ）。； —— 。",
+  "machine_line_vram": "{{device}} · 显存 {{vramFree}}/{{vramTotal}} GB 可用 · 内存 {{memFree}}/{{memTotal}} GB 可用",
+  "machine_line_ram": "{{device}} · 内存 {{memFree}}/{{memTotal}} GB 可用"
 }

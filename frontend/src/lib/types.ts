@@ -1162,6 +1162,10 @@ export interface MeshHealth {
   backend: string;
   error: string | null;
   models: MeshModelInfo[];
+  mem_free_mb?: number | null;
+  mem_total_mb?: number | null;
+  vram_free_mb?: number | null;
+  vram_total_mb?: number | null;
 }
 
 /** GET/PUT /settings/mesh-config — the sidecar's runtime-mutable scheduling
