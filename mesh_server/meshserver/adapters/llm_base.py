@@ -226,6 +226,36 @@ def _module_importable(python: str, module: str) -> bool:
 
 
 
+
+def _children_registry_path(job_dir: Any) -> Path:
+    """live llm child process groups, one json object {pidstr: {...}} — the
+    supervision contract with the external watchdog: grandchildren (vllm
+    engine cores) survive even a pdeathsig-armed direct child, and nothing
+    in a SIGKILLed process can clean up. the watchdog kills these groups
+    when it finds the meshserver dead."""
+    return Path(job_dir) / "llm-children.json"
+
+
+def _registry_update(job_dir: Any, pid: int, model: str, *, remove: bool = False) -> None:
+    path = _children_registry_path(job_dir)
+    try:
+        try:
+            data = json.loads(path.read_text())
+            if not isinstance(data, dict):
+                data = {}
+        except Exception:
+            data = {}
+        if remove:
+            data.pop(str(pid), None)
+        else:
+            data[str(pid)] = {"model": model, "ts": int(time.time())}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data))
+    except Exception as e:
+        # registry failure must never break load/unload — worst case is
+        # the v0 behavior (orphan), not a new failure class
+        log.warning("llm.children_registry.failed", error=str(e))
+
 def _orphan_guard_preexec() -> Any:
     """preexec_fn for the server child: on Linux arm PR_SET_PDEATHSIG so the
     kernel SIGKILLs the child when the parent process dies — even when the
@@ -426,6 +456,7 @@ class LlmAdapter(ABC):
             self._log_fp = None
             raise
         self.port = port
+        _registry_update(self.cfg.job_dir, self._proc.pid, self.id)
         try:
             self._wait_ready(log_path)
         except Exception:
@@ -492,6 +523,8 @@ class LlmAdapter(ABC):
         self._proc = None
         self.port = None
         self._served_id = ""
+        if proc is not None:
+            _registry_update(self.cfg.job_dir, proc.pid, self.id, remove=True)
         if proc is not None and proc.poll() is None:
             try:
                 os.killpg(proc.pid, signal.SIGTERM)  # start_new_session → pgid == pid

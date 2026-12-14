@@ -494,6 +494,70 @@ def _mesh_respawn(env: dict[str, str]) -> None:
         _wd_note("mesh-respawn-fail", str(e))
 
 
+def _sweep_llm_orphans(env: dict[str, str]) -> None:
+    """Kill leftover llm child process groups of a dead meshserver.
+
+    grandchildren (vllm engine cores) survive even a pdeathsig-armed
+    frontend — measured in production: 27.8 GB VRAM pinned 12 s+ after
+    the parent's SIGKILL, blocking the respawn's reload. the meshserver
+    records live child pgids in <job_dir>/llm-children.json; we validate
+    before killing (pgid reuse across boot/ptime is rare but real): the
+    group leader must exist and its cmdline must look like an llm server
+    we would have spawned — anything else is left strictly alone.
+    """
+    # process-group validation is linux-/proc specific — mac dev lanes
+    # keep the in-process pdeathsig coverage only (their cuda-class
+    # grandchildren do not exist there anyway)
+    if not Path("/proc").is_dir():
+        return
+    job_dir = env.get("MESH_JOB_DIR") or "/tmp/meshserver-jobs"
+    reg = Path(job_dir) / "llm-children.json"
+    try:
+        data = json.loads(reg.read_text())
+    except Exception:
+        return
+    if not isinstance(data, dict) or not data:
+        return
+    swept = []
+    for pid_s in list(data):
+        try:
+            pgid = int(pid_s)
+        except ValueError:
+            continue
+        try:
+            cmdline = Path(f"/proc/{pgid}/cmdline").read_bytes().replace(b"\x00", b" ").decode(errors="replace")
+        except Exception:
+            # leader gone already — the group may still hold grandchildren,
+            # but without a leader to validate we cannot tell a leftover
+            # group from a coincidental pgid reuse; probe one more member:
+            cmdline = ""
+        looks_llm = any(tok in cmdline for tok in ("vllm", "llama", "EngineCore"))
+        if not cmdline:
+            # leader dead: scan the group for members by /proc walk — cheap
+            # enough at watchdog tick rates and far safer than blind killpg
+            for p in Path("/proc").iterdir():
+                if not p.name.isdigit():
+                    continue
+                try:
+                    if os.getpgid(int(p.name)) != pgid:
+                        continue
+                    mc = p.joinpath("cmdline").read_bytes().replace(b"\x00", b" ").decode(errors="replace")
+                    if any(tok in mc for tok in ("vllm", "llama", "EngineCore")):
+                        looks_llm = True
+                        break
+                except Exception:
+                    continue
+        if not looks_llm:
+            continue
+        with contextlib.suppress(Exception):
+            os.killpg(pgid, signal.SIGKILL)
+            swept.append(pgid)
+    if swept:
+        _wd_note("llm-orphan-sweep", f"pgids={swept}")
+    with contextlib.suppress(Exception):
+        reg.unlink()
+
+
 def _supervise_mesh() -> None:
     """Respawn the native mesh server — only when it was started under KIARA
     supervision (start.sh wrote run/mesh-server.env). A foreign process on
@@ -510,6 +574,10 @@ def _supervise_mesh() -> None:
         return
     if not _wd_flap_ok("mesh-server"):
         return
+    # a dead meshserver may leave vram-pinning llm grandchildren behind —
+    # sweep them before the respawn or the reload collides with zombies
+    if not st["alive"]:
+        _sweep_llm_orphans(st.get("env") or {})
     if st["alive"]:
         with contextlib.suppress(Exception):
             os.kill(st["pid"], signal.SIGKILL)
