@@ -25,6 +25,7 @@ import { api, errMsg } from "../lib/api";
 import { groupVersionsByPart, guidePartNums } from "../lib/parts";
 import type { GenMode, RunOptions, VersionSummary } from "../lib/types";
 import { useTitle } from "../lib/useTitle";
+import { useUiMode } from "../lib/uiMode";
 
 const GEN_MODES: GenMode[] = ["auto", "cad", "mesh", "hybrid", "topopt"];
 
@@ -130,6 +131,11 @@ export default function ProjectPage() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
+  // basic mode collapses this page to the lay flow: the guide preview +
+  // parts/versions navigation. The CAD generation workbench (prompt,
+  // modes, options, library picks), the reference-asset inputs and the
+  // CAD chat are expert surfaces — the wizard is the basic entry point.
+  const { isBasic } = useUiMode();
   const [prompt, setPrompt] = useState(
     () => localStorage.getItem(`draft:${id}`) ?? ""
   );
@@ -304,6 +310,7 @@ export default function ProjectPage() {
       }
       actions={
         <>
+          {!isBasic && (
           <Btn
             variant="ghost"
             size="sm"
@@ -312,6 +319,7 @@ export default function ProjectPage() {
           >
             <MessagesSquare className="h-3.5 w-3.5" /> {t("chat")}
           </Btn>
+          )}
           <Btn variant="ghost" size="sm" onClick={() => setEditOpen(true)}>
             <Pencil className="h-3.5 w-3.5" /> {t("common:action.edit")}
           </Btn>
@@ -335,6 +343,8 @@ export default function ProjectPage() {
           guideNums={guideNums}
         />
 
+        {!isBasic && (
+        <>
         <Card className="p-4">
           <SectionTitle
             right={
@@ -487,6 +497,8 @@ export default function ProjectPage() {
             unselectable={(a) => a.kind !== "image" && a.kind !== "generated_image"}
           />
         </Card>
+        </>
+        )}
       </div>
 
       <div className="min-w-0 xl:col-span-2">

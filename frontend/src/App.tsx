@@ -208,12 +208,6 @@ function SideNav({ jobsLive }: { jobsLive: boolean }) {
           active={loc.pathname === "/"}
         />
         <NavItem
-          to="/chat"
-          icon={MessagesSquare}
-          label={t("nav:chat")}
-          active={loc.pathname.startsWith("/chat")}
-        />
-        <NavItem
           to="/projects"
           icon={FolderOpen}
           label={t("nav:projects")}
@@ -227,6 +221,12 @@ function SideNav({ jobsLive }: { jobsLive: boolean }) {
         />
         {!isBasic && (
           <>
+            <NavItem
+              to="/chat"
+              icon={MessagesSquare}
+              label={t("nav:chat")}
+              active={loc.pathname.startsWith("/chat")}
+            />
             <NavItem
               to="/jobs"
               icon={Activity}
@@ -356,8 +356,22 @@ function RoutedViews() {
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/projects/:id" element={<ProjectPage />} />
           <Route path="/guides" element={<GuidesPage />} />
-          <Route path="/chat" element={<ChatPage />} />
-          <Route path="/chat/:chatId" element={<ChatPage />} />
+          <Route
+            path="/chat"
+            element={
+              <RequireAdvanced>
+                <ChatPage />
+              </RequireAdvanced>
+            }
+          />
+          <Route
+            path="/chat/:chatId"
+            element={
+              <RequireAdvanced>
+                <ChatPage />
+              </RequireAdvanced>
+            }
+          />
           <Route path="/versions/:id" element={<VersionPage />} />
           <Route path="/versions/:id/edit" element={<EditPage />} />
           <Route
