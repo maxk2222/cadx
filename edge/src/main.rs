@@ -5,6 +5,7 @@
 mod admission;
 mod config;
 mod guardstream;
+mod link;
 mod machine;
 mod rtcfg;
 mod supervisor;
@@ -75,7 +76,18 @@ async fn main() -> Result<()> {
         // everything else: proxied to the supervised llama-server child
         .route("/v1/{*path}", any(proxy))
         .layer(middleware::from_fn_with_state(state.clone(), auth))
-        .with_state(state);
+        .with_state(state.clone());
+
+    // reverse-connect (ws-d3): when EDGE_LINK_URL is set the edge dials
+    // out to the backend's websocket and serves tunnel requests through
+    // its own loopback surface — the local http server keeps running
+    // regardless (local debugging + uniform execution path)
+    if let Some(link_cfg) = link::LinkCfg::from_env() {
+        let link_state = state.clone();
+        tokio::spawn(async move {
+            link::run_link(link_state, link_cfg).await;
+        });
+    }
 
     let addr = std::net::SocketAddr::new(cfg.host, cfg.port);
     info!(%addr, "kiara-edge listening");
