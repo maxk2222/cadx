@@ -79,7 +79,12 @@ Pinned semantics:
   prompt budgeting trusts this number — inflating it causes mid-decode
   overflow failures.
 - **`data[]` is the OpenAI listing shape** stock SDKs enumerate; ids must
-  match the `models[]` ids.
+  match the `models[]` ids. **data[] entries MUST carry the capability
+  fields too** (`context_len`, `max_model_len`, `supports_vision`,
+  `loaded`) — kiara's caps prober reads the OpenAI shape first, and the
+  python reference implementation has always populated both. Sparse
+  data[] entries blind the prober even when models[] is complete
+  (rust-edge divergence found by the tunnel integration test, 2026-12-14).
 - `machine` lets kiara annotate `runnable`/`unavailable_reason` per model
   (VRAM decisive on cuda/rocm, RAM otherwise). Missing machine data must
   mean "unknown", never implicit "fits".

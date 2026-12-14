@@ -202,7 +202,15 @@ async def probe_context(  # noqa: C901 — provider probing is inherently a chai
                 r = await client.get(f"{base}/models", headers=headers)
                 if r.status_code == 200:
                     body = r.json()
-                    entries = body.get("data") or body.get("models") or []
+                    # dual-shape catalogs (kiara sidecar/edge) carry BOTH
+                    # the OpenAI data[] and the management models[] — merge
+                    # instead of or-short-circuiting: capability fields may
+                    # populate either shape depending on the implementation,
+                    # and the first-truthy read would blind the prober to a
+                    # shape that carries them (the rust edge initially kept
+                    # context_len only in models[], which is exactly the
+                    # divergence this merge now tolerates)
+                    entries = list(body.get("data") or []) + list(body.get("models") or [])
                     for m in entries:
                         if not isinstance(m, dict):
                             continue
