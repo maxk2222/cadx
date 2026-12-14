@@ -67,7 +67,7 @@ lint:frontend:
   before_script:
     # libgl1: OCP (build123d's OCCT binding) links libGL.so.1 — the only
     # system lib missing in the python image (ldd-verified; vtk is autark)
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libgl1
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libgl1 libgl1-mesa-dri libglu1-mesa xvfb
     - pip install "uv==${UV_VERSION}"
     - cd backend
     - uv sync --frozen
@@ -80,7 +80,7 @@ test:backend:unit:
 test:backend:cad:
   <<: *backend-base
   script:
-    - uv run pytest tests/cad -q -m "not verify"
+    - xvfb-run -a uv run pytest tests/cad -v -m "not verify"
 
 test:backend:agent-guide:
   <<: *backend-base
