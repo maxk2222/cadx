@@ -9,12 +9,9 @@ Legende: 🔴 sicherheitsrelevant · 🟡 Funktionslücke · 🔵 Polish/Prozess
 
 ## Aktiv
 
-### 🔴 EDGE_LINK_TOKEN im Edge-Log sichtbar
-- `link.rs` loggt die Connect-URL inkl. `?token=…` beim Verbindungsaufbau
-  (`edge link connected url=ws://…token=e2e-link-token`). Verletzt die eigene
-  Repo-Regel "never put secrets in logs".
-- **Fix**: Token aus geloggter URL redacten (Query strippen oder maskieren).
-- Gefunden: Session 5 beim Review der kiara-dev Logs.
+### ~~EDGE_LINK_TOKEN im Edge-Log~~ — ERLEDIGT (Session 5, `28901c72`)
+- Query wird aus der geloggten URL gestrippt; auf kiara-dev verifiziert
+  (kein token= mehr im connect-log).
 
 ### 🟡 llama-server-Crash wird nicht erkannt/rust-edge
 - Supervisor startet den Child, aber es gibt keinen Health-Loop, der einen
@@ -29,18 +26,23 @@ Legende: 🔴 sicherheitsrelevant · 🟡 Funktionslücke · 🔵 Polish/Prozess
 - **Entscheidung nötig**: Crate in Hauptbranch überführen (monorepo) +
   Build/Deploy-Prozess (vorkompiliertes Binary? remote-build-Skript?).
 
-### 🟡 kiara-dev Autostart fehlt komplett
-- mesh-server, watchdog und jetzt auch kiara-edge überleben keinen Reboot.
-  Bekannt seit Session 2, Nutzer wurde informiert. systemd-user-Units sind
-  die vorgesehene Lösung (`make autostart` existiert nur lokal?).
-- Im Plan als Session-5+-Punkt 3.
+### ~~kiara-dev Autostart~~ — ERLEDIGT (Session 5)
+- `kiara-updater.service` + `kiara-edge.service` als systemd-user-Units
+  installiert, beide **active** verifiziert; lingering enabled (boot ohne
+  Login). Updater supervisiert mesh-server+compose, edge läuft Type=exec
+  im Vordergrund unter systemd-Restart. Token zur Laufzeit aus ~/cadx/.env
+  aufgelöst, nie in der Unit.
+- **Rest**: Unit-Definition lebt nur auf kiara-dev — edge-deployment-
+  Tooling (build+install+unit als Paket) ist noch manuell, siehe
+  Branch-Merge-Eintrag. Reboot-Echttest steht aus.
 
-### 🟡 Golden-Test Live-Variante nie gegen Rust-Edge gelaufen
-- `docs/sidecar-contract.md` Golden-Tests: 4/5 grün, Live-Test skippt ohne
-  SIDECAR_LIVE_URL. Jetzt, wo die Rust-Edge live auf kiara-dev läuft, kann
-  der Vertragstest endlich gegen beide Implementierungen laufen.
-- **Fix**: einmalig `SIDECAR_LIVE_URL=http://kiara-dev:8777` ausführen,
-  Ergebnis festhalten.
+### ~~Golden-Test Live-Variante~~ — ERLEDIGT (Session 5)
+- 5/5 grün gegen die echte Rust-Edge auf kiara-dev (qwen3-0.6b-q8, echte
+  GPU-Inferenz, ssh-port-forward). Golden-Property bewiesen: dieselbe
+  Suite läuft unverändert gegen Python UND Rust. Reproduktion:
+  `ssh -L 8779:localhost:8779` + `SIDECAR_LIVE_URL=http://localhost:8779`
+  (dedizierte Test-Instanz mit kleinem Model-Dir — das 27B passt nicht
+  neben den Python-Sidecar).
 
 ### 🔵 vLLM-Backend nicht im Rust-Edge
 - Python mesh-server kann vLLM (NVFP4, safetensors); Rust-Edge spricht nur

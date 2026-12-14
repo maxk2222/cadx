@@ -412,3 +412,36 @@ tsc sauber, Commit als maxk2222 ohne Attribution, Update dieses Plans.
 3. Autostart kiara-dev: mesh-server+watchdog+edge als systemd-user-units
 4. transformers-5.x Migrationspaket (Hardware-verifiziert, siehe S3-Log)
 5. kiara→main Merge-Timing (diffusers-Alerts clearen erst dann)
+
+### 2026-12-14 — Session 5 (Tunnel-Integration + Autostart)
+**llm_base_url=/api/edge Integration verifiziert + Vertragsabweichung gefixt:**
+- Ehrlicher End-to-End-Test mit der echten Client-Machinery (statt curl):
+  LLMClient.chat() komplettiert durch den Tunnel, caps-probing resolved
+  context_len=40960 durch den Tunnel
+- **Vertragsabweichung gefunden**: Rust-Edge trug context_len nur im
+  Management-models[] — der Prober liest data[] zuerst (or-shortcircuit).
+  Drei-Schichten-Fix: Rust data[] trägt jetzt Capability-Felder (wie die
+  Python-Referenz), probe_context merged beide Shapes statt shortcircuit,
+  Vertrag §3 entsprechend verschärft. 70/70 capabilities/audit-Tests grün
+- Token-in-Log-Leak im Edge gefixt (query-strip, produktiv verifiziert)
+
+**Golden-Test Live-Variante: 5/5 grün** — erstmals gegen die echte Rust-Edge
+(ssh-forward, dedizierte Test-Instanz mit 0.6b-Modell). Golden-Property
+bewiesen: unverändert gegen Python UND Rust.
+
+**Autostart kiara-dev KOMPLETT:**
+- kiara-updater.service + kiara-edge.service systemd-user, beide active;
+  lingering enabled (boot ohne login, kein sudo nötig)
+- Fallstrick dokumentiert: Type=simple + Hintergrund-Wrapper = Restart-Loop;
+  Type=exec mit Vordergrund-exec ist die korrekte Form. Port-Konflikte beim
+  Übergang manuell→systemd (alter Prozess blockiert) — kill then restart
+- Reboot-Echttest steht noch aus; Tunnel-Probe nach systemd-Übergabe:
+  "tunnel-ok" (Modellantwort durch Produktions-Tunnel)
+
+**Offen für Session 6+:**
+1. Reboot-Echttest kiara-dev (einmalig, bestätigt die Autostart-Kette)
+2. llm_backend produktiv auf edge umschalten = Nutzerentscheidung
+   (llm_base_url=http://api:8000/api/edge/v1 + llm_api_key=edge-token in
+   Settings — machinery ist dafür verifiziert bereit)
+3. Edge-Deployment-Tooling: build+install+unit als Paket statt manuell
+4. Named-edge-routing bei mehreren Edges
