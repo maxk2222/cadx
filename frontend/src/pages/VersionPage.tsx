@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import ArtifactsTable from "../components/ArtifactsTable";
 import CodeView from "../components/CodeView";
-import { useUiMode } from "../lib/uiMode";
+import { initialVersionTab, useUiMode } from "../lib/uiMode";
 import { defaultCompareTarget } from "../components/ComparePanel";
 import OrganicEditor from "../components/OrganicEditor";
 import PlanPanel from "../components/PlanPanel";
@@ -162,7 +162,7 @@ export default function VersionPage() {
   // guide versions land on the guide tab; navigating back to a part version
   // resets to overview (a stale "guide" tab would have no content)
   useEffect(() => {
-    setTab(v?.kind === "guide" ? "guide" : "overview");
+    setTab(initialVersionTab(v?.kind, isBasic, "guide", "overview"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v?.id]);
 

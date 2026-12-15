@@ -80,3 +80,17 @@ export function useUiMode(): { mode: UiMode; isBasic: boolean; setMode: (m: UiMo
     },
   };
 }
+
+/** Landing tab when a version page opens. Advanced users opening a guide
+ *  version want the guide itself — it is the reason the version exists.
+ *  In basic the model is the tangible entry point ("default seite soll
+ *  modell sein, nicht anleitung"): the assembly renders in the viewer,
+ *  the Anleitung stays one explicit tab click away. */
+export function initialVersionTab<T extends string>(
+  kind: string | undefined,
+  isBasic: boolean,
+  guideTab: T,
+  overviewTab: T,
+): T {
+  return kind === "guide" && !isBasic ? guideTab : overviewTab;
+}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { femViewCaption, sortViews, viewLabel } from "../lib/liveViews";
+import { useUiMode } from "../lib/uiMode";
 import type { Artifact } from "../lib/types";
 import { Collapsible, Lightbox } from "./ui";
 import SafeImg from "./SafeImg";
@@ -49,6 +50,7 @@ function femCaseKey(view: string | null): { caseName: string; rank: number } {
 }
 
 export default function RenderGallery({ artifacts }: { artifacts: Artifact[] }) {
+  const { isBasic } = useUiMode();
   const { t } = useTranslation("version");
   const renderOrder = sortViews(
     artifacts.filter((a) => a.kind === "render").map((a) => a.view ?? "")
@@ -92,7 +94,12 @@ export default function RenderGallery({ artifacts }: { artifacts: Artifact[] }) 
   return (
     <div className="flex flex-col gap-4">
       {!!renders.length && (
-        <Collapsible title={t("gal_renders")} count={renders.length}>
+        <Collapsible
+          title={t("gal_renders")}
+          count={renders.length}
+          defaultOpen={!isBasic}
+          persistKey="gal_renders"
+        >
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {renders.map((r) => (
               <Thumb
@@ -107,7 +114,12 @@ export default function RenderGallery({ artifacts }: { artifacts: Artifact[] }) 
       )}
 
       {!!sheets.length && (
-        <Collapsible title={t("gal_sheets")} count={sheets.length} defaultOpen={!renders.length}>
+        <Collapsible
+          title={t("gal_sheets")}
+          count={sheets.length}
+          defaultOpen={isBasic ? false : !renders.length}
+          persistKey="gal_sheets"
+        >
           <div className="grid grid-cols-1 gap-2">
             {sheets.map((s) => (
               <Thumb
@@ -126,6 +138,7 @@ export default function RenderGallery({ artifacts }: { artifacts: Artifact[] }) 
           title={t("gal_fem")}
           count={femImgs.length}
           defaultOpen={false}
+          persistKey="gal_fem"
         >
           <div className="flex flex-col gap-3">
             {femByCase.map(([caseName, g]) => (
@@ -157,7 +170,12 @@ export default function RenderGallery({ artifacts }: { artifacts: Artifact[] }) 
       )}
 
       {!!otherImgs.length && (
-        <Collapsible title={t("gal_other")} count={otherImgs.length} defaultOpen={false}>
+        <Collapsible
+          title={t("gal_other")}
+          count={otherImgs.length}
+          defaultOpen={false}
+          persistKey="gal_other"
+        >
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {otherImgs.map((a) => (
               <Thumb
