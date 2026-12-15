@@ -41,8 +41,12 @@ export default function JobStatusBar({
   const [submitting, setSubmitting] = useState(false);
 
   const eta = useMemo(
-    () => estimateJobEta(progress, job?.started_at ?? null, nowMs),
-    [progress, job?.started_at, nowMs],
+    () =>
+      estimateJobEta(progress, job?.started_at ?? null, nowMs, {
+        iteration: job?.iteration,
+        maxIterations: stream.live?.max_iterations ?? null,
+      }),
+    [progress, job?.started_at, job?.iteration, stream.live?.max_iterations, nowMs],
   );
 
   if (!job) return null;

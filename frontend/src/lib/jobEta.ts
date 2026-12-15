@@ -18,18 +18,43 @@ export interface EtaResult {
  *  the error bars dwarf the estimate and the honest answer is "follows". */
 const MIN_PROGRESS_FOR_ETA = 0.1;
 
+export interface EtaQuality {
+  /** job.iteration — the worker derives progress from iterations only when > 0 */
+  iteration?: number | null;
+  /** job.live.max_iterations — present only when the iteration budget is known */
+  maxIterations?: number | null;
+}
+
+/** Progress-quality gate, mirroring the worker exactly
+ *  (backend/kiara/agent/worker_jobs.py): when no iteration budget is known,
+ *  progress is a synthetic +0.05-per-event liveness bump capped at 0.95 —
+ *  it says nothing about time and extrapolating it would be a lie. Only
+ *  iteration-derived fractions may feed the estimate. Mission-style jobs
+ *  (guide pipeline) carry no budget and therefore honestly report
+ *  "estimate follows" for now. */
+export function progressIsTimeMeaningful(q: EtaQuality): boolean {
+  return (
+    typeof q.maxIterations === "number" &&
+    q.maxIterations > 0 &&
+    typeof q.iteration === "number" &&
+    q.iteration > 0
+  );
+}
+
 export function estimateJobEta(
   progress: number | null | undefined,
   startedAt: string | null | undefined,
   nowMs: number,
+  quality: EtaQuality = {},
 ): EtaResult | null {
   if (!startedAt) return null;
   const startMs = Date.parse(startedAt);
   if (!Number.isFinite(startMs)) return null;
   const elapsedS = Math.max(0, (nowMs - startMs) / 1000);
   const p = typeof progress === "number" ? progress : 0;
-  if (!(p >= MIN_PROGRESS_FOR_ETA) || p >= 1) {
-    // below the floor (or already done) there is no honest number to show
+  if (!progressIsTimeMeaningful(quality) || !(p >= MIN_PROGRESS_FOR_ETA) || p >= 1) {
+    // synthetic liveness progression, below the floor, or already done —
+    // in all three cases there is no honest number to show
     return { remainingS: null, elapsedS };
   }
   // elapsed = p × total  →  remaining = elapsed × (1−p)/p
