@@ -51,6 +51,9 @@ class ProjectOut(BaseModel):
     latest_version_status: VersionStatus | None = None
     latest_thumbnail_url: str | None = None
     latest_version_id: uuid.UUID | None = None
+    # newest finished guide version — the basic mode deep-links here when a
+    # project is opened, skipping the management surface entirely
+    latest_guide_version_id: uuid.UUID | None = None
     running_version_id: uuid.UUID | None = None  # set while the latest version is active
 
 

@@ -10,11 +10,8 @@ function Dot({ ok, warn, label, title }: { ok: boolean; warn?: boolean; label: s
       ? "bg-emerald-500"
       : "bg-red-500";
   return (
-    <span className="flex items-center gap-1.5" title={title ?? label}>
-      <span className={`h-2 w-2 rounded-full ${cls}`} />
-      <span className="hidden text-[10px] font-medium uppercase tracking-wider text-faint sm:inline">
-        {label}
-      </span>
+    <span className="flex items-center" title={title ?? label}>
+      <span className={`h-2 w-2 shrink-0 rounded-full ${cls}`} />
     </span>
   );
 }
@@ -55,7 +52,7 @@ export default function HealthDots() {
   return (
     <Link
       to="/settings?tab=provider"
-      className="grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-md px-2 py-1 hover:bg-panel"
+      className="mx-2 flex items-center justify-center gap-3 rounded-lg px-2.5 py-2 transition-colors hover:bg-panel md:justify-start md:px-3"
       title={t("health.hint")}
     >
       <Dot ok={apiOk} label="API" title={apiOk ? t("health.api_on") : t("health.api_off")} />

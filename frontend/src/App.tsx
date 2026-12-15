@@ -119,7 +119,7 @@ function LogoutButton() {
         window.dispatchEvent(new Event("kiara:unauthorized"));
       }}
       title={t("login.logout")}
-      className="mx-2 flex items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-xs text-faint transition-colors hover:bg-panel hover:text-fg md:justify-start"
+      className="mx-2 flex items-center justify-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-faint transition-colors hover:bg-panel hover:text-fg md:justify-start"
     >
       <LogOut className="h-3.5 w-3.5 shrink-0" />
       <span className="hidden truncate md:inline">
@@ -140,7 +140,7 @@ function UiModeToggle() {
     <button
       onClick={() => setMode(next)}
       title={t("nav:uimode.hint", { mode: t(`nav:uimode.${next}`) })}
-      className="mx-2 flex items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-xs text-faint transition-colors hover:bg-panel hover:text-fg md:justify-start"
+      className="mx-2 flex items-center justify-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-faint transition-colors hover:bg-panel hover:text-fg md:justify-start"
     >
       <Wrench className="h-3.5 w-3.5 shrink-0" />
       <span className="hidden truncate md:inline">
@@ -264,13 +264,11 @@ function SideNav({ jobsLive }: { jobsLive: boolean }) {
         />
         )}
       </nav>
-      <div className="mt-auto flex flex-col items-center gap-1 border-t border-edge/80 py-2 md:items-stretch md:px-2">
+      <div className="mt-auto flex flex-col gap-0.5 border-t border-edge/80 py-2">
         <UiModeToggle />
         <LanguageSwitcher />
         <LogoutButton />
-        <div className="flex justify-center md:justify-start md:px-1">
-          <HealthDots />
-        </div>
+        <HealthDots />
       </div>
     </aside>
   );

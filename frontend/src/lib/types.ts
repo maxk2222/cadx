@@ -10,6 +10,8 @@ export interface Project {
   latest_version_status: VersionStatus | null;
   latest_thumbnail_url: string | null;
   latest_version_id: string | null;
+  /** newest finished guide — basic mode deep-links project cards here */
+  latest_guide_version_id: string | null;
   running_version_id: string | null;
 }
 

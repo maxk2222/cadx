@@ -22,6 +22,7 @@ import { timeAgo } from "../lib/format";
 import type { Project } from "../lib/types";
 import { useTitle } from "../lib/useTitle";
 import { liveRefetchInterval, pageHidden } from "../lib/liveRefetch";
+import { useUiMode } from "../lib/uiMode";
 
 /** Card thumbnail: latest render, overlaid with the live preview of the
  *  running version's newest iteration (if any). `tick` cache-busts the live
@@ -67,6 +68,7 @@ function ProjectThumb({ p, tick }: { p: Project; tick: number }) {
 
 export default function ProjectsPage() {
   const { t } = useTranslation("projects");
+  const { isBasic } = useUiMode();
   useTitle(t("title"));
   const qc = useQueryClient();
   const nav = useNavigate();
@@ -158,7 +160,18 @@ export default function ProjectsPage() {
               key={p.id}
               className="panel panel-hover anim-fade-in-up group relative overflow-hidden"
             >
-              <Link to={`/projects/${p.id}`} className="block">
+              <Link
+                to={
+                  // basic mode skips the management surface entirely: a
+                  // project whose guide finished opens straight on the
+                  // newest successful guide version — that IS the project
+                  // for a lay user. projects without one open normally.
+                  isBasic && p.latest_guide_version_id
+                    ? `/versions/${p.latest_guide_version_id}`
+                    : `/projects/${p.id}`
+                }
+                className="block"
+              >
                 <ProjectThumb p={p} tick={projects.dataUpdatedAt} />
                 <div className="p-3">
                   <div className="flex items-center gap-2">

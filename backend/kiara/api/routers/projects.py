@@ -24,6 +24,7 @@ from kiara.db.models import (
     Part,
     Project,
     Version,
+    VersionKind,
     VersionStatus,
     project_meta_is_eval,
 )
@@ -33,21 +34,25 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 
 async def _latest_meta(
     project_id: uuid.UUID, db: AsyncSession
-) -> tuple[uuid.UUID | None, VersionStatus | None, str | None]:
-    """(id, status, image url) for project cards.
+) -> tuple[uuid.UUID | None, VersionStatus | None, str | None, uuid.UUID | None]:
+    """(id, status, image url, latest successful guide id) for project cards.
 
     id/status describe the highest-numbered version (drives the live overlay
     via running_version_id); the image comes from the *best* version — the
     highest-scoring succeeded/needs_review version, newest as tiebreak, else
     the latest version — preferring its thumbnail, then a render, then the
-    scan-based preview route which also finds unregistered render files."""
+    scan-based preview route which also finds unregistered render files.
+    The guide id is the newest finished guide version — the basic mode's
+    deep-link target when a project is opened."""
     rows = list(
         (await db.execute(select(Version).where(Version.project_id == project_id))).scalars().all()
     )
     if not rows:
-        return None, None, None
+        return None, None, None, None
     latest = max(rows, key=lambda v: v.created_at)
     done = [v for v in rows if v.status in (VersionStatus.succeeded, VersionStatus.needs_review)]
+    guides_done = [v for v in done if v.kind == VersionKind.guide]
+    latest_guide_id = max(guides_done, key=lambda v: v.created_at).id if guides_done else None
     best = (
         max(done, key=lambda v: (v.score if v.score is not None else -1, v.created_at))
         if done
@@ -65,10 +70,10 @@ async def _latest_meta(
         key=lambda a: (rank.get(str(a.kind), 3), 0 if a.view == "iso" else 1),
     )
     if picks:
-        return latest.id, latest.status, f"/api/artifacts/{picks[0].id}/file"
+        return latest.id, latest.status, f"/api/artifacts/{picks[0].id}/file", latest_guide_id
     # no registered image artifacts — the preview endpoint still resolves
     # render files on disk (unregistered iteration dirs etc.)
-    return latest.id, latest.status, f"/api/versions/{best.id}/preview"
+    return latest.id, latest.status, f"/api/versions/{best.id}/preview", latest_guide_id
 
 
 def _out(
@@ -78,6 +83,7 @@ def _out(
     latest_version_id: uuid.UUID | None = None,
     latest_status: VersionStatus | None = None,
     latest_thumbnail_url: str | None = None,
+    latest_guide_version_id: uuid.UUID | None = None,
 ) -> ProjectOut:
     return ProjectOut(
         id=p.id,
@@ -91,6 +97,7 @@ def _out(
         latest_version_status=latest_status,
         latest_thumbnail_url=latest_thumbnail_url,
         latest_version_id=latest_version_id,
+        latest_guide_version_id=latest_guide_version_id,
         running_version_id=(
             latest_version_id
             if latest_status
@@ -131,8 +138,10 @@ async def list_projects(
             select(func.count()).select_from(Version).where(Version.project_id == p.id)
         )
         pc = await db.execute(select(func.count()).select_from(Part).where(Part.project_id == p.id))
-        vid, status, thumb = await _latest_meta(p.id, db)
-        out.append(_out(p, c.scalar_one(), pc.scalar_one(), vid, status, thumb))
+        vid, status, thumb, gid = await _latest_meta(p.id, db)
+        out.append(
+            _out(p, c.scalar_one(), pc.scalar_one(), vid, status, thumb, gid)
+        )
     return out
 
 
@@ -145,8 +154,8 @@ async def get_project(project_id: uuid.UUID, db: AsyncSession = Depends(get_sess
         select(func.count()).select_from(Version).where(Version.project_id == p.id)
     )
     pc = await db.execute(select(func.count()).select_from(Part).where(Part.project_id == p.id))
-    vid, status, thumb = await _latest_meta(p.id, db)
-    return _out(p, c.scalar_one(), pc.scalar_one(), vid, status, thumb)
+    vid, status, thumb, gid = await _latest_meta(p.id, db)
+    return _out(p, c.scalar_one(), pc.scalar_one(), vid, status, thumb, gid)
 
 
 @router.patch("/{project_id}", response_model=ProjectOut)
