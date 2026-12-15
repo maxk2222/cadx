@@ -33,3 +33,6 @@ evals/assets/ikea/**/manual.pdf
 evals/assets/abench/**/*.glb
 evals/assets/abench/**/manual.pdf
 edge/target/
+
+# devin-cli session artifacts (plans, session state) — local only
+.devin/
