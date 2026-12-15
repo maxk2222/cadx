@@ -113,11 +113,28 @@ async def _proxy(
     headers = {}
     if tok := settings.hf_token.get_secret_value():
         headers["X-HF-Token"] = tok
+    # the LAN-exposed sidecar requires bearer auth on everything except
+    # /v1/health — without this every management endpoint 401s, and the
+    # passthrough used to turn that upstream misconfiguration into a
+    # browser session logout (the frontend treats ANY 401 as session loss)
+    if key := settings.mesh_api_key.get_secret_value():
+        headers["Authorization"] = f"Bearer {key}"
     try:
         async with httpx.AsyncClient(timeout=timeout_s) as client:
             r = await client.request(method, f"{base}{path}", json=body, headers=headers)
     except httpx.HTTPError as e:
         raise HTTPException(503, f"mesh server unreachable: {e}") from e
+    if r.status_code in (401, 403):
+        # the api→mesh hop is service-to-service: a 401 there means the
+        # deployment's mesh key is wrong/missing — a server-internal
+        # misconfiguration, NEVER a problem of the browser session. passing
+        # it through as a client-facing 401 makes the frontend destroy a
+        # perfectly valid user session; 502 keeps the failure honest and
+        # correctly attributed
+        raise HTTPException(
+            502,
+            detail=f"mesh server rejected the api's own credentials (mesh auth misconfigured): {_sidecar_detail(r)}",
+        )
     if r.status_code >= 400:
         raise HTTPException(r.status_code, detail=_sidecar_detail(r))
     try:

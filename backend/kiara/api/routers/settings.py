@@ -145,8 +145,12 @@ async def llm_models(db: AsyncSession = Depends(get_session)) -> dict[str, Any]:
                     "models": [],
                     "error": "local sidecar not configured",
                 }
+            mesh_headers = {}
+            mesh_key = settings.mesh_api_key.get_secret_value()
+            if mesh_key:
+                mesh_headers["Authorization"] = f"Bearer {mesh_key}"
             async with httpx.AsyncClient(timeout=10.0) as client:
-                r = await client.get(f"{base}/v1/models")
+                r = await client.get(f"{base}/v1/models", headers=mesh_headers)
             r.raise_for_status()
             models = [
                 {
