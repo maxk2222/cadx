@@ -206,9 +206,13 @@ class Registry:
     def models(self) -> list[ModelInfo]:
         out: list[ModelInfo] = []
         for cls in self._classes + self._llm_classes:
+            if _is_fake(cls) and not self.cfg.fake:
+                # test fixtures are invisible in production, not merely
+                # unavailable — an undownloadable "FakeMesh" entry in the
+                # listing is noise every LAN client has to filter itself
+                continue
             kind = getattr(cls, "kind", "mesh")
-            # the fake adapters are only listed when explicitly enabled
-            avail = self._probe(cls) if (not _is_fake(cls) or self.cfg.fake) else False
+            avail = self._probe(cls)
             inst = self._instances.get(cls.id)
             est = self.ledger.est_mb(cls.id, getattr(cls, "est_mem_mb", None))
             downloaded: bool = avail

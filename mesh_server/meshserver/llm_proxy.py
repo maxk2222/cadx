@@ -659,14 +659,25 @@ _THINK_OPEN = "<think>"
 _THINK_CLOSE = "</think>"
 
 
-def split_reasoning_text(text: str) -> tuple[str | None, str]:
+def split_reasoning_text(text: str, implicit_open: bool = False) -> tuple[str | None, str]:
     """Non-stream variant: parse every <think>…</think> block out of a
     completion string → (reasoning, visible_content). An unterminated
     block counts as reasoning to the end. Also handles the implicit-open
     convention: templates that pre-open the think block in the prompt
     (qwen3.x hybrid family) yield output that STARTS mid-reasoning — no
     opening tag, only the closing one; everything before the first lone
-    </think> is reasoning then."""
+    </think> is reasoning then. With implicit_open=True the template
+    pre-opened the block structurally: output carrying NO closing tag at
+    all was truncated inside the reasoning — every byte is reasoning,
+    never visible content (the closing tag is structurally mandatory
+    before any content, so its absence is proof, not a guess)."""
+    if (
+        implicit_open
+        and _THINK_OPEN not in text
+        and _THINK_CLOSE not in text
+        and text.strip()
+    ):
+        return text.strip(), ""
     if _THINK_OPEN not in text and _THINK_CLOSE in text:
         head, _, tail = text.partition(_THINK_CLOSE)
         reasoning = head.strip()
@@ -692,10 +703,13 @@ def split_reasoning_text(text: str) -> tuple[str | None, str]:
     return (reasoning or None), "".join(visible_parts).strip()
 
 
-def transform_reasoning_json(obj: Any) -> bool:
+def transform_reasoning_json(obj: Any, implicit_open: bool = False) -> bool:
     """Split think blocks out of `choices[i].message.content` into
     `message.reasoning_content` — the non-stream wire format llama.cpp /
-    vLLM emit. Returns True when a choice was rewritten."""
+    vLLM emit. Returns True when a choice was rewritten. implicit_open
+    must mirror the template's pre-opened think block (see
+    split_reasoning_text) — without it a response truncated inside the
+    reasoning carries no tag at all and would leak CoT into content."""
     changed = False
     for choice in (obj or {}).get("choices") or []:
         msg = (choice or {}).get("message")
@@ -704,9 +718,9 @@ def transform_reasoning_json(obj: Any) -> bool:
         content = msg.get("content")
         if not isinstance(content, str):
             continue
-        if _THINK_OPEN not in content and _THINK_CLOSE not in content:
+        if not implicit_open and _THINK_OPEN not in content and _THINK_CLOSE not in content:
             continue
-        reasoning, visible = split_reasoning_text(content)
+        reasoning, visible = split_reasoning_text(content, implicit_open=implicit_open)
         if reasoning is None:
             continue
         msg["reasoning_content"] = reasoning
@@ -1066,9 +1080,16 @@ async def chat_completions(
     upstream_url = adapter.base_url() + "/chat/completions"
     payload = dict(body)
     payload["model"] = adapter.served_model_id()
+    # mirror of the stream path: the template's pre-opened think block is
+    # an adapter property, and the non-stream truncation case (no tags at
+    # all in the output) is only decidable with it — without the flag a
+    # length-truncated reasoning leaks into content verbatim
+    implicit = bool(getattr(adapter, "implicit_think_open", False)) and not (
+        (payload.get("chat_template_kwargs") or {}).get("enable_thinking") is False
+    )
     try:
         return await _proxy_json(
-            upstream_url, payload, str(body.get("model") or ""), cfg
+            upstream_url, payload, str(body.get("model") or ""), cfg, implicit_open=implicit
         )
     finally:
         slot.release()
@@ -1134,7 +1155,9 @@ async def close_shared_client() -> None:
             await client.aclose()
 
 
-async def _proxy_json(url: str, payload: dict, model: str, cfg: Any = None) -> Response:
+async def _proxy_json(
+    url: str, payload: dict, model: str, cfg: Any = None, implicit_open: bool = False
+) -> Response:
     effective = getattr(cfg, "effective", None)
     up_v = effective("llm_upstream_timeout_s") if effective else None
     up_s = float(up_v) if up_v else None
@@ -1165,12 +1188,14 @@ async def _proxy_json(url: str, payload: dict, model: str, cfg: Any = None) -> R
     # either tag suffices — implicit-open outputs carry only the closing
     # one, and gating on the opening tag alone would skip exactly the
     # responses that need splitting most
-    if (rp is None or rp) and (b"<think>" in content or b"</think>" in content):
+    if (rp is None or rp) and (
+        implicit_open or b"<think>" in content or b"</think>" in content
+    ):
         try:
             obj = json.loads(content)
         except Exception:
             obj = None
-        if obj is not None and transform_reasoning_json(obj):
+        if obj is not None and transform_reasoning_json(obj, implicit_open=implicit_open):
             content = _dumps(obj).encode()
     return Response(
         content=content,

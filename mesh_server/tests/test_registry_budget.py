@@ -243,3 +243,21 @@ def test_get_protected_blocks_eviction_but_not_fit(registry):
     registry.get(BigC, protected={"tiny-a"}, strict=True)
     assert registry._instances["tiny-a"].loaded  # never touched
     assert registry._instances["big-c"].loaded
+
+
+def test_fake_adapters_hidden_from_listing_unless_enabled():
+    """Production listing must not carry the test fixture — before the fix
+    FakeMesh/FakeImage appeared as undownloadable noise entries whenever
+    MESH_FAKE was unset, even though selection already refused them."""
+    cfg = ServerConfig()
+    cfg.fake = False
+    reg = Registry(cfg)
+    ids = [m.id for m in reg.models()]
+    assert not any(i.startswith("fake") for i in ids), ids
+
+    cfg2 = ServerConfig()
+    cfg2.fake = True
+    reg2 = Registry(cfg2)
+    ids2 = [m.id for m in reg2.models()]
+    assert any(i.startswith("fake") for i in ids2), ids2
+

@@ -542,6 +542,60 @@ def test_split_reasoning_text_implicit_open():
     assert split_reasoning_text("plain content") == (None, "plain content")
 
 
+def test_split_reasoning_truncated_inside_implicit_reasoning():
+    """The production leak: output truncated by max_tokens/context entirely
+    inside an implicit-open reasoning block carries NO tag at all — without
+    the implicit hint it is indistinguishable from content and the CoT
+    leaks verbatim. With implicit_open=True the missing close tag is
+    structural proof: the template pre-opened the block, so content can
+    only ever follow a closing tag — none present means nothing but
+    reasoning exists."""
+    from meshserver.llm_proxy import split_reasoning_text
+
+    cot = "I need to compute the flange width, first the bolt circle"
+    # without the hint: unchanged legacy behavior (honest — undecidable)
+    assert split_reasoning_text(cot) == (None, cot)
+    # with the hint: everything is reasoning, content honestly empty
+    assert split_reasoning_text(cot, implicit_open=True) == (cot, "")
+    # close tag present → normal implicit-open handling, flag changes nothing
+    assert split_reasoning_text("think</think>answer", implicit_open=True) == (
+        "think",
+        "answer",
+    )
+    # empty/whitespace output stays untouched even with the flag
+    assert split_reasoning_text("  ", implicit_open=True) == (None, "")
+
+
+def test_transform_reasoning_json_truncated_implicit():
+    """End shape on the wire: reasoning_content carries the CoT, content is
+    empty — never the other way round."""
+    from meshserver.llm_proxy import transform_reasoning_json
+
+    obj = {
+        "choices": [
+            {
+                "message": {"role": "assistant", "content": "step one: analyse the load path"},
+                "finish_reason": "length",
+            }
+        ]
+    }
+    assert transform_reasoning_json(obj, implicit_open=True) is True
+    msg = obj["choices"][0]["message"]
+    assert msg["reasoning_content"] == "step one: analyse the load path"
+    assert msg["content"] == ""
+
+    # non-implicit adapter, same payload: nothing is rewritten — a tagless
+    # completion is genuine content there
+    obj2 = {
+        "choices": [
+            {"message": {"role": "assistant", "content": "plain answer"}, "finish_reason": "stop"}
+        ]
+    }
+    assert transform_reasoning_json(obj2, implicit_open=False) is False
+    assert obj2["choices"][0]["message"]["content"] == "plain answer"
+    assert "reasoning_content" not in obj2["choices"][0]["message"]
+
+
 def test_reasoning_stream_implicit_open():
     """implicit-open streams route position-0 text into reasoning_content
     and flip to visible content at the lone closing tag."""
