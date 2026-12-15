@@ -248,3 +248,34 @@ reasoning, failure is visible not silent-corrupting.
 
 ## lessons
 - **pipefail**: `pytest | tail -1 && git commit` committed auch bei roten tests — tail's exit-code gewinnt. immer PIPESTATUS prüfen oder pipe vermeiden. (2026-12-15, fast ein roter commit durchgerutscht)
+
+## network path to kiara-dev (diagnosed 2026-12-15 — infrastructure, user-level)
+
+**Symptoms that led here**: frontend slow/hanging + users thrown out shortly
+after login. Server-side everything was healthy (load 0.14/24 cores, api 3ms,
+sessions stable). The real chain:
+
+1. **server has NO working outbound UDP** — tcpdump-proven: packets leave
+   correctly sourced, nothing ever returns (tested udp/53 to 1.1.1.1). The
+   mac's UDP works fine. → router (192.168.0.1) or ISP drops UDP. This kills
+   tailscale direct wireguard connections permanently — everything relays
+   through DERP fra (`tailscale netcheck`: `UDP: false`).
+2. relayed traffic is TCP-inside-TCP (the meltdown class) — measured 120ms
+   median RTT with huge variance (same tiny resource: 0.19s..3.7s) and bulk
+   throughput fluctuating 32..536 KB/s.
+3. two client-side defects amplified it into the reported symptoms (both
+   fixed in `f633f204`+followup): AuthGate logged users out on any transport
+   error (retry:false + isError-as-authfailure), and zero cache headers meant
+   the 1.35 MB bundle re-downloaded every visit.
+
+**User-level fix options** (none server-side):
+- router: look for UDP filtering/"flood protection"/security features;
+  some ISP routers intercept udp/53 only (dns) — but netcheck uses
+  udp/3478 stun and still fails, so it's broader. ISP CGNAT brokenness is
+  also possible. If UDP returns → tailscale goes direct → order-of-magnitude
+  improvement.
+- even with NAT, port-forwarding udp/41641 to kiara-dev helps direct
+  connections — but ONLY if upstream UDP isn't dead.
+- mitigations shipped: immutable hashed-asset caching (bundle downloads
+  exactly once ever), gzip (~3x smaller), auth retry-with-backoff so single
+  dropped packets cost seconds of spinner instead of a false logout.
