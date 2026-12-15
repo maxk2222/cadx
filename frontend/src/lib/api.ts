@@ -81,6 +81,19 @@ async function errText(r: Response): Promise<string> {
   return `${r.status} ${body.slice(0, 300)}`;
 }
 
+/** Error type that carries the HTTP status so callers can tell real
+ *  auth/permission failures apart from validation or transport trouble —
+ *  fetch's own network failures surface as TypeError instead, which is
+ *  exactly the distinction the auth gate needs. */
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(BASE + path, init);
   if (!r.ok) {
@@ -88,7 +101,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     // and swaps the app for the login screen
     if (r.status === 401 && !path.startsWith("/auth/"))
       window.dispatchEvent(new Event("kiara:unauthorized"));
-    throw new Error(await errText(r));
+    throw new ApiError(r.status, await errText(r));
   }
   return r.json();
 }

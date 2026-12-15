@@ -26,7 +26,7 @@ import HealthDots from "./components/HealthDots";
 import LanguageSwitcher from "./components/LanguageSwitcher";
 import Logo from "./components/Logo";
 import { Spinner, ToastProvider } from "./components/ui";
-import { api } from "./lib/api";
+import { api, ApiError } from "./lib/api";
 import { useJobsLive } from "./lib/useJobsLive";
 import { useUiMode, applyServerMode} from "./lib/uiMode";
 import GuidesPage from "./pages/GuidesPage";
@@ -293,13 +293,23 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     queryKey: ["auth", "state"],
     queryFn: api.authState,
     staleTime: 5 * 60_000,
-    retry: false,
+    // the boot probe is the first request the app ever makes — on lossy
+    // links it must retry, or a single dropped handshake means a spinner
+    // until manual reload
+    retry: 5,
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
   });
   const me = useQuery({
     queryKey: ["auth", "me"],
     queryFn: api.me,
     enabled: state.data?.login_required === true && !loggedOut,
-    retry: false,
+    // only a real 401 is final — transport errors (timeouts, resets on
+    // lossy links) get retries instead of an instant false logout
+    retry: (failureCount, error) => {
+      if (error instanceof ApiError) return false;
+      return failureCount < 4;
+    },
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
     staleTime: 5 * 60_000,
   });
 
@@ -324,7 +334,13 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (!state.data) return <RouteFallback />;
   const enforced = state.data.login_required;
-  if (enforced && (loggedOut || me.isError)) {
+  // network errors must NEVER pass as auth failures — a stalled request
+  // on a slow path would otherwise throw a perfectly valid session out.
+  // only an authenticated answer from the server (401) counts; anything
+  // else keeps the fallback visible while the query retries in background.
+  const meAuthFailed =
+    me.isError && me.error instanceof ApiError && me.error.status === 401;
+  if (enforced && (loggedOut || meAuthFailed)) {
     return (
       <LoginPage
         onLogin={() => {
