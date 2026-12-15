@@ -279,3 +279,14 @@ sessions stable). The real chain:
 - mitigations shipped: immutable hashed-asset caching (bundle downloads
   exactly once ever), gzip (~3x smaller), auth retry-with-backoff so single
   dropped packets cost seconds of spinner instead of a false logout.
+
+## guide-pipeline: plan-lint-gate variance (15.12.)
+
+heatpump demo run 1 failed honestly at the plan-lint gate after 2 reopen
+cycles (Stückliste name 'rohrbogen dn 22 anschluss 2x aussen' unmatched,
+step 15 elbow binding ambiguous across consistent candidates); run 2 with
+identical inputs succeeded. the gate works as designed, but the underlying
+extraction variance means demo outcomes are nondeterministic. candidate
+investigation: why the BOM-name→part matching missed 'rohrbogen dn 22'
+despite the elbow_socket candidates existing — domain-general matching,
+never fixture-tuned.
