@@ -148,7 +148,16 @@ scales in hf_quant_config — quality unverified, do not enable blindly;
 A/B against fp16 first. gpu_util stays 0.9 — the card drives a desktop
 (xorg present) and needs the headroom.
 
-## think-split truncation edge (found 2026-12-14, analyzed, fix deferred)
+## think-split truncation edge (found 2026-12-14 — **RESOLVED 2026-12-15**, `d9e564d4`)
+
+> Resolution: exactly the 'proper fix' below was implemented — the adapter's
+> `implicit_think_open` capability IS threaded into the non-stream split (the
+> stream path already had it; the 'unsolvable without model information'
+> verdict was wrong, the information existed). Absence of the close tag is
+> structural proof under a pre-opened template, not a guess. Live-verified in
+> production: max_tokens-truncated DaisyRose answer returns finish_reason=length
+> with content '' and reasoning_content carrying the partial CoT.
+
 
 **Symptom**: `max_tokens` truncating INSIDE the reasoning block of an
 implicit-open model (qwen3.x via vllm) leaks the partial CoT into
