@@ -236,3 +236,6 @@ reasoning, failure is visible not silent-corrupting.
   still exists at ~/edge-build; now unused after the unit fix. Can be
   deleted (kept as evidence for now); install_service.sh should document
   the single-source-of-truth deployment pattern.
+
+## lessons
+- **pipefail**: `pytest | tail -1 && git commit` committed auch bei roten tests — tail's exit-code gewinnt. immer PIPESTATUS prüfen oder pipe vermeiden. (2026-12-15, fast ein roter commit durchgerutscht)
