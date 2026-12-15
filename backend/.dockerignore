@@ -1,6 +1,6 @@
 # keep the build context small — Rust build artifacts are produced inside
 # the rust-builder stage, not copied from the host
-kiara_native/target
+native_kernel/target
 .venv
 __pycache__
 *.pyc

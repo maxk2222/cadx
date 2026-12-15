@@ -16,27 +16,29 @@ stellt keine Shared-Runner bereit.
   Host-Netz; akzeptabel für dieses private Repo mit eigenem Code, aber keine
   fremden PRs/MRs ohne Review darauf laufen lassen.
 
-## kiara-dev bridge-NAT ist defekt (Root Cause, offen)
+## kiara-dev bridge-NAT ist strukturell eingeschraenkt (permanente Architektur)
 
-Container auf bridge-Netzwerken haben **keine** Internet-Konnektivität:
-`enp129s0` trägt eine statische Zweit-Adresse `192.168.123.222/16` im
-NetworkManager-Profil `netplan-enp129s0`. MASQUERADE wählt die erste
-Interface-Adresse als SNAT-Source — die stale 123er statt der DHCP-Adresse
-192.168.0.51 — und der Router verwirft die Antworten. tcpdump-Evidenz:
-SYNs verlassen enp129s0 mit Source 192.168.123.222. Host-Traffic funktioniert,
-weil die Default-Route explizit `src 192.168.0.51` trägt.
+Container auf bridge-Netzwerken haben **keine** Internet-Konnektivität, und
+das ist nicht änderbar: `enp129s0` trägt **per IT-Vorgabe** die statische
+Adresse `192.168.123.222/16` im NetworkManager-Profil `netplan-enp129s0`.
+Die Adresse ist vorgegeben und bleibt. MASQUERADE wählt zwangsläufig die
+erste Interface-Adresse als SNAT-Source — die statische statt der
+DHCP-Adresse — sodass bridge-Container-Traffic mit einer im Heim-LAN
+ungültigen Source austritt und verworfen wird (tcpdump-verifiziert).
 
-Nebenfolgen: die /16-Maske erklärt das gesamte 192.168.x.x-Segment zum
-On-Link-Netz (ARP-Flux) und war die eigentliche Ursache hinter dem
-"DNS-Problem", das bisher dem daemon.json-Pinning toter Uni-Resolver
-zugeschrieben wurde (siehe docker-compose.override.yml-Kommentar auf
-kiara-dev — die dortige Host-Netz-Workaround-Story war dieselbe Ursache).
+Konsequenz — das ist die permanente korrekte Architektur, kein Workaround:
 
-**Offene Entscheidung (User)**: ist 192.168.123.x Absicht (Punkt-zu-Punkt-
-Gerät am Ethernet-Port)? Dann auf /24 oder enger korrigieren. Sonst aus dem
-NM-Profil entfernen (`nmcli connection modify netplan-enp129s0 ipv4.addresses ""`
-+ `nmcli connection up`), danach kann der Runner zurück auf bridge-Netz und
-daemon.json/die compose-Workarounds sind obsolet.
+- **gitlab-runner läuft mit `network_mode = "host"`** (Job-Container
+  teilen das funktionierende Host-Netz; akzeptabel für dieses private Repo
+  mit eigenem Code, keine fremden MRs ohne Review darauf laufen lassen).
+- **compose-Builds nutzen `network: host`** (docker-compose.override.yml
+  auf kiara-dev) — derselbe Grund.
+- **Produktions-Container brauchen kein Internet**: sie reden über die
+  internen bridges mit Host-Services (mesh-server via host.docker.internal),
+  Image-Pulls macht der Docker-Daemon auf dem Host selbst.
+
+Host-Traffic ist davon unberührt, weil die Default-Route explizit
+`src 192.168.0.51` trägt — nur NAT/Masquerade betrifft es.
 
 ## Jobs
 
