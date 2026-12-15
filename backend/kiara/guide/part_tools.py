@@ -15,7 +15,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from kiara.guide import cadmeta
-from kiara.guide.assembly_tools import _host_part_id, _norm2, _resolve_name, _tokset
+from kiara.guide.assembly_tools import (
+    _exact_lookup,
+    _host_part_id,
+    _norm2,
+    _resolve_name,
+    _squash,
+    _tokset,
+)
 from kiara.guide.state import GuidePart
 from kiara.guide.tools import _b, _fn, _s
 from kiara.logging import get_logger
@@ -424,12 +431,6 @@ def _is_context(s: GuideToolSession, name: str) -> bool:
     return bool(n) and n in {_norm(x) for x in s.state.context_names}
 
 
-def _squash(name: str) -> str:
-    """Alnum-only squash — 'rohrbogen dn 22' and 'Rohrbogen DN22, …' both
-    become 'rohrbogendn22…' so whitespace/hyphen variants compare equal."""
-    return re.sub(r"[^a-z0-9]+", "", _norm(name))
-
-
 _PREMOUNT_RX = re.compile(r"vormontiert|premount|pre mounted")
 
 
@@ -589,14 +590,13 @@ def _resolve_required_kind(s: GuideToolSession, name: str) -> tuple[str | None, 
     (inference — the coverage lint still wants an explicit declaration
     so a misbind stays distinguishable from a true mapping)."""
     norm = _norm(name)
-    aliases = s._aliases_store
-    pid = (
-        aliases.get(norm)
-        or {_norm(p.name): p.id for p in s.state.parts}.get(norm)
-        or {_norm(p.id): p.id for p in s.state.parts}.get(norm)
-    )
+    # canonical exact tier — declarations stay valid across the manual's own
+    # spelling inconsistency ('DN 22' parts list vs 'DN22' step texts);
+    # inference passes below are unchanged and still non-exact
+    pid = _exact_lookup(s, name)
     if pid is not None or not norm:
         return pid, "exact"
+    aliases = s._aliases_store
     sq = _squash(name)
     hits: set[str] = set()
     for k, apid in aliases.items():

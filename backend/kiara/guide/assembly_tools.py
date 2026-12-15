@@ -261,6 +261,32 @@ def _name_index(s: GuideToolSession) -> dict[str, str]:
     return index
 
 
+def _exact_lookup(s: GuideToolSession, name: str) -> str | None:
+    """The exact resolution tier, canonically: a declared alias, registered
+    name, id or filename stem equal up to whitespace/punctuation. Manuals
+    are internally inconsistent about digit spacing ('DN 22' in the parts
+    list, 'DN22' in step texts) and repair missions copy whichever surface
+    spelling they meet first — exact-match on the raw normalized form made
+    correct declarations invisible to the coverage lint (heatpump run 1:
+    two repair cycles died on one space). Keys stay in surface form for
+    containment/evidence consumers; only the equality comparison canonicalizes."""
+    canon = _squash(name)
+    if not canon:
+        return None
+    # first-hit iteration — mirrors the store/index precedence exactly
+    # (aliases before registrations, earliest registration wins inside the
+    # index's setdefault semantics). A squash collision between two
+    # declarations on DIFFERENT parts is an agent-made ambiguity; resolution
+    # stays deterministic in insertion order either way.
+    for k, pid in s._aliases_store.items():
+        if _squash(k) == canon:
+            return pid
+    for k, pid in _name_index(s).items():
+        if _squash(k) == canon:
+            return pid
+    return None
+
+
 def _part_err(s: GuideToolSession) -> str:
     ids = [p.id for p in s.state.parts][:15]
     return f"part not found — valid part_ids: {ids}"
@@ -371,7 +397,7 @@ def _resolve_context_ref(s: GuideToolSession, name: str, n: str) -> object:
     pids = {
         p
         for c in ctx_toks
-        if (p := (s._aliases_store.get(_norm2(c)) or _name_index(s).get(_norm2(c))))
+        if (p := _exact_lookup(s, c))
     }
     if len(pids) > 1:
         _record_ambiguous(s, name, pids)
@@ -400,7 +426,7 @@ def _resolve_name(s: GuideToolSession, name: str, context: str = "", _depth: int
     n = _norm2(name)
     if not n:
         return None
-    hit = s._aliases_store.get(n) or _name_index(s).get(n)
+    hit = _exact_lookup(s, name)
     if hit:
         return hit
     ctx_hit = _resolve_context_ref(s, name, n)
@@ -1583,7 +1609,7 @@ def _kit_bound(s: GuideToolSession, part: Any) -> int | None:
         return int(part.quantity)
     doc = getattr(s.state, "document", None)
     for nrm, qty in (getattr(doc, "detected_part_qty", None) or {}).items():
-        pid = s._aliases_store.get(nrm) or _name_index(s).get(nrm)
+        pid = _exact_lookup(s, nrm)
         if pid == part.id:
             return int(qty)
     return None
@@ -3173,6 +3199,15 @@ def _norm2(x: str | None) -> str:
     n = re.sub(r"[^a-z0-9äöüß]+", " ", (x or "").lower()).strip()
     n = n.replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss")
     return re.sub(r"ae|oe|ue", lambda m: m.group(0)[0], n)
+
+
+def _squash(x: str | None) -> str:
+    """Alnum-only canonical form — whitespace/punctuation are never
+    semantically significant in part names ('Rohrbogen DN 22' vs 'Rohrbogen
+    DN22' are the same token in every manual), so the exact resolution tier
+    compares in this space. Still declaration-exact: no containment, no
+    token inference — the strictness the coverage lint audits is preserved."""
+    return re.sub(r"[^a-z0-9]+", "", _norm2(x))
 
 
 from kiara.guide.tools import DONE_GUARDS  # noqa: E402

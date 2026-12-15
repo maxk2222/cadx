@@ -1351,3 +1351,99 @@ def test_step_pinned_ref_unknown_name_no_crash() -> None:
     )
     pool = _kind_pool(sess, "das in Schritt 1 montierte Verbindungsteil")
     assert pool == {"pipe"}
+
+
+def test_alias_covers_despite_manual_digit_spacing_variance() -> None:
+    """REGRESSION heatpump run 1 (5dc4ce9e): the manual writes 'DN 22' in
+    the parts list but 'DN22' in step texts. The repair mission correctly
+    aliased the detected row onto the right elbow — copying the step-text
+    spelling — and exact-match coverage never saw it: two repair cycles
+    died on one whitespace. Whitespace/punctuation are not semantically
+    significant in part names, so the exact tier compares canonically."""
+    from kiara.guide.state import DocumentIndex
+
+    sock = _part("elbow_socket_socket")
+    sock.name = "Rohrbogen DN 22, Muffe auf Muffe"
+    spig = _part("elbow_socket_spigot")
+    spig.name = "Rohrbogen DN 22, Muffe auf Spitzende"
+    pipe = _part("pipe_l70")
+    sess = _sess(
+        [sock, spig, pipe],
+        [
+            _step(
+                15,
+                [
+                    {
+                        "action": "insert",
+                        "part": "Rohrbogen DN22 Anschluss 2x außen",
+                        "target": "pipe_l70",
+                    }
+                ],
+            )
+        ],
+    )
+    sess.state.document = DocumentIndex(
+        detected_part_names=["Rohrbogen DN 22, Anschluss 2x außen"],
+        detected_part_qty={"rohrbogen dn 22 anschluss 2x aussen": 2},
+    )
+    # the store state exactly as the production alias_part call wrote it —
+    # note 'dn22' compact vs the detected key's 'dn 22'
+    sess._aliases_store["rohrbogen dn22 anschluss 2x aussen"] = "elbow_socket_socket"
+
+    fs = plan_lint(sess)
+    blockers = [f for f in fs if f["severity"] == "blocker" and "stückliste" in f["text"].lower()]
+    assert not blockers, f"correctly-declared alias must cover: {blockers}"
+
+
+def test_undeclared_inference_still_does_not_cover() -> None:
+    """STRICTNESS PRESERVED: a detected name that merely fuzzy-resolves
+    (containment/tokenset) without an explicit declaration stays a
+    blocker — the canonical exact tier is not inference."""
+    from kiara.guide.state import DocumentIndex
+
+    sock = _part("elbow_socket_socket")
+    sock.name = "Rohrbogen DN 22, Muffe auf Muffe"
+    spig = _part("elbow_socket_spigot")
+    spig.name = "Rohrbogen DN 22, Muffe auf Spitzende"
+    pipe = _part("pipe_l70")
+    sess = _sess(
+        [sock, spig, pipe],
+        [
+            _step(
+                15,
+                [
+                    {
+                        "action": "insert",
+                        "part": "Rohrbogen DN22 Anschluss 2x außen",
+                        "target": "pipe_l70",
+                    }
+                ],
+            )
+        ],
+    )
+    sess.state.document = DocumentIndex(
+        detected_part_names=["Rohrbogen DN 22, Anschluss 2x außen"],
+        detected_part_qty={"rohrbogen dn 22 anschluss 2x aussen": 2},
+    )
+    # NO alias — nothing declared: the ambiguity demand must fire exactly
+    # as before the fix
+    fs = plan_lint(sess)
+    blockers = [f for f in fs if f["severity"] == "blocker" and "stückliste" in f["text"].lower()]
+    assert blockers, "undeclared ambiguous name must stay a coverage blocker"
+
+
+def test_registered_name_exact_tier_digit_spacing() -> None:
+    """Registered names carry the same variance ('Adapter DN22, …' was the
+    production registration) — a reference in the other spacing is still
+    an exact declared hit, not inference."""
+    pipe = _part("pipe_l70")
+    pipe.name = "Rohr DN 22, l = 70 mm"
+    sess = _sess(
+        [pipe],
+        [_step(3, [{"action": "insert", "part": "Rohr DN22 l = 70 mm", "target": "pipe_l70"}])],
+    )
+    from kiara.guide.part_tools import _resolve_required_kind
+
+    pid, kind = _resolve_required_kind(sess, "Rohr DN22 l = 70 mm")
+    assert pid == "pipe_l70"
+    assert kind == "exact", f"whitespace-variant of a registered name is exact, got {kind}"

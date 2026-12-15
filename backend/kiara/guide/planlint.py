@@ -31,6 +31,7 @@ from structlog import get_logger
 
 from kiara.guide.assembly_tools import (
     _PLACE_ACTIONS,
+    _exact_lookup,
     _name_index,
     _norm2,
     _resolve_name,
@@ -557,9 +558,7 @@ def _detected_pid(sess: GuideToolSession, nrm: str) -> str | None:
     on an alias / registered name / id / filename stem only. The fuzzy
     cascade (_resolve_name) must NOT be used here: it binds anything,
     which is precisely the misbind being audited."""
-    if nrm in sess._aliases_store:
-        return sess._aliases_store[nrm]
-    pid = _name_index(sess).get(nrm)
+    pid = _exact_lookup(sess, nrm)
     if pid:
         return pid
     ctx = {_norm2(c) for c in getattr(sess.state, "context_names", []) or []}
@@ -823,7 +822,7 @@ def _lint_quantities(sess: GuideToolSession) -> list[dict[str, Any]]:
     detected: dict[str, int] = {}
     doc = getattr(sess.state, "document", None)
     for nrm, qty in (getattr(doc, "detected_part_qty", None) or {}).items():
-        pid = sess._aliases_store.get(nrm) or _name_index(sess).get(nrm)
+        pid = _exact_lookup(sess, nrm)
         if pid:
             detected[pid] = qty
     totals, sites = _plan_demand(sess, _uncovered_detected(sess))
@@ -907,7 +906,7 @@ def _lint_duplicate_occurrences(sess: GuideToolSession, steps: list[Any]) -> lis
     doc = getattr(sess.state, "document", None)
     detected: dict[str, int] = {}
     for nrm, qty in (getattr(doc, "detected_part_qty", None) or {}).items():
-        dpid = sess._aliases_store.get(nrm) or _name_index(sess).get(nrm)
+        dpid = _exact_lookup(sess, nrm)
         if dpid:
             detected[dpid] = qty
     bounds = {
@@ -976,11 +975,10 @@ def _lint_part_usage(sess: GuideToolSession, steps: list[Any]) -> list[dict[str,
     registration is not itself illegal — but the finding names the part so
     review/missions can reconcile it against the manual."""
     referenced: set[str] = set()
-    idx = _name_index(sess)
     ctx = {
         pid
         for n in getattr(sess.state, "context_names", []) or []
-        if (pid := _resolve_part(sess, n, 0) or idx.get(_norm2(n)))
+        if (pid := _resolve_part(sess, n, 0) or _exact_lookup(sess, n))
     }
     for st in steps:
         for name in st.required_parts or []:
@@ -1005,7 +1003,7 @@ def _lint_part_usage(sess: GuideToolSession, steps: list[Any]) -> list[dict[str,
         qty = p.quantity
         if qty is None:
             q = next(
-                (v for n, v in det.items() if (sess._aliases_store.get(n) or idx.get(n)) == p.id),
+                (v for n, v in det.items() if _exact_lookup(sess, n) == p.id),
                 None,
             )
             qty = q
@@ -1152,7 +1150,7 @@ def _lint_premount_refs(sess: GuideToolSession, steps: list[Any]) -> list[dict[s
     )
     findings: list[dict[str, Any]] = []
     for nrm, pm_qty in pm_map.items():
-        pid = sess._aliases_store.get(nrm) or _name_index(sess).get(nrm)
+        pid = _exact_lookup(sess, nrm)
         if not pid:
             continue
         referenced = pid == host and host_referenced
