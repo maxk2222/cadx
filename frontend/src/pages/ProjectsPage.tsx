@@ -21,6 +21,7 @@ import { api, errMsg } from "../lib/api";
 import { timeAgo } from "../lib/format";
 import type { Project } from "../lib/types";
 import { useTitle } from "../lib/useTitle";
+import { liveRefetchInterval, pageHidden } from "../lib/liveRefetch";
 
 /** Card thumbnail: latest render, overlaid with the live preview of the
  *  running version's newest iteration (if any). `tick` cache-busts the live
@@ -80,7 +81,10 @@ export default function ProjectsPage() {
     queryKey: ["projects"],
     queryFn: api.listProjects,
     refetchInterval: (q) =>
-      (q.state.data ?? []).some((p) => p.running_version_id) ? 4000 : false,
+      liveRefetchInterval({
+        hasActiveData: (q.state.data ?? []).some((p) => p.running_version_id),
+        documentHidden: pageHidden(),
+      }),
   });
 
   const del = useMutation({

@@ -11,11 +11,14 @@ export type UiMode = "basic" | "advanced";
 const KEY = "kiara.uiMode";
 const EVENT = "kiara:uimode-changed";
 
+/** basic is the default for new browsers — the lay audience lands in the
+ *  calm surface, power users opt into advanced once and the explicit choice
+ *  is honored forever (storage value, server-synced across devices). */
 export function getUiMode(): UiMode {
   try {
-    return localStorage.getItem(KEY) === "basic" ? "basic" : "advanced";
+    return localStorage.getItem(KEY) === "advanced" ? "advanced" : "basic";
   } catch {
-    return "advanced";
+    return "basic";
   }
 }
 

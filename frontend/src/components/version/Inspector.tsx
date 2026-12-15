@@ -24,11 +24,13 @@ import { groupVersionsByPart, guidePartNums } from "../../lib/parts";
 import type { JobStream } from "../../lib/useJobEvents";
 import FeatureEditPanel from "../FeatureEditPanel";
 import JobLog from "../JobLog";
+import JobStatusBar from "../JobStatusBar";
 import ModeSelector from "../ModeSelector";
 import OptionsPanel from "../OptionsPanel";
 import ParamsPanel from "../ParamsPanel";
 import PartCard from "../parts/PartCard";
 import { Btn, SectionCollapsible, inputCls } from "../ui";
+import { useUiMode } from "../../lib/uiMode";
 
 /** uniform secondary-action row used inside the Actions inspector section */
 function ActionRow({
@@ -286,6 +288,7 @@ export default function Inspector({
   edit: Omit<Parameters<typeof EditWithPrompt>[0], "v" | "assets" | "library">;
 }) {
   const { t } = useTranslation("version");
+  const { isBasic } = useUiMode();
   const finished =
     v.status === "succeeded" || v.status === "needs_review";
   const isGuide = v.kind === "guide";
@@ -296,19 +299,32 @@ export default function Inspector({
 
   return (
     <div className="flex flex-col gap-4">
-      <SectionCollapsible
-        title={t("insp_activity")}
-        persistKey="ver:activity"
-        pad="p-3"
-      >
-        <JobLog
-          jobId={jobId}
-          stream={stream}
-          jobs={jobs}
-          onSelectJob={onSelectJob}
-          onDone={onDone}
-        />
-      </SectionCollapsible>
+      {isBasic ? (
+        // basic mode: one honest glance replaces the whole agent-activity
+        // surface — no log stream, no iteration chips, no trace. questions
+        // stay reachable inside the bar (they are interaction, not noise).
+        // terminal versions hide entirely: the result speaks for itself.
+        (stream.job &&
+          ["queued", "running", "waiting_for_input", "failed", "cancelled"].includes(
+            stream.job.status,
+          )) ? (
+          <JobStatusBar stream={stream} onSelectJob={onSelectJob} onDone={onDone} />
+        ) : null
+      ) : (
+        <SectionCollapsible
+          title={t("insp_activity")}
+          persistKey="ver:activity"
+          pad="p-3"
+        >
+          <JobLog
+            jobId={jobId}
+            stream={stream}
+            jobs={jobs}
+            onSelectJob={onSelectJob}
+            onDone={onDone}
+          />
+        </SectionCollapsible>
+      )}
 
       {finished && isGuide && (
         <SectionCollapsible title={t("insp_actions")} persistKey="ver:actions" pad="p-3">

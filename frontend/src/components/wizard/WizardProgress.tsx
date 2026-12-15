@@ -4,8 +4,10 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { useJobEvents } from "../../lib/useJobEvents";
 import JobLog from "../JobLog";
+import JobStatusBar from "../JobStatusBar";
 import LivePreview from "../LivePreview";
 import { Btn, Card } from "../ui";
+import { useUiMode } from "../../lib/uiMode";
 
 const TERMINAL = ["succeeded", "failed", "cancelled"];
 
@@ -34,6 +36,7 @@ export default function WizardProgress({
   onAdjustPrompt: () => void;
   onNewPart: () => void;
 }) {
+  const { isBasic } = useUiMode();
   const { t } = useTranslation("wizard");
   const nav = useNavigate();
   const stream = useJobEvents(jobId, onDone);
@@ -88,12 +91,16 @@ export default function WizardProgress({
       </div>
 
       <div className="mt-3">
-        <JobLog
-          jobId={jobId}
-          stream={stream}
-          onSelectJob={onSelectJob}
-          onDone={onDone}
-        />
+        {isBasic ? (
+          <JobStatusBar stream={stream} onSelectJob={onSelectJob} onDone={onDone} />
+        ) : (
+          <JobLog
+            jobId={jobId}
+            stream={stream}
+            onSelectJob={onSelectJob}
+            onDone={onDone}
+          />
+        )}
       </div>
 
       {done && status === "succeeded" && (

@@ -30,6 +30,7 @@ import { groupVersionsByPart, guidePartNums } from "../lib/parts";
 import type { GenMode, Job, RunOptions } from "../lib/types";
 import { useJobEvents } from "../lib/useJobEvents";
 import { useTitle } from "../lib/useTitle";
+import { liveRefetchInterval, pageHidden } from "../lib/liveRefetch";
 
 type Tab = "overview" | "spec" | "code" | "quality" | "guide" | "files";
 
@@ -65,11 +66,13 @@ export default function VersionPage() {
     queryKey: ["version", id],
     queryFn: () => api.getVersion(id),
     refetchInterval: (q) =>
-      ["queued", "running", "waiting_for_input"].includes(
-        q.state.data?.status ?? ""
-      ) || !!q.state.data?.active_job
-        ? 4000
-        : false,
+      liveRefetchInterval({
+        hasActiveData:
+          ["queued", "running", "waiting_for_input"].includes(
+            q.state.data?.status ?? ""
+          ) || !!q.state.data?.active_job,
+        documentHidden: pageHidden(),
+      }),
   });
   const v = version.data;
 
@@ -83,13 +86,14 @@ export default function VersionPage() {
     queryFn: () => api.listVersions(v!.project_id),
     enabled: !!v?.project_id,
     refetchInterval: (q) =>
-      (q.state.data ?? []).some(
-        (x) =>
-          ["queued", "running", "waiting_for_input"].includes(x.status) ||
-          !!x.active_job
-      )
-        ? 4000
-        : false,
+      liveRefetchInterval({
+        hasActiveData: (q.state.data ?? []).some(
+          (x) =>
+            ["queued", "running", "waiting_for_input"].includes(x.status) ||
+            !!x.active_job
+        ),
+        documentHidden: pageHidden(),
+      }),
   });
   const parts = useQuery({
     queryKey: ["parts", v?.project_id],
@@ -351,13 +355,17 @@ export default function VersionPage() {
           </div>
         )}
 
-        <VersionStatRow
-          v={v}
-          liveJob={liveJob}
-          curJob={curJob}
-          liveMax={stream.live.max_iterations}
-          stepStartedTs={stream.live.step_started_ts}
-        />
+        {!isBasic && (
+          // iteration counts, token usage, step internals — pure agent
+          // telemetry. basic mode shows the honest statusbar instead.
+          <VersionStatRow
+            v={v}
+            liveJob={liveJob}
+            curJob={curJob}
+            liveMax={stream.live.max_iterations}
+            stepStartedTs={stream.live.step_started_ts}
+          />
+        )}
 
         <Tabs
           className="mb-4"

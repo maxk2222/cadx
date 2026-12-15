@@ -26,6 +26,7 @@ import { groupVersionsByPart, guidePartNums } from "../lib/parts";
 import type { GenMode, RunOptions, VersionSummary } from "../lib/types";
 import { useTitle } from "../lib/useTitle";
 import { useUiMode } from "../lib/uiMode";
+import { liveRefetchInterval, pageHidden } from "../lib/liveRefetch";
 
 const GEN_MODES: GenMode[] = ["auto", "cad", "mesh", "hybrid", "topopt"];
 
@@ -178,9 +179,12 @@ export default function ProjectPage() {
     queryKey: ["versions", id],
     queryFn: () => api.listVersions(id),
     refetchInterval: (q) =>
-      (q.state.data ?? []).some((v) => ["queued", "running"].includes(v.status))
-        ? 4000
-        : false,
+      liveRefetchInterval({
+        hasActiveData: (q.state.data ?? []).some((v) =>
+          ["queued", "running"].includes(v.status)
+        ),
+        documentHidden: pageHidden(),
+      }),
   });
   const parts = useQuery({
     queryKey: ["parts", id],
@@ -189,7 +193,10 @@ export default function ProjectPage() {
       // a running root spawn may auto-create its part mid-flight — the
       // versions query already polls; piggyback on the same condition
       const vs = qc.getQueryData<VersionSummary[]>(["versions", id]) ?? [];
-      return vs.some((v) => ["queued", "running"].includes(v.status)) ? 4000 : false;
+      return liveRefetchInterval({
+        hasActiveData: vs.some((v) => ["queued", "running"].includes(v.status)),
+        documentHidden: pageHidden(),
+      });
     },
   });
 

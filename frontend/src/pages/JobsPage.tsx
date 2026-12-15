@@ -17,6 +17,7 @@ import { fmtDuration, timeAgo } from "../lib/format";
 import { stepLabel } from "../lib/steps";
 import type { JobListItem } from "../lib/types";
 import { useTitle } from "../lib/useTitle";
+import { liveRefetchInterval, pageHidden } from "../lib/liveRefetch";
 
 const ACTIVE = new Set(["queued", "running", "waiting_for_input"]);
 
@@ -254,8 +255,13 @@ export default function JobsPage() {
     // keep the last page visible while a bigger limit refetches
     placeholderData: keepPreviousData,
     refetchInterval: (q) =>
-      // no idle poll — the lifecycle stream's invalidation kicks activity in
-      (q.state.data ?? []).some((j) => ACTIVE.has(j.status)) ? 3000 : false,
+      // heartbeat even when idle — lifecycle events are only an accelerator;
+      // on lossy links they drop silently and idle pages must still discover
+      // externally-spawned jobs by themselves
+      liveRefetchInterval({
+        hasActiveData: (q.state.data ?? []).some((j) => ACTIVE.has(j.status)),
+        documentHidden: pageHidden(),
+      }),
   });
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [typeFilter, setTypeFilter] = useState("all");
