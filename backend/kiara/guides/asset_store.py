@@ -21,7 +21,7 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4, uuid5
 
 from fastapi import UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -315,6 +315,7 @@ def _new_asset_record(
         "prefabName": "",
         "sourceFileName": upload_name,
         "sourceHash": source_hash,
+        "origin": "user",
         "createdAt": now,
         "updatedAt": now,
     }
@@ -387,6 +388,111 @@ async def create_store_asset(
         await run_in_threadpool(_remove_staging, asset_id)
 
     return {**record, "warnings": canonical.warnings}
+
+
+# ── Pipeline-published part meshes (AR-sync plan A1) ─────────────────────────────────────────────
+#
+# The guide pipeline publishes every part mesh here under a STABLE, deterministic assetId —
+# uuid5(guide_id, part_id) — so a re-publish updates the same asset in place and headsets
+# re-download only parts whose canonical hash actually moved. part_id (not the filename) is
+# the stable semantic identity: filenames can drift when a part is re-generated from a new
+# mesh source, the part id cannot. These records carry origin="pipeline" so the curated
+# store browser can filter them out of the user-facing library.
+
+PIPELINE_ASSET_NAMESPACE = UUID("17bf9ed6-79e3-4b5a-b0ab-129a2647dd5b")
+
+
+def pipeline_asset_id(guide_id: str, part_id: str) -> str:
+    """Deterministic asset identity for one part of one guide — stable across re-publishes."""
+    return str(uuid5(PIPELINE_ASSET_NAMESPACE, f"{guide_id}/{part_id}"))
+
+
+def _stage_pipeline_source(staging_id: str, glb_path: Path, upload_name: str) -> str:
+    """Copy a pipeline GLB into the upload-shaped staging layout, returning its sha256."""
+    source_path = _staging_path(staging_id, "source", upload_name)
+    source_path.parent.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256()
+    with glb_path.open("rb") as src, source_path.open("wb") as dst:
+        while chunk := src.read(_UPLOAD_CHUNK_BYTES):
+            digest.update(chunk)
+            dst.write(chunk)
+    return digest.hexdigest()
+
+
+def publish_pipeline_asset(
+    *,
+    guide_id: str,
+    part_id: str,
+    glb_path: Path,
+    display_name: str,
+) -> dict[str, Any] | None:
+    """Create-or-update the store asset for one pipeline part mesh. SYNC — callers
+    run inside the publish threadpool already.
+
+    Never raises and never clobbers user content: on any failure the caller emits
+    the object without an assetId (the legacy modelLocation-only degradation), so
+    the publish itself survives. Returns the record in force, or None."""
+    asset_id = pipeline_asset_id(guide_id, part_id)
+    upload_name = glb_path.name
+    # existence probe first — `_read_record` warns on absence, but a missing record
+    # is the normal create case here, never a warning
+    current = None
+    if _asset_path(asset_id, _RECORD_FILE).exists():
+        try:
+            current = _read_record(asset_id)
+        except Exception as exc:  # unreadable record must not kill a publish
+            log.warning(f"Asset store: pipeline record of '{asset_id}' can't be read: {exc}")
+            return None
+    if current is not None and current.get("origin", "user") != "pipeline":
+        # uuid5 output cannot collide with user uuid4 assets in practice — but if the
+        # folder exists with foreign content, overwriting it is never correct.
+        log.error(
+            f"Asset store: pipeline asset id '{asset_id}' already holds a foreign record "
+            f"(guide '{guide_id}', part '{part_id}') — refusing to clobber it."
+        )
+        return None
+
+    is_new = current is None
+    staging_id = asset_id if is_new else str(uuid4())
+    try:
+        # the whole operation under the lock: create-staging is SHARED per asset id
+        # (the commit renames it into place), so a probe-to-stage race could corrupt
+        # or leak folders. Unlike streamed user uploads these are small local file
+        # copies — the lock is held for milliseconds, and correctness wins.
+        with _store_lock:
+            if is_new and _asset_path(asset_id, _RECORD_FILE).exists():
+                # a concurrent creator committed while we probed — adopt its record
+                current = _read_record(asset_id)
+                is_new = current is None
+                if not is_new:
+                    staging_id = str(uuid4())
+            source_hash = _stage_pipeline_source(staging_id, glb_path, upload_name)
+            canonical = _stage_canonical(staging_id, upload_name)
+            if is_new:
+                record = _new_asset_record(
+                    asset_id, display_name, "parts", canonical, upload_name, source_hash
+                )
+                record["origin"] = "pipeline"
+                _finish_staged_asset(record)
+                _staging_path(asset_id).rename(_asset_path(asset_id))
+                return record
+
+            if canonical.sha256 == current["currentHash"]:
+                return current
+            _move_replacement_in(asset_id, staging_id, canonical, upload_name, source_hash)
+            updated = _replaced_record(current, canonical, upload_name, source_hash)
+            atomic_write_json(_asset_path(asset_id, _RECORD_FILE), updated)
+            return updated
+    except Exception as exc:
+        log.warning(
+            f"Asset store: pipeline publish failed for '{asset_id}' "
+            f"(guide '{guide_id}', part '{part_id}'): {exc}"
+        )
+        return None
+    finally:
+        # successful creates renamed their staging into the asset folder (a no-op
+        # cleanup); everything else must not leak half-written staging
+        _remove_staging(staging_id)
 
 
 # ── Generator inputs, `/upload` (Slices 9 and 9a) ────────────────────────────────────────────────

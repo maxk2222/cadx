@@ -67,7 +67,11 @@ _STEP_ARROW_COLORS = {
 }
 # Suite-verbatim arrow identity: the FBX lives in the global-assets store and
 # the prefab is `P_<stem>` (no LP suffix on the prefab name).
-ARROW_PREFAB_NAME = "P_ArrowStraight(Clone)"
+# AR-sync plan A2: the app's built-in arrow prefab is ArrowStraightLP (spawned as
+# "ArrowStraightLP(Clone)") — the old suite identity "P_ArrowStraight(Clone)" matched NO
+# prefab in the current app, so every arrow ended up an invisible unresolved carrier.
+# Same mesh family, Unity target in both worlds: the local -Y orientation convention holds.
+ARROW_PREFAB_NAME = "ArrowStraightLP(Clone)"
 ARROW_MODEL_LOCATION = "/api/sync/global_assets/tools/ArrowStraightLP.fbx"
 TEXT_X_OFFSET_M = 0.2
 PHOTO_X_OFFSET_M = 0.2
@@ -337,6 +341,7 @@ def _build_cad_object(
     opacity: float,
     scale: dict[str, float] | None = None,
     is_hero_preview: bool = False,
+    asset: tuple[str, str] | None = None,
 ) -> dict[str, Any]:
     obj_id = _uuid5(f"cad_{filename}_step{step}_obj{obj_num}")
     lineage = _uuid5(instance_id) if instance_id else obj_id
@@ -346,9 +351,9 @@ def _build_cad_object(
             "filename": filename,
             "prefabName": f"{Path(filename).stem}(Clone)",
             "is3DModel": True,
-            "modelLocation": f"/api/assets/{guide_id}/cad_models/{filename}",
-            "assetId": "",
-            "authoredHash": "",
+            "modelLocation": f"/api/sync/ar_assets/{guide_id}/cad_models/{filename}",
+            "assetId": asset[0] if asset else "",
+            "authoredHash": asset[1] if asset else "",
             "pos": pos,
             "rot": rot,
             "scale": scale if scale is not None else _v3(1, 1, 1),
@@ -654,7 +659,7 @@ def _resolve_photo(
             resolution = (img.width, img.height)
     except Exception:
         pass
-    return f"/api/assets/{guide_id}/output/media/{name}", resolution
+    return f"/api/sync/ar_assets/{guide_id}/output/media/{name}", resolution
 
 
 @dataclass
@@ -672,6 +677,7 @@ class _EmitCtx:
     annotations: list[dict]
     umap: dict[str, str]
     filename_overrides: dict[str, str] | None = None
+    pipeline_assets: dict[str, tuple[str, str]] | None = None
 
 
 def _first_step_of(ctx: _EmitCtx, iid: str, default: int) -> int:
@@ -715,6 +721,7 @@ def _step_model_objects(
             color = inst.color
         if getattr(inst, "opacity", None) is not None:
             opacity = float(inst.opacity)
+        asset = (ctx.pipeline_assets or {}).get(str(getattr(inst, "part_id", "") or ""))
         obj_num += 1
         objects.append(
             _build_cad_object(
@@ -729,6 +736,7 @@ def _step_model_objects(
                 is_new=is_step_new,
                 color=color,
                 opacity=opacity,
+                asset=asset,
             )
         )
     return objects, obj_num
@@ -787,6 +795,7 @@ def _step_hero_objects(
                 opacity=HERO_OPACITY,
                 scale=_v3(1.0, 1.0, 1.0),
                 is_hero_preview=True,
+                asset=(ctx.pipeline_assets or {}).get(str(getattr(h_inst, "part_id", "") or "")),
             )
         )
         current_x += bbox_width_m + HERO_GAP_M
@@ -887,6 +896,7 @@ def build_guide_doc(
     source_file_id: str = "",
     emit_yaw_compensation: bool = True,
     filename_overrides: dict[str, str] | None = None,
+    pipeline_assets: dict[str, tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     """GuideState → published GuideSchema document dict.
 
@@ -934,6 +944,7 @@ def build_guide_doc(
         annotations=list(state.annotations),
         umap=umap,
         filename_overrides=filename_overrides,
+        pipeline_assets=pipeline_assets,
     )
     guide_steps: list[dict[str, Any]] = []
 
@@ -1041,7 +1052,7 @@ def build_guide_doc(
         "title": title or "AR Assembly Guide",
         "formatVersion": GUIDE_FORMAT_VERSION,
         "steps": guide_steps,
-        "unityGuidePath": f"/api/assets/{guide_id}/output/ar_guide_generation/unity_guide.json",
+        "unityGuidePath": f"/api/sync/ar_assets/{guide_id}/output/ar_guide_generation/unity_guide.json",
     }
     if source_file_id:
         doc["source_file_id"] = str(source_file_id)

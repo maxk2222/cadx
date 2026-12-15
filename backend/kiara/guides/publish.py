@@ -20,6 +20,7 @@ explicitly chooses to publish a partial run).
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import uuid
@@ -121,6 +122,14 @@ def _clean_publish_stem(raw_name: str) -> str:
     return m.group(1) if m else Path(raw_name).stem
 
 
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        while chunk := fh.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _materialize_cad_models(state: Any, guide_id: str) -> dict[str, str]:
     """Copy each part's Unity-loadable mesh into the guide's cad_models/.
 
@@ -159,7 +168,10 @@ def _materialize_cad_models(state: Any, guide_id: str) -> dict[str, str]:
         dst = out_dir / filename
         try:
             if src_path.is_file():
-                if not dst.exists() or dst.stat().st_size != src_path.stat().st_size:
+                # content comparison, never size: parametric geometry variants can
+                # share a byte length, and the store hash downstream is only as
+                # honest as what lands in this tree
+                if not dst.exists() or _file_sha256(dst) != _file_sha256(src_path):
                     shutil.copyfile(src_path, dst)
                 name_by_part[part.id] = filename
             else:
@@ -169,6 +181,42 @@ def _materialize_cad_models(state: Any, guide_id: str) -> dict[str, str]:
             log.warning("guide.publish.mesh_copy_failed", part=part.id, error=str(exc))
             name_by_part[part.id] = f"{part.id}.glb"
     return name_by_part
+
+
+def _register_pipeline_assets(state: Any, guide_id: str, cad_names: dict[str, str]) -> dict[str, tuple[str, str]]:
+    """AR-sync plan A1: every materialized part mesh becomes a store asset under its
+    deterministic uuid5(guide_id, part_id) identity, so the headset's existing store
+    machinery (shell spawn, hash-checked incremental download, offline cache) serves
+    pipeline guides with zero app changes. Parts without a materialized file and parts
+    whose registration fails are simply absent from the map — the emitter then falls
+    back to the modelLocation-only degradation for exactly those parts, never invents
+    an assetId."""
+    from kiara.guides.asset_store import publish_pipeline_asset
+
+    assets: dict[str, tuple[str, str]] = {}
+    for part in getattr(state, "parts", []) or []:
+        pid = str(getattr(part, "id", "") or "")
+        filename = cad_names.get(pid)
+        if not pid or not filename:
+            continue
+        glb_path = guide_dir(guide_id) / "cad_models" / filename
+        if not glb_path.is_file():
+            continue
+        record = publish_pipeline_asset(
+            guide_id=guide_id,
+            part_id=pid,
+            glb_path=glb_path,
+            display_name=str(getattr(part, "name", "") or pid),
+        )
+        if record is not None:
+            assets[pid] = (str(record["assetId"]), str(record["currentHash"]))
+    log.info(
+        "guide.publish.pipeline_assets",
+        guide_id=guide_id,
+        registered=len(assets),
+        parts=len(getattr(state, "parts", []) or []),
+    )
+    return assets
 
 
 def _materialize_media(state: Any, guide_id: str) -> list[str]:
@@ -222,7 +270,7 @@ def _update_media_index(guide_id: str, cad_names: dict[str, str], media: list[st
             {
                 "uniqueFileName": filename,
                 "fileName": filename,
-                "url": f"/api/assets/{guide_id}/cad_models/{filename}",
+                "url": f"/api/sync/ar_assets/{guide_id}/cad_models/{filename}",
             },
         )
     for name in media:
@@ -233,7 +281,7 @@ def _update_media_index(guide_id: str, cad_names: dict[str, str], media: list[st
             {
                 "uniqueFileName": name,
                 "fileName": name,
-                "url": f"/api/assets/{guide_id}/output/media/{name}",
+                "url": f"/api/sync/ar_assets/{guide_id}/output/media/{name}",
             },
         )
 
@@ -255,6 +303,7 @@ def publish_guide(
     _guide_tree(guide_id)
 
     cad_names = _materialize_cad_models(state, guide_id)
+    pipeline_assets = _register_pipeline_assets(state, guide_id, cad_names)
     media = _materialize_media(state, guide_id)
     _write_internal_artifact(state, guide_id)
     _update_media_index(guide_id, cad_names, media)
@@ -269,6 +318,7 @@ def publish_guide(
         title=doc_title,
         source_file_id=str(version_id or ""),
         filename_overrides=cad_names,
+        pipeline_assets=pipeline_assets,
     )
     doc["formatVersion"] = GUIDE_FORMAT_VERSION
 

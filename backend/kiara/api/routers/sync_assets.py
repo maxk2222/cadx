@@ -136,7 +136,12 @@ def get_global_asset_file_route(category: str, file_name: str):
     return _build_file_response(_ensure_existing_file(path))
 
 
-# NEU: Route für AR-generierte Assets
+# Route für AR-generierte Assets. AR-sync plan A3: the canonical form now lives on the
+# sync surface (/sync/ar_assets + /api/sync/ar_assets), so a configured KIARA_SYNC_TOKEN
+# gates pipeline media and models uniformly with everything else the headset reads.
+# The legacy /api/assets mount stays for documents published before the migration.
+@router.get("/sync/ar_assets/{guide_id}/{path:path}", status_code=status.HTTP_200_OK)
+@router.get("/api/sync/ar_assets/{guide_id}/{path:path}", status_code=status.HTTP_200_OK)
 @router.get("/api/assets/{guide_id}/{path:path}", status_code=status.HTTP_200_OK)
 def get_ar_generated_asset(guide_id: str, path: str):
     """

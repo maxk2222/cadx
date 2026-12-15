@@ -34,7 +34,7 @@ ASSET_STORE_STAGING_DIR = ASSET_STORE_DIR / ".staging"
 #: `scripts/publish_app_release.py` only; inside DATA_DIR, so outside Git.
 APP_RELEASES_DIR = DATA_DIR / "app_releases"
 
-GLOBAL_ASSET_CATEGORIES = ("markers", "symbols", "tools")
+GLOBAL_ASSET_CATEGORIES = ("markers", "symbols", "tools", "parts")
 # WICHTIG: "videos"/"audio" PLURAL bzw. exakt wie Unity sie in
 # CloudSyncService.BuildServerMediaUrl vorab in die URL bäckt
 # (/api/sync/assets/<guide>/<images|videos|audio>/<objectId>_<name>).

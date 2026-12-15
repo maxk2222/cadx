@@ -311,7 +311,7 @@ def translate_unity_guide(
     try:
         atomic_write_json(output_path, unity_guide)
         log.info("[UNITY-TRANSLATE] Übersetzter Unity-Guide geschrieben: %s", output_path)
-        return f"/api/assets/{guide_id}/output/ar_guide_generation/unity_guide_{language}.json"
+        return f"/api/sync/ar_assets/{guide_id}/output/ar_guide_generation/unity_guide_{language}.json"
     except Exception as exc:
         log.error("[UNITY-TRANSLATE] Fehler beim Schreiben von %s: %s", output_path, exc)
         return None
