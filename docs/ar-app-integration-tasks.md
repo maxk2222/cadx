@@ -147,6 +147,17 @@ they define what correct client behavior may assume:
 
 ## 4. Deliberately out of scope / no action
 
+- **`check_conflict` and the model-changes feed stay unused by the app —
+  deliberately.** The pre-push conflict question costs a round trip and
+  cannot shrink the race it asks about: the push's own compare-and-swap
+  (`expectedBaseVersion` + content hash) decides either way, so the
+  pre-check would only ever re-ask a question the push must answer
+  again. The model-changes feed is redundant for the same shape of
+  reason: opening a guide polls the store records' `currentHash` per
+  object already, which is the incremental freshness signal the feed
+  would aggregate. Both endpoints remain available for future clients;
+  skipping them is a latency decision, not a gap.
+
 - **Global assets endpoints return 404** — intentional. Arrows/symbols
   are app-side prefab builtins; do not implement download fallback.
 - **Multi-user accounts**: the web suite has admin/user logins now, but
