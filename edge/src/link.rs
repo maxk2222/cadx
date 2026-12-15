@@ -191,7 +191,7 @@ async fn connect_once(state: &Arc<AppState>, cfg: &LinkCfg, url: &str) -> Result
         json!({
             "type": "hello",
             "name": cfg.name,
-            "caps": {"llm": true, "embeddings": true},
+            "caps": {"llm": true, "embeddings": state.sup.embeddings_capable()},
             "machine": machine::machine_block(),
         })
         .to_string(),

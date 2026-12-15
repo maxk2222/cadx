@@ -271,6 +271,18 @@ impl Supervisor {
     /// 3. anything else (generic projector like `mmproj-BF16.gguf` in a
     ///    multi-model dir, or several candidates) pairs NOTHING — honest
     ///    degradation beats a broken spawn.
+    /// whether the llama lane can actually serve embeddings right now:
+    /// the binary must probe-positive for BOTH flags (pair-gate like the
+    /// spawn) and at least one gguf model must be present — otherwise the
+    /// caps advertisement would be the overclaim the audit killed. the
+    /// vllm lane never counts: generative checkpoints don't serve
+    /// embeddings regardless of version.
+    pub fn embeddings_capable(&self) -> bool {
+        let probes = probe_llama_flag(&self.cfg.llama_bin, "--embeddings")
+            && probe_llama_flag(&self.cfg.llama_bin, "--pooling");
+        probes && self.scan_models().iter().any(|m| m.backend == Backend::Llama)
+    }
+
     pub fn scan_mmproj_for(&self, model: &ModelEntry) -> Option<PathBuf> {
         let mut projs: Vec<PathBuf> = vec![];
         let mut gguf_models = 0usize;
@@ -409,15 +421,17 @@ impl Supervisor {
                 // when the binary knows it rather than 501ing every call.
                 // generative models pool their hidden state, which is what
                 // the python sidecar serves too
-                if probe_llama_flag(&self.cfg.llama_bin, "--embeddings") {
+                // pair-gated like the python adapter: causal-lm weights
+                // default pooling to 'none', which is not OAI-compatible —
+                // embeddings without --pooling support would 400 every call,
+                // so honest absence beats a wrong-shaped surface. `last` is
+                // the standard final-hidden-state pooling for generative
+                // models and harmless for the rare true embedding model.
+                if probe_llama_flag(&self.cfg.llama_bin, "--embeddings")
+                    && probe_llama_flag(&self.cfg.llama_bin, "--pooling")
+                {
                     cmd.arg("--embeddings");
-                    // causal-lm weights default pooling to 'none', which
-                    // llama.cpp rejects as not-OAI-compatible — `last` is the
-                    // standard final-hidden-state pooling for generative
-                    // models and harmless for the rare true embedding model
-                    if probe_llama_flag(&self.cfg.llama_bin, "--pooling") {
-                        cmd.arg("--pooling").arg("last");
-                    }
+                    cmd.arg("--pooling").arg("last");
                 }
                 cmd
             }
@@ -735,4 +749,42 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+
+    fn fake_llama_bin(dir: &std::path::Path, help: &str) -> PathBuf {
+        let bin = dir.join("llama-server-fake");
+        std::fs::write(&bin, format!("#!/bin/sh\necho '{}'", help)).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        bin
+    }
+
+    #[test]
+    fn embeddings_capable_follows_probe_and_model_presence() {
+        let dir = fixture_dir();
+        let mut cfg = cfg_with(&dir);
+        // gguf vorhanden + beide flags probed → true
+        std::fs::write(dir.join("m.gguf"), b"x").unwrap();
+        cfg.llama_bin = fake_llama_bin(&dir, "--embeddings --pooling --ctx-size");
+        let sup = Supervisor::new(cfg.clone(), std::sync::Arc::new(crate::rtcfg::RuntimeCfg::load(&dir, 4096, 1, -1).unwrap()));
+        assert!(sup.embeddings_capable());
+
+        // nur --embeddings ohne --pooling → ehrlich false (pair-gate)
+        let dir2 = fixture_dir();
+        std::fs::write(dir2.join("m.gguf"), b"x").unwrap();
+        let mut cfg2 = cfg_with(&dir2);
+        cfg2.llama_bin = fake_llama_bin(&dir2, "--embeddings --ctx-size");
+        let sup2 = Supervisor::new(cfg2, std::sync::Arc::new(crate::rtcfg::RuntimeCfg::load(&dir2, 4096, 1, -1).unwrap()));
+        assert!(!sup2.embeddings_capable());
+
+        // volle probe aber kein gguf-modell → false (nichts zu embedden)
+        let dir3 = fixture_dir();
+        let mut cfg3 = cfg_with(&dir3);
+        cfg3.llama_bin = fake_llama_bin(&dir3, "--embeddings --pooling");
+        let sup3 = Supervisor::new(cfg3, std::sync::Arc::new(crate::rtcfg::RuntimeCfg::load(&dir3, 4096, 1, -1).unwrap()));
+        assert!(!sup3.embeddings_capable());
+    }
 }
+
