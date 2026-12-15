@@ -8,8 +8,8 @@ disk hygiene, health semantics. For the update flow itself see `updating.md`.
 ```
 browser ──> frontend :8080 ──> api :8000 ──> postgres :5432 (data volume)
                                   │        └> redis :6379 (AOF, redisdata volume)
-                                  ├─> worker      (arq "kiara" queue — agent jobs)
-                                  └─> cad-executor (arq "kiara-exec" queue — CAD/FEM)
+                                  ├─> worker      (arq "agent" queue — agent jobs)
+                                  └─> cad-executor (arq "cad"/"cad-fem"/"cad-light" lanes — CAD/FEM)
 host:   mesh-server :8765 (native nohup, supervised)  ·  updater :8766 (watchdog)
 ```
 

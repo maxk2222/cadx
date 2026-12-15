@@ -1,5 +1,8 @@
 # KIARA — Technischer Masterplan (Repository Deep Audit)
 
+> **Historical working document (2026-11-19).** Point-in-time repository audit that drove the hardening wave of late 2026 — findings are fixed or superseded; the living description of the system is [architecture.md](architecture.md). Kept for the project record.
+
+
 **Stand:** 2026-11-19 · **Basis:** `feature/anleitungsbuilder` @ `d4d01c4` · **Scope:** gesamtes Repository (backend/kiara ~126k LOC Python, frontend ~27k LOC TS/TSX, mesh_server eigene Quellen, scripts/, evals/, docs/)
 
 > Erstellt aus einem vollständigen Audit durch 3 parallele Analyse-Agents plus

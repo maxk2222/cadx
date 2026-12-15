@@ -1,9 +1,10 @@
 # Architecture
 
-KIARA is a local, single-user system that turns multimodal input
+KIARA is a local, trusted-LAN system that turns multimodal input
 (images + text + dimensions) into manufacturing-ready CAD via an
-OpenAI-compatible LLM. Generated geometry is build123d *code* — parametric,
-diffable, re-runnable.
+OpenAI-compatible LLM — and assembly manuals (PDF + part bodies) into
+step-wise interactive 3D guides. Generated geometry is build123d *code* —
+parametric, diffable, re-runnable.
 
 ## Services (docker-compose.yml)
 
@@ -12,10 +13,10 @@ diffable, re-runnable.
 | `frontend`   | nginx + React/Vite SPA on :8080, proxies `/api/*` (REST + SSE) to `api` |
 | `api`        | FastAPI app: projects/assets/versions/jobs, SSE, file serving  |
 | `worker`     | arq worker on queue `agent`: runs the LLM agent loop + bounded tool sessions |
-| `cad-executor` | arq worker on queue `cad`: sandboxed CAD execution, render, DfM, voxel FEM and SIMP TopOpt |
+| `cad-executor` | arq worker on lanes `cad` / `cad-fem` / `cad-light`: sandboxed CAD execution, render, DfM, voxel FEM and SIMP TopOpt (the FEM lane gets a dedicated slot so ~1-minute solves never starve behind 45-minute optimize runs) |
 | `postgres`   | SQLModel/SQLAlchemy database (async)                          |
 | `redis`      | arq queues + pub/sub for SSE events                            |
-| `mesh-server` | (optional, external) multi-model inference sidecar: image→3D (TRELLIS.2, Hunyuan3D, TripoSG), text-to-image (FLUX, SDXL, Qwen) and **llm** adapters (managed OpenAI-compatible server subprocesses — mlx-lm/mlx-vlm, llama.cpp). Runs **natively** on the host (macOS has no docker GPU) or on a CUDA box (`--profile gpu`). Contract: [mesh-server-api.md](mesh-server-api.md). |
+| `mesh-server` | (optional, external) multi-model inference sidecar: image→3D (TRELLIS.2, Hunyuan3D, TripoSG), text-to-image (FLUX, SDXL, Qwen) and **llm** adapters (managed OpenAI-compatible server subprocesses — mlx-lm/mlx-vlm, llama.cpp, vLLM). Runs **natively** on the host (macOS has no docker GPU) or on a CUDA box (`--profile gpu`). Contract: [mesh-server-api.md](mesh-server-api.md). A Rust drop-in for the LLM surface — `kiara-edge`, including a reverse-connect tunnel for GPU workstations behind NAT — lives in `edge/`; the frozen subset it must serve is pinned in [sidecar-contract.md](sidecar-contract.md). |
 
 The split between `worker` and `cad-executor` is deliberate: the agent loop
 is cheap I/O, while CAD execution is CPU-bound and sandboxed. They scale and
@@ -382,9 +383,26 @@ data/library/<part_id>/<file>    reusable user library (uploaded STEP/STL bodies
   containment and forward>-1e-6 hit rule, scipy's canonical CSR order.
   Threading is scoped-per-call (no global pool) because the executor forks
   sandbox and case-pool children; per-kind kill switches bisect rollouts.
-- **No auth**: single-user local. The only credential-gated surface is the
-  optional `KIARA_MCP_TOKEN` bearer on `/mcp`. Do not expose the stack on a
-  network.
+- **Auth & users**: trusted-LAN multi-user. The first start bootstraps the
+  initial admin (default password `kiara-admin`, overridable via
+  `KIARA_ADMIN_PASSWORD`, meant to be changed immediately); once a user
+  exists, login is enforced on the web API, SSE streams and the guide-store
+  management surface. Roles are coarse — `admin` manages users/settings/
+  system and may delete guides from the store, `user` does project work —
+  and all project data is shared; there are no per-project ACLs. Session
+  cookies are `httponly`+`samesite=lax` but not `secure` (the reference
+  deployment is plain http on the LAN — put a TLS reverse proxy in front
+  for anything beyond that). Three surfaces carry their own token story:
+  the **AR sync surface** (`/sync`, `/api/sync`, media assets) is
+  unauthenticated by default because today's headset builds send no
+  credentials — setting `KIARA_SYNC_TOKEN` requires
+  `Authorization: Bearer <token>` on every sync request once the clients
+  support it, and until then network segmentation is the only boundary;
+  the **MCP endpoint** (`/mcp`) is never default-open when login is
+  enforced — without an explicit `KIARA_MCP_TOKEN` the server generates
+  one at startup, persists it encrypted and shows it to admins in the
+  settings; the **mesh sidecar** enforces its own `MESH_API_KEY` bearer on
+  any non-loopback bind.
 
 ## Security notes
 

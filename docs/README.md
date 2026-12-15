@@ -30,6 +30,7 @@
 | [Image generation](image-generation.md) | Local text-to-image adapters, concept/hero images, image edits, sketches |
 | [Parts library](parts-library.md) | Standard-part catalog, `cadlib` helpers, user library, BOM |
 | [MCP server](mcp-server.md) | LLM-free MCP surface for external agents: transports, auth, tool groups |
+| [AR-app integration](ar-app-integration-tasks.md) | The exact server contract surface for the Unity headset apps and the AR-side task list |
 | [E2E checklist](e2e-checklist.md) | Manual browser smoke test of the whole stack |
 
 ## Generation modes
@@ -51,12 +52,16 @@
 | [Prompts](prompts.md) | Prompt files under `backend/kiara/agent/prompts/` and their conventions |
 | [HTTP API](api.md) | Backend REST endpoints grouped by router |
 | [mesh-server API](mesh-server-api.md) | Sidecar contract (mesh/image/llm adapters, chat proxy, model management, queue) |
+| [Sidecar contract](sidecar-contract.md) | The frozen surface subset the Rust `kiara-edge` drop-in must serve — see also `edge/README.md` |
+| [CI](ci.md) | GitLab pipeline: lint/test shards, security templates |
 | [Evaluation](eval.md) | evalkit: suite cases/stages/gates, http+local drivers, baselines, cleanup |
 | [Roadmap](roadmap.md) | Shipped milestones and remaining backlog |
-| [Local production](local-production.md) | Single-user production hardening: updater/watchdog, job recovery, autostart, backups |
+| [Local production](local-production.md) | Local-production hardening: updater/watchdog, job recovery, autostart, backups |
 | [Releasing](releasing.md) | Maintainer runbook: version contract, screenshots, release workflow, rulesets |
-| [Release notes](release-notes/) | Curated per-release notes (`0.1.0-alpha.1`) |
+| [Release notes](release-notes/) | Curated per-release notes (`0.1.0-alpha.1`, `0.1.0-alpha.2`) |
 | [TopOpt audit 2026-10](audit-topopt-2026-10.md) | Point-in-time defect-class audit of the FEM/TopOpt pipeline (historical record — findings since fixed) |
+| [MASTERPLAN](MASTERPLAN.md) | Historical working document (2026-11-19): the full-repo audit that drove the hardening wave — superseded by the living docs |
+| [Anleitungsbuilder masterplan](anleitungsbuilder-masterplan.md) | Historical working document: the implementation-ready plan the guide pipeline was built from — the shipped truth lives in [anleitungsbuilder.md](anleitungsbuilder.md) |
 | [Deferred dep findings](security-deferred-deps.md) | Dependabot findings deferred by design (tailwind 4, transformers 5, diskcache) |
 
 ## Repo root

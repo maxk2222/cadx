@@ -69,8 +69,7 @@ Contributions, issues and feedback are welcome — see
 
 ## Quickstart
 
-Prerequisites: Docker with Compose, Python ≥ 3.11, `git`. Access to the
-GitLab repository (RWTH account or project membership) is required.
+Prerequisites: Docker with Compose, Python ≥ 3.11, `git`.
 
 ```bash
 git clone <this-repository-url> kiara
@@ -212,7 +211,7 @@ when the mesh server is unreachable — see
 | **Models** | Open-weights sidecar — image→3D: TripoSG (+scribble), Hunyuan3D-2.1/2mv/Omni, Step1X-3D, TRELLIS.2, Tripo3D cloud · text→image/edit: Z-Image-Turbo, FLUX.1-schnell/Kontext, FLUX.2-klein, Qwen-Image(+Edit Lightning), SDXL, SD1.5 · local LLM hosting via mlx-lm / mlx-vlm / llama.cpp / vLLM |
 | **Web app** | Guided wizard (part or assembly guide) · version tree with compare · live in-loop renders and job log · jobs + stats dashboards · asset image editor · parts library · chat agent · 9 locales |
 | **Interfaces** | REST + SSE API · MCP server (stdio + Streamable HTTP, strictly LLM-free) · `kiara` CLI · evalkit with durable runs, gates and baselines |
-| **Ops** | One-command start with GPU autodetect · self-update with rollback · watchdog + job recovery · pg_dump backups · Fernet-encrypted secrets · cgroup-aware CPU/RAM budgets |
+| **Ops** | One-command start with GPU autodetect · self-update with rollback · watchdog + job recovery · pg_dump backups · Fernet-encrypted secrets · cgroup-aware CPU/RAM budgets · Rust edge sidecar for remote GPU workstations with reverse-connect tunnel |
 
 > DfM and FEM results are engineering heuristics for design feedback, not a
 > manufacturing or certification guarantee — always verify dimensions and
@@ -359,6 +358,7 @@ audience:
 | `backend/` | FastAPI app, agent loop, CAD pipeline, guide pipeline, CLI (`kiara`) |
 | `frontend/` | React/Vite/Three.js web GUI |
 | `mesh_server/` | image→3D + text→image + local-LLM sidecar (own uv project) |
+| `edge/` | Rust edge sidecar for GPU workstations — drop-in LLM surface + reverse-connect tunnel (own cargo project) |
 | `scripts/` | `setup.sh` / `start.sh` / `stop.sh` / `status.sh` |
 | `docs/` | documentation |
 | `data/` | projects, library, models, caches (runtime data) |
@@ -385,8 +385,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and
 - Primary development platform: Apple Silicon (64 GB, MLX/MPS). The CUDA
   and ROCm paths are implemented and have been exercised on CUDA hardware;
   ROCm remains untested on real GPU hardware.
-- Single-user, local operation (no auth) — do not expose the stack to a
-  network without adding authentication.
+- Trusted-LAN multi-user operation — login enforcement with coarse
+  admin/user roles is built in (see the security model above), but the AR
+  sync surface stays unauthenticated until headset builds send credentials,
+  sessions are cookie-based over plain http, and there is no fine-grained
+  per-project ACL: do not expose the stack beyond a trusted network without
+  a TLS reverse proxy and network segmentation.
 - Structural analysis is **linear-elastic Hex8 FEM** on a voxel grid (opt-in
   FDM layer anisotropy) — no plasticity, contact, buckling or fatigue. Real
   solvers (CHOLMOD/SuperLU/AMG), TopOpt via OC/MMA/BESO with stress,

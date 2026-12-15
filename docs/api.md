@@ -5,13 +5,20 @@ to `api:8000`; the same prefix carries the SSE job stream). Routers live in
 `backend/kiara/api/routers/`. Interactive docs are available at `/docs` on the
 api service in dev mode.
 
+**Auth**: once the first user exists (the bootstrap admin is created
+automatically on first start), the endpoints below require a login session
+cookie; settings/system/user management are admin-only. Exceptions by
+design: the AR sync surface (`/sync`, `/api/sync`, media assets — optional
+`KIARA_SYNC_TOKEN` bearer) and `/mcp` (always bearer-token gated when login
+is enforced). See the security model in [architecture.md](architecture.md).
+
 ## Projects
 
 ```
 GET|POST      /api/projects                              list / create
 GET|PATCH|DELETE /api/projects/{id}                      detail / rename+settings / delete
 GET           /api/projects/{id}/assets                  list assets
-POST          /api/projects/{id}/assets                  upload images/STEP/STL/DXF (multipart)
+POST          /api/projects/{id}/assets                  upload images/STEP/STL/DXF/GLB/PDF (multipart)
 POST          /api/projects/{id}/images                  local text-to-image → generated_image assets
 GET           /api/projects/{id}/versions                version tree
 POST          /api/projects/{id}/generate                {prompt, asset_ids, library_part_ids, mode, options}

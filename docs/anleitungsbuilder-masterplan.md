@@ -1,5 +1,8 @@
 # Masterplan: Anleitungsbuilder (PDF instruction manual → Unity AR guide)
 
+> **Historical working document.** The implementation-ready plan the Anleitungsbuilder was built from — the shipped, living pipeline is documented in [anleitungsbuilder.md](anleitungsbuilder.md) (whose deviations section already diverged during the build). Kept for the project record.
+
+
 > **Purpose.** A self-contained, implementation-ready plan for a weaker LLM to
 > build the "Anleitungsbuilder" feature. Every claim below was verified against
 > the code — file paths, symbols, and line numbers are real. Implement phases

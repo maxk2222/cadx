@@ -83,6 +83,19 @@ missions in order, each a bounded `run_session` with a mission-scoped
 | `annotate` | add_arrow | `state.annotations` |
 | emit | (no LLM) | `output/unity_guide.json` artifact |
 
+Before review, **planlint** audits the durable plan deterministically:
+strict registry coverage (every Stückliste position must bind to a
+registered part), quantity/demand consistency against the kit, premount
+semantics (premounted copies live outside the kit bound; never-placed
+target parts spawn premounts per side signature) and count-qualifier
+vetoing. Coverage resolution is deliberately exact — the fuzzy cascade
+must not cover, because it binds anything — but exactness is canonical:
+alias/registration keys compare in a whitespace/punctuation-folded form
+(`_squash` on top of the unicode/case fold), so `DN 22` and `DN22` are the
+same token while undeclared inference still covers nothing. Blockers from
+planlint reopen the owning mission (bounded lint cycles) before the
+assembly mission — and its rendering budget — is ever entered.
+
 The review verdict drives a bounded repair loop: blocker findings reopen
 the flagged mission (`guide_review_max_iter`, default 3 — blender mode
 uses `guide_review_max_iter_blender`, default 5, since each repair costs
@@ -91,6 +104,19 @@ Findings name review-schema missions (`doc|steps|parts|assembly|build|
 annotate`); `_repair_owner` maps them onto the mode's order — in blender
 mode `parts`/`assembly` collapse onto `build` (the only mission that can
 move scene geometry), in cad mode `build` collapses onto `assembly`.
+
+Honest exits guard the loop. `write_review_report`'s `geometry_ok` is
+always the deterministic joint/collision audit, never the reviewer's
+say-so. Blockers evidenced as kit limitations fail fast (no hardware can
+be conjured). And a **stall detector** stops non-converging loops: the
+runner hashes an assembly fingerprint (rounded instance poses + joint
+connectivity) per judged iteration into the durable `repair_history`; when
+a round ends with an identical fingerprint, only recurring blockers and no
+score progress on the destructive missions, the verdict is `fail` instead
+of another demolition — a repair that measurably changed nothing will not
+change anything next time either. `fail` never exits as `succeeded`: the
+outcome is `needs_review` with the best-scored assembly restored, and the
+published guide carries the `[FEHLER]` flag for a human.
 
 ## Blender mode (`guide_mode`)
 
@@ -154,6 +180,25 @@ be open with the addon enabled (server auto-starts on .blend load);
 
 Extra artifacts in blender mode: `guide.blend`, `assembly_blender.glb`,
 `blender_manifest.json` (tagged-object map, overlap report, renders).
+
+## AR store, publish & sync (`backend/kiara/guides/`)
+
+A finished run does not just emit artifacts — it publishes into the **AR
+guide store**, the CAS-versioned on-disk tree the headsets sync against
+(`data/instructions/<guide_id>/` with `cad_models`, `images`, `media`,
+`instruction` subtrees). The publish gate is `ar_status_of`: only
+`succeeded` runs or versions a human explicitly passed (`guide_passed_at`)
+publish plainly; `needs_review` publishes too but carries the
+`[FEHLER]` title prefix so the headset side shows the flag, and anything
+else is unpublishable. Eval projects never publish into the production
+store — `project_is_eval` keeps evaluation mutations out of the glasses.
+Edits flow both ways: web-editor mutations republish and bump the CAS
+version the glasses pull on next sync (`POST /sync/guide` with
+`check_conflict` protection), and guides pushed from a headset appear in
+the same store and the web Guides list. Deleting a project cascades its
+published guide rows; deleting guides from the store is admin-only and
+removes the whole on-disk tree. Audience/language variants translate into
+child versions rather than mutating the original.
 
 ## Key contracts
 
@@ -230,9 +275,10 @@ expected (the guide job waits on a child agent job; default is 8).
 - **`user_notes.jsonl`** — `attach_guide_note` appends to a sidecar the
   running missions pick up via `list_user_notes` (simpler than routing
   notes through the DB while a job is mid-flight).
-- **Evalkit `guide` stage type deferred** — the suite harness only knows
-  generate/edit/fem/… spawn routes; a guide stage needs PDF upload +
-  answer-loop + new gates in `evalkit/http.py`. Tracked as future work.
+- **Evalkit `guide` stage type** — implemented since: the harness drives
+  guide runs end-to-end (PDF upload, answer-loop, per-run gate matrices,
+  per-mission LLM usage export) and ships external corpora for
+  variance measurement (IKEA subset, AssemblyBench subset).
 - **`wait_job_terminal` reuse** — `generate_missing_part` waits on the
   child job via the existing spawn helper instead of duplicating poll
   logic; parked child questions forward to the agent for `ask_user`.

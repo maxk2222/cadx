@@ -1,11 +1,28 @@
 # Web GUI
 
 The React/Vite application exposes the generation, editing, analysis, and
-library workflows through ten pages: Start (the new-part wizard), Chat,
-Projects, Project, Version, Mesh editor, Jobs, Stats, Library, and
-Settings. The UI is
-served by nginx at `:8080` in Docker mode or Vite at `:5173` in native
-development mode.
+library workflows through its pages: Start (the wizard), Chat, Projects,
+Project, Version, Mesh editor, Guides, Jobs, Stats, Library, and Settings.
+The UI is served by nginx at `:8080` in Docker mode or Vite at `:5173` in
+native development mode. Login is enforced once the first user exists (the
+bootstrap admin is created automatically) — see the security model in
+[architecture.md](architecture.md).
+
+### Interface modes — basic vs. advanced
+
+A persistent **basic/advanced** switch (nav footer or Settings) collapses
+the interface to what a lay user needs for the automatic guide flow:
+upload manual → generate → review → glasses. The preference is per-browser
+(localStorage) so a lay user lands in basic without any login, and synced
+to the server for logged-in users across devices — **basic is the default
+for new browsers**, power users opt into advanced once. In **basic mode** Jobs, Stats, Library and the expert
+panels (spec/code/DFM/FEM) are hidden — deep links into expert pages
+redirect home — and a guide project opens on the **model** view of the
+latest successful guide rather than the instruction document; gallery
+sections (model renderings, overviews) start collapsed so the interactive
+3D model is the entry point. **Advanced mode** exposes everything;
+explicit user choices (e.g. an expanded section) persist across both
+modes.
 
 ![GUI tour — start page, projects, project, version, editors, jobs, chat, library and stats](screenshots/walkthrough.gif)
 
@@ -26,7 +43,8 @@ project id — with a name auto-derived from the prompt or PDF filename
 or deleted on Projects). After starting, the wizard shows the job's live
 progress, provisional renders and clarifying questions inline (same
 stream as the version page); on success it hands off to the version page
-(Guide versions open on the guide tab), on failure it offers *Back &
+(guide versions open on the guide tab — or, in basic mode, on the model
+view), on failure it offers *Back &
 adjust* (draft preserved). Wizard state is kept in localStorage, so
 reloading resumes — including a running job.
 
@@ -168,6 +186,17 @@ immediately and regenerates `unity_guide.json`.
 Details on the generation pipeline and the REST surface:
 [anleitungsbuilder.md](anleitungsbuilder.md).
 
+### Guides (`/guides`)
+
+The **Guides page** is the AR guide store: every assembly guide with its
+CAS content version and an on-glasses badge. Edits flow both ways — web
+edits in the guide editor bump the version the glasses pull on next sync,
+and guides pushed from the headset appear in the same list (one store, two
+directions). Only accepted+passed guides are published to the AR sync
+surface; deleting from the store is admin-only. In basic mode this page is
+the natural end of the flow: what you see here is what the glasses can
+pull.
+
 ### Mesh editor (`/versions/<id>/edit`)
 
 A dedicated page for visual, mesh-level editing of any finished version. The
@@ -278,8 +307,10 @@ surface-coverage metric. Aesthetic only, no FEM. See [organic.md](organic.md).
 Settings (`/settings`) is organized into tabs — **LLM Provider**, **Local
 models** (Hugging Face token + sidecar model downloads/removal), **Agent**,
 **Mesh & Image** (local mesh generator + image generation on the same sidecar),
-**FEM / TopOpt**, and **System** — with a floating save bar that applies to new
-jobs only. Four status cards on top show live service health: API, LLM (a real
+**FEM / TopOpt**, **Users** (admin-only: manage user accounts with coarse
+admin/user roles, change own password), and **System** — with a floating
+save bar that applies to new jobs only. The interface-mode switch lives in
+Settings as well as in the nav footer. Four status cards on top show live service health: API, LLM (a real
 probe via `GET /api/settings/health` — "online · latency", not just "key set"),
 Mesh server (device + available mesh models), and Image gen (adapter count on
 the same sidecar). The same four signals appear as dots in the sidebar footer.
@@ -367,8 +398,9 @@ Manual smoke test:
 
 ## Scope and limitations
 
-The GUI is for a local, single-user deployment; it does not provide
-authentication or multi-user library isolation. FEM/TopOpt values are
+The GUI targets trusted-LAN multi-user operation: login is enforced
+once users exist, but roles are coarse (admin/user), all project data is
+shared and there is no per-project isolation in the UI. FEM/TopOpt values are
 engineering estimates, not certification. The mesh editor operates on
 tessellated geometry — it records replayable `MeshOp` transforms, it does not
 patch parametric code; booleans are capped at 500k faces (decimate first).

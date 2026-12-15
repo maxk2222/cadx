@@ -29,7 +29,7 @@ from the `KIARA_SETTINGS_KEY` env var or an auto-generated
 
 | Setting | Default | Notes |
 |---------|---------|-------|
-| `llm_backend` | `external` | `external` = `llm_base_url` provider; `sidecar` = the OpenAI-compatible endpoint on the local mesh-server (`mesh_base_url`, no auth) |
+| `llm_backend` | `external` | `external` = `llm_base_url` provider; `sidecar` = the OpenAI-compatible endpoint on the local mesh-server (`mesh_base_url`; loopback binds need no credentials, non-loopback sidecars enforce the `MESH_API_KEY` bearer) |
 | `llm_sidecar_model` | `""` | single local model for both roles when `llm_backend=sidecar`; empty = `llm_model_*` names apply there too (unknown ids fall back to `auto`) |
 | `llm_base_url` | `https://api.openai.com/v1` | any OpenAI-compatible endpoint |
 | `llm_api_key` | — | write-only in the UI; never logged or returned by the API |
@@ -262,6 +262,13 @@ Infrastructure-only bootstrap settings; everything else lives in the DB.
 | `KIARA_SETTINGS_KEY` | — | Fernet key encrypting stored secrets; default: auto-generated `{DATA_DIR}/.settings.key` (0600) |
 | `U2NET_HOME` | `~/.u2net` (`/data/rembg` on compose) | rembg model cache |
 | `KIARA_MCP_TOKEN` | — | optional bearer token gating the `/mcp` HTTP endpoint |
+| `KIARA_ADMIN_PASSWORD` | `kiara-admin` | initial password of the bootstrap admin created on first start — change immediately (Settings → Users) |
+| `KIARA_SYNC_TOKEN` | — | when set, every `/sync` + `/api/sync` request must carry `Authorization: Bearer <token>` (`/sync/health` and `/api/app/*` stay open for discovery) — until headset builds support it, the sync surface is open on the LAN by design |
+| `KIARA_EDGE_TOKEN` | — | shared secret for reverse-connect edge links: GPU workstations running `kiara-edge` dial into the api and register their LLM surface |
+| `KIARA_AGENT_MAX_JOBS` | `8` | agent-queue concurrency (needs ≥ 2 when guide runs generate missing parts — the guide job waits on a child agent job) |
+| `KIARA_CAD_MAX_JOBS` | `max(2, cpus//4)` | cad-lane concurrency |
+| `KIARA_CADFEM_MAX_JOBS` | `1` | dedicated FEM-lane slots beside the cad lane |
+| `KIARA_CADLIGHT_MAX_JOBS` | — | low-latency cad lane concurrency — short codegen-loop tasks (candidate exec, param audits, feature edits, exports, port extraction, assembly renders) skip the serial heavy lane |
 | `KIARA_NATIVE` | `1` | `0` disables the optional `kiara_native` Rust kernels entirely (import blocked); `KIARA_NATIVE_GEOM` / `KIARA_NATIVE_FEM` bisect the mesh-query and FEM halves independently |
 
 ### mesh-server (`mesh_server/meshserver/config.py`)
