@@ -1,9 +1,43 @@
-# AR-app integration tasks — what the headset side must implement
+# AR-app integration — contract surface and implementation status
 
 Audience: KIARA AR-app (Unity, Magic Leap 2 / Meta Quest 3) maintainers.
 This document is the exact contract surface the web suite server exposes
 **today** and the concrete tasks on the AR side, in priority order.
 Server-side state referenced here: branch `kiara`, December 2026.
+
+---
+
+## 0. Implementation status (mid-December 2026)
+
+**Pipeline-generated guides now reach the glasses with their 3D models.**
+Since the mid-December server release, publishing an accepted pipeline
+guide registers every part mesh in the model store under a deterministic
+asset id (`uuid5(guide_id, part_id)`, `origin: "pipeline"`), and the
+emitted objects carry `assetId` + `authoredHash` exactly like
+headset-authored ones. The headset's unmodified store machinery (hash
+check → incremental download → glTFast import) serves them — no app
+update was needed for this part. A one-shot backfill
+(`python -m kiara.guides.backfill`) migrates guides published before the
+release; re-publishing a guide refreshes its store assets in place, so
+repeated pipeline runs cost incremental downloads only.
+
+**Didactic colour language.** Pipeline objects carry `color` (`#RRGGBB`,
+gold `#FFD700` for the part a step adds, grey `#808080` for context),
+`opacity` and `isNew`. The wire types always declared them; the app now
+reads, round-trips and renders them (per-instance material tinting —
+two objects sharing one imported template can carry different markings).
+
+**Media/model URLs moved onto the sync surface.** Pipeline document
+URLs are now `/sync/ar_assets/<guide>/<path>` (equivalently
+`/api/sync/ar_assets/...`), so a configured `KIARA_SYNC_TOKEN` gates
+them uniformly with everything else. The legacy `/api/assets/...`
+shape still resolves for documents written before the migration.
+
+**AR-side status**: token support (field, header injection on every
+request including app-update and file downloads, tri-state connection
+test), didactic colour rendering, and server-retraction detection
+(meta-poll, marked never deleted) are implemented in app version
+0.26.0. The sections below remain as the contract reference.
 
 ---
 

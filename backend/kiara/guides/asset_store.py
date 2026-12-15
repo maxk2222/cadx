@@ -1077,6 +1077,88 @@ def delete_store_asset(asset_id: str) -> None:
     _remove_staging(trash_id)
 
 
+def _remove_pipeline_folder(checked_id: str) -> bool:
+    """Trash-rename removal for a pipeline-origin folder, mirroring delete_store_asset's
+    atomicity. Returns False when the folder can't be moved (in use) — a reaper skip, never
+    an error: next run finds it again."""
+    trash_id = str(uuid4())
+    with _store_lock:
+        ASSET_STORE_STAGING_DIR.mkdir(parents=True, exist_ok=True)
+        try:
+            _asset_path(checked_id).rename(_staging_path(trash_id))
+        except (PermissionError, FileNotFoundError):
+            return False
+    _remove_staging(trash_id)
+    return True
+
+
+def reap_pipeline_orphans(*, dry_run: bool = True) -> dict[str, Any]:
+    """Operator sweep for pipeline store assets no guide references anymore.
+
+    Orphans arise in the normal life of a guide: a re-publish whose part list shrinks, a
+    guide deletion, a renamed part — the deterministic uuid5 asset of the OLD identity is
+    never touched again. They are small (kilobytes to a megabyte each), but unbounded
+    accumulation is a leak, and the curated store already hides them by origin, so nothing
+    would ever surface them.
+
+    The safety standard is delete_store_asset's own, tightened for automation:
+
+      * only origin="pipeline" records are even considered — user content is untouchable
+        here by construction;
+      * every guide document is scanned, visible or not, exactly like the interactive
+        delete does (`readable_guides` over `find_all`); a guide nobody can see still
+        pins its assets;
+      * dry-run is the default and the CLI prints the report either way.
+
+    The race the interactive delete documents applies unchanged: a publish can re-add a
+    reference just after the scan. For pipeline assets that is self-healing — the next
+    publish recreates the asset in place — so the sweep never needs locking beyond the
+    folder move itself."""
+    guides = readable_guides()
+    orphans: list[dict[str, Any]] = []
+    scanned = 0
+    for record in list_store_assets():
+        if record.get("origin", "user") != "pipeline":
+            continue
+        scanned += 1
+        asset_id = str(record.get("assetId") or "")
+        if not asset_id:
+            continue
+        if _titles_of_guides_using(guides, asset_id):
+            continue
+        orphans.append(
+            {
+                "asset_id": asset_id,
+                "name": record.get("displayName"),
+                "currentHash": record.get("currentHash"),
+            }
+        )
+
+    result: dict[str, Any] = {
+        "pipeline_assets_scanned": scanned,
+        "orphans_found": len(orphans),
+        "dry_run": dry_run,
+        "orphans": orphans,
+    }
+    if dry_run or not orphans:
+        return result
+
+    removed = []
+    skipped = []
+    for orphan in orphans:
+        if _remove_pipeline_folder(orphan["asset_id"]):
+            removed.append(orphan["asset_id"])
+        else:
+            skipped.append(orphan["asset_id"])
+    result["removed"] = removed
+    result["skipped_in_use"] = skipped
+    log.info(
+        f"asset store: pipeline reap — {scanned} scanned, {len(orphans)} orphans, "
+        f"{len(removed)} removed, {len(skipped)} skipped"
+    )
+    return result
+
+
 # ── Start-up sweep ───────────────────────────────────────────────────────────────────────────────
 
 

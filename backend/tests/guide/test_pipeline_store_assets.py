@@ -376,3 +376,91 @@ def test_legacy_document_without_assetid_still_syncs(tmp_path):
     # hydration must not invent assetIds for unknown meshes — but it MAY rewrite
     # locations for known ones; here nothing is in the store under these names
     assert all(not o.get("assetId") for o in cad)
+# ── Phase 5: the orphan reaper ────────────────────────────────────────────────────────────────
+
+
+def test_reaper_leaves_referenced_assets_alone(tmp_path):
+    """A published guide pins its assets: nothing it references may appear in the report."""
+    from kiara.guides.asset_store import pipeline_asset_id, reap_pipeline_orphans
+    from kiara.guides.publish import guide_id_for_project, publish_guide
+
+    state = _fake_state(tmp_path)
+    pid, vid = uuid.uuid4(), uuid.uuid4()
+    publish_guide(state, project_id=pid, version_id=vid, title="ReapPin")
+    guide_id = guide_id_for_project(pid)
+    pinned = {pipeline_asset_id(guide_id, part) for part in ("pipe_a", "elbow_b")}
+
+    report = reap_pipeline_orphans(dry_run=True)
+    reported = {o["asset_id"] for o in report["orphans"]}
+    assert not (pinned & reported), "referenced assets must never read as orphans"
+
+
+def test_reaper_reports_and_removes_true_orphans(tmp_path):
+    """An asset whose guide never existed is the canonical orphan: dry-run names it,
+    execute removes it, and a second dry-run is clean of it."""
+    from kiara.guides.asset_store import (
+        get_store_asset,
+        pipeline_asset_id,
+        publish_pipeline_asset,
+        reap_pipeline_orphans,
+    )
+
+    glb = tmp_path / "orphan_part.glb"
+    _write_triangle_glb(glb)
+    ghost_guide = f"guide-{uuid.uuid4()}"
+    record = publish_pipeline_asset(
+        guide_id=ghost_guide, part_id="ghost", glb_path=glb, display_name="Ghost"
+    )
+    assert record is not None
+    asset_id = pipeline_asset_id(ghost_guide, "ghost")
+
+    dry = reap_pipeline_orphans(dry_run=True)
+    assert asset_id in {o["asset_id"] for o in dry["orphans"]}
+    assert "removed" not in dry, "dry-run must not remove"
+    # the record is still there after the dry run
+    assert get_store_asset(asset_id)["assetId"] == asset_id
+
+    executed = reap_pipeline_orphans(dry_run=False)
+    assert asset_id in executed["removed"]
+
+    import pytest as _pytest
+
+    from kiara.guides.asset_store import AssetNotFoundError
+
+    with _pytest.raises(AssetNotFoundError):
+        get_store_asset(asset_id)
+
+    after = reap_pipeline_orphans(dry_run=True)
+    assert asset_id not in {o["asset_id"] for o in after["orphans"]}
+
+
+def test_reaper_never_touches_user_origin(tmp_path):
+    """Negative control: the same unreferenced shape with origin=user is untouchable —
+    the filter is the only thing standing between the sweep and the curated store."""
+    import json as _json
+
+    from kiara.guides.asset_store import (
+        _asset_path,  # test-only: flip the record in place
+        pipeline_asset_id,
+        publish_pipeline_asset,
+        reap_pipeline_orphans,
+    )
+
+    glb = tmp_path / "userish.glb"
+    _write_triangle_glb(glb)
+    ghost_guide = f"guide-{uuid.uuid4()}"
+    record = publish_pipeline_asset(
+        guide_id=ghost_guide, part_id="userpart", glb_path=glb, display_name="Userish"
+    )
+    assert record is not None
+    asset_id = pipeline_asset_id(ghost_guide, "userpart")
+
+    record_file = _asset_path(asset_id, "asset.json")
+    data = _json.loads(record_file.read_text())
+    data["origin"] = "user"
+    record_file.write_text(_json.dumps(data))
+
+    report = reap_pipeline_orphans(dry_run=True)
+    assert asset_id not in {o["asset_id"] for o in report["orphans"]}, (
+        "a user-origin record must never enter the reaper's list, referenced or not"
+    )
