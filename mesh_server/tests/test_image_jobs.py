@@ -126,9 +126,11 @@ def test_fake_image_hidden_without_flag(tmp_path):
     cfg = ServerConfig(fake=False, job_dir=tmp_path / "jobs")
     with TestClient(create_app(cfg)) as c:
         ids = [m["id"] for m in c.get("/v1/models").json()["models"]]
-        fake_models = [m for m in c.get("/v1/models").json()["models"] if m["id"].startswith("fake")]
-        assert "fake-image" in ids  # registered but ...
-        assert all(m["available"] is False for m in fake_models)  # ... unavailable
+        # fully hidden — an undownloadable noise entry is something every
+        # LAN client would have to filter itself; the fixture only exists
+        # under MESH_FAKE (positive control in test_registry_budget)
+        assert "fake-image" not in ids
+        assert not any(i.startswith("fake") for i in ids)
 
 
 def test_mesh_and_image_jobs_share_queue(app):
