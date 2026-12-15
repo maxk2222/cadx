@@ -33,7 +33,7 @@ from kiara.agent.types import AgentCtx
 from kiara.guide import scene, unity
 from kiara.guide import tools as gtools
 from kiara.guide.session import GuideToolSession
-from kiara.guide.state import AssemblyState, GuideState
+from kiara.guide.state import AssemblyState, GuideState, RepairRound
 from kiara.llm.client import LLMError
 from kiara.logging import get_logger
 
@@ -479,7 +479,17 @@ def _mission_prompt(
             "are also pre-pended here): " + " | ".join(state.pending_answers)
         )
     if repair_notes:
-        ctx_lines.append(f"REPAIR ITERATION — reviewer flagged your mission:\n{repair_notes}")
+        scope_hint = ""
+        if mission in ("assembly", "build"):
+            scope_hint = (
+                "\nVERIFY before demolishing: check the flagged fault against the "
+                "manual figure + current render first, then repair ONLY the flagged "
+                "scope. Mass-resetting healthy steps destroys working geometry and "
+                "never fixes a global layout claim."
+            )
+        ctx_lines.append(
+            f"REPAIR ITERATION — reviewer flagged your mission:\n{repair_notes}{scope_hint}"
+        )
     parts.append({"role": "user", "content": "\n".join(ctx_lines)})
     return parts
 
@@ -620,6 +630,48 @@ def _load_or_init_state(
     return state
 
 
+def _assembly_fingerprint(assembly: AssemblyState) -> str:
+    """Deterministic hash of exactly what the review judges: instance
+    placements (id, part, pose rounded to 1e-3 so float noise cannot fake
+    progress but every real motion registers) plus joint connectivity. Two review
+    iterations judging bit-identical geometry mean the repair changed
+    NOTHING — the empirical signature of a non-converging loop, readable
+    without any semantics."""
+    import hashlib
+
+    rows: list[str] = []
+    for inst in assembly.instances:
+        # 1e-3 rounding: kills float noise (~1e-12) but sees every real change
+        # — 1um translation, ~0.06deg rotation-equivalent. The restore path
+        # bit-copies, so stagnation is exact; repair must MOVE to differ.
+        flat = [round(c, 3) for row in (inst.transform or []) for c in row]
+        rows.append(f"{inst.instance_id}|{inst.part_id}|{flat}")
+    for j in assembly.joints:
+        rows.append(
+            "J|"
+            + str(j.get("moving_instance") or "")
+            + "|"
+            + str(j.get("fixed_instance") or "")
+            + "|"
+            + str(j.get("moving_port") or "")
+            + "|"
+            + str(j.get("fixed_port") or "")
+            + "|"
+            + str(j.get("axis_flipped") or "")
+        )
+    rows.sort()
+    return hashlib.sha1("\n".join(rows).encode()).hexdigest()[:16]
+
+
+def _blocker_key(text: str) -> str:
+    """Whitespace/case-normalized blocker stem — the stall detector compares
+    recurrence, not wording nuances. Full text, no truncation: truncated keys
+    can collide distinct findings that share a boilerplate opening."""
+    import re as _re
+
+    return _re.sub(r"[^a-z0-9äöü]+", " ", (text or "").lower()).strip()
+
+
 def _review_verdict(
     state: GuideState, state_dir: Path, score_target: float, max_iter: int
 ) -> tuple[str, str]:
@@ -670,6 +722,57 @@ def _review_verdict(
     flagged = {m for f in blockers if (m := _repair_owner(state, f.mission)) in order} or {
         "build" if state.guide_mode == "blender" else "assembly"
     }
+
+    # stall detection — the heatpump run looped three times on a healthy
+    # deterministic floor: the retry/floor restores rebuilt bit-identical
+    # geometry after every demolition, the reviewer (mis)judged the same
+    # render, raised the same blocker, and each repair round provably
+    # changed NOTHING. Any further iteration on identical inputs is
+    # empirical roulette, not repair — end honestly into needs_review
+    # (best-restore ships the healthy floor) instead of burning the
+    # remaining budget on repeats. Conjunctive criteria keep this
+    # specific: identical fingerprint AND every current blocker recurring
+    # (a genuinely NEW finding is fresh information — one repair attempt is
+    # legitimate even on unmoved geometry) AND no score progress AND the
+    # destructive missions flagged. A REAL repair that moves geometry
+    # changes the fingerprint and never triggers this.
+    fp_now = _assembly_fingerprint(state.assembly)
+    keys_now = {_blocker_key(f.text) for f in blockers}
+    prev = None
+    for entry in reversed(state.repair_history):
+        if entry.iteration < rep.iteration:
+            prev = entry
+            break
+    if (
+        prev is not None
+        and prev.fingerprint == fp_now
+        and keys_now
+        and keys_now <= set(prev.blocker_keys)
+        and rep.score <= prev.score
+        and flagged & {"assembly", "build"}
+    ):
+        log.warning(
+            "guide.repair_stall",
+            iter=rep.iteration,
+            score=rep.score,
+            prev_score=prev.score,
+            fingerprint=fp_now,
+            recurring_blockers=len(keys_now),
+        )
+        return "fail", ""
+    # remember this round — idempotent per iteration so a crash/resume
+    # re-verdict does not duplicate the memory
+    state.repair_history = [
+        e for e in state.repair_history if e.iteration != rep.iteration
+    ] + [
+        RepairRound(
+            iteration=rep.iteration,
+            fingerprint=fp_now,
+            score=rep.score,
+            blocker_keys=sorted(keys_now),
+        )
+    ]
+
     notes = "\n".join(f"- [{f.severity}] {f.text}" for f in blockers)[:2000]
     # "review" must reopen too — the repaired assembly needs a FRESH verdict
     # (rep.iteration only advances inside write_review_report; keeping review

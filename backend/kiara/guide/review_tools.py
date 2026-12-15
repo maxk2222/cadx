@@ -191,7 +191,11 @@ async def write_review_report(s: GuideToolSession, a: dict[str, Any]) -> dict[st
     s.state.review = ReviewReport(
         score=score,
         findings=findings,
-        geometry_ok=bool(a["geometry_ok"]) if a.get("geometry_ok") is not None else audit_ok,
+        # always the deterministic audit — never the agent's say-so (heatpump
+        # repair loop: the reviewer reported geometry_ok=False on a floor the
+        # joint/collision audit measured clean; subjective overrides must not
+        # exist in either direction, the score>=8 gate covers the other one)
+        geometry_ok=audit_ok,
         iteration=it,
         visual_comparison=visual[:2000],
     )

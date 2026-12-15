@@ -18,7 +18,15 @@ import pytest
 from kiara.guide import cadmeta, solver
 from kiara.guide import scene as gscene
 from kiara.guide.guide_runner import _review_verdict
-from kiara.guide.state import GuidePart, GuideState, PortInfo, ReviewFinding
+from kiara.guide.state import (
+    AssemblyInstance,
+    AssemblyState,
+    GuidePart,
+    GuideState,
+    PortInfo,
+    RepairRound,
+    ReviewFinding,
+)
 
 
 def _box_mesh(path: Path, size=(20.0, 10.0, 5.0)) -> Path:
@@ -1861,3 +1869,289 @@ def test_mission_prompt_carries_guide_mode(tmp_path: Path) -> None:
     state = GuideState(output_dir=str(tmp_path), guide_mode="blender")
     msgs = _mission_prompt("steps", state)
     assert any("Guide mode: blender" in m.get("content", "") for m in msgs), msgs
+
+
+# ---------------------------------------------------------------------------
+# repair-loop stall detector (heatpump run 2026-12-15: three iterations of
+# bit-identical healthy floor, same hallucinated blocker, score regression —
+# every repeat provably changed nothing)
+# ---------------------------------------------------------------------------
+
+
+def _assembly_with(pipe_pos=(0.0, 0.0, 0.0)) -> AssemblyState:
+    asm = AssemblyState()
+    asm.instances = [
+        AssemblyInstance(
+            part_id="casing",
+            instance_id="casing#1",
+            transform=[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+        ),
+        AssemblyInstance(
+            part_id="pipe_l70",
+            instance_id="pipe_l70#1",
+            transform=[
+                [1, 0, 0, pipe_pos[0]],
+                [0, 1, 0, pipe_pos[1]],
+                [0, 0, 1, pipe_pos[2]],
+                [0, 0, 0, 1],
+            ],
+        ),
+    ]
+    asm.joints = [
+        {
+            "moving_instance": "pipe_l70#1",
+            "fixed_instance": "casing#1",
+            "moving_port": "rim_0",
+            "fixed_port": "rim_3",
+            "axis_flipped": False,
+        }
+    ]
+    return asm
+
+
+def _verdict_state(tmp_path: Path, iteration: int, score: float, findings, missions=None) -> GuideState:
+    state = GuideState(output_dir=str(tmp_path))
+    state.missions_done = missions or ["doc", "steps", "parts", "assembly", "review", "annotate"]
+    state.review.iteration = iteration
+    state.review.score = score
+    state.review.findings = findings
+    return state
+
+
+def test_assembly_fingerprint_stable_and_sensitive() -> None:
+    from kiara.guide.guide_runner import _assembly_fingerprint
+
+    fp1 = _assembly_fingerprint(_assembly_with())
+    fp2 = _assembly_fingerprint(_assembly_with())
+    assert fp1 == fp2, "identical geometry must hash identically across instances"
+    fp3 = _assembly_fingerprint(_assembly_with(pipe_pos=(5.0, 0.0, 0.0)))
+    assert fp3 != fp1, "a moved instance must change the fingerprint"
+
+
+def test_review_verdict_stall_detection_identical_floor(tmp_path: Path) -> None:
+    """REGRESSION heatpump fixcheck: the floor restore rebuilt bit-identical
+    geometry after the demolition, the reviewer raised the same blocker on
+    the same render and the score stagnated — any further iteration on
+    identical inputs is roulette, so the verdict must FAIL (into honest
+    needs_review) instead of reopening another destructive round."""
+    from kiara.guide.guide_runner import _assembly_fingerprint
+
+    blocker = "Die aufgebaute Geometrie ist vertikal invertiert gegenüber der Anleitung"
+    state = _verdict_state(
+        tmp_path,
+        iteration=2,
+        score=4.0,
+        findings=[ReviewFinding(severity="blocker", mission="assembly", text=blocker)],
+    )
+    state.assembly = _assembly_with()
+    # iteration 1: same floor, same blocker, same score — the repair provably
+    # changed nothing
+    from kiara.guide.guide_runner import _blocker_key
+
+    state.repair_history = [
+        RepairRound(
+            iteration=1,
+            fingerprint=_assembly_fingerprint(state.assembly),
+            score=4.0,
+            blocker_keys=[_blocker_key(blocker)],
+        )
+    ]
+    verdict, _ = _review_verdict(state, tmp_path, score_target=8.0, max_iter=3)
+    assert verdict == "fail", "identical floor + recurring blocker + stagnant score is a stall"
+
+
+def test_review_verdict_no_stall_when_geometry_moved(tmp_path: Path) -> None:
+    """A real repair that moves geometry changes the fingerprint — the loop
+    must keep repairing, no false alarm."""
+    from kiara.guide.guide_runner import _assembly_fingerprint, _blocker_key
+
+    blocker = "pipe floats in free space"
+    state = _verdict_state(
+        tmp_path,
+        iteration=2,
+        score=4.0,
+        findings=[ReviewFinding(severity="blocker", mission="assembly", text=blocker)],
+    )
+    state.assembly = _assembly_with(pipe_pos=(30.0, 0.0, 0.0))  # repair MOVED it
+    state.repair_history = [
+        RepairRound(
+            iteration=1,
+            fingerprint=_assembly_fingerprint(_assembly_with()),  # old pose
+            score=4.0,
+            blocker_keys=[_blocker_key(blocker)],
+        )
+    ]
+    verdict, _ = _review_verdict(state, tmp_path, score_target=8.0, max_iter=3)
+    assert verdict == "repair", "changed geometry is a real attempt — no stall"
+
+
+def test_review_verdict_no_stall_first_iteration(tmp_path: Path) -> None:
+    """Empty history — the first repair always runs, visual findings are
+    legitimate until proven non-converging."""
+    blocker = "something is wrong"
+    state = _verdict_state(
+        tmp_path,
+        iteration=1,
+        score=5.0,
+        findings=[ReviewFinding(severity="blocker", mission="assembly", text=blocker)],
+    )
+    state.assembly = _assembly_with()
+    verdict, _ = _review_verdict(state, tmp_path, score_target=8.0, max_iter=3)
+    assert verdict == "repair"
+    assert len(state.repair_history) == 1, "round memory must be recorded for the next verdict"
+
+
+def test_review_verdict_no_stall_for_steps_blockers(tmp_path: Path) -> None:
+    """steps/parts blockers repair on other planes than geometry — assembly
+    fingerprint stagnation is no proof of futility there (scope precision)."""
+    from kiara.guide.guide_runner import _assembly_fingerprint, _blocker_key
+
+    blocker = "step 3 references a part the steps never place"
+    state = _verdict_state(
+        tmp_path,
+        iteration=2,
+        score=5.0,
+        findings=[ReviewFinding(severity="blocker", mission="steps", text=blocker)],
+    )
+    state.assembly = _assembly_with()
+    state.repair_history = [
+        RepairRound(
+            iteration=1,
+            fingerprint=_assembly_fingerprint(state.assembly),
+            score=5.0,
+            blocker_keys=[_blocker_key(blocker)],
+        )
+    ]
+    verdict, _ = _review_verdict(state, tmp_path, score_target=8.0, max_iter=3)
+    assert verdict == "repair", "steps-scope repair may legitimately leave geometry untouched"
+
+
+def test_review_verdict_stall_needs_score_stagnation(tmp_path: Path) -> None:
+    """Score improvement on an identical floor is impossible in practice but
+    the conjunct must hold: only stagnant-or-worse counts as stall."""
+    from kiara.guide.guide_runner import _assembly_fingerprint, _blocker_key
+
+    blocker = "layout is inverted"
+    state = _verdict_state(
+        tmp_path,
+        iteration=2,
+        score=6.0,
+        findings=[ReviewFinding(severity="blocker", mission="assembly", text=blocker)],
+    )
+    state.assembly = _assembly_with()
+    state.repair_history = [
+        RepairRound(
+            iteration=1,
+            fingerprint=_assembly_fingerprint(state.assembly),
+            score=4.0,
+            blocker_keys=[_blocker_key(blocker)],
+        )
+    ]
+    verdict, _ = _review_verdict(state, tmp_path, score_target=8.0, max_iter=3)
+    assert verdict == "repair", "score progress breaks the stall conjunction"
+
+
+def test_write_review_report_geometry_ok_is_audit_not_agent(tmp_path: Path) -> None:
+    """K4: the reviewer reported geometry_ok=False on a floor the joint/
+    collision audit measured clean (heatpump repair loop). The deterministic
+    audit is the only source — subjective overrides must not exist."""
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from kiara.guide.review_tools import write_review_report
+
+    state = GuideState(output_dir=str(tmp_path))
+    sess = SimpleNamespace(state=state)
+    args = {
+        "score": 4,
+        "geometry_ok": False,  # agent claims broken — the audit disagrees
+        "visual_comparison": "manual fig p1 vs render: pipes run vertically in both, consistent layout confirmed per branch",
+        "findings": [
+            {"severity": "blocker", "mission": "assembly", "text": "claimed inversion"}
+        ],
+    }
+    with patch("kiara.guide.review_tools._audit_evidence", return_value=(True, [])):
+        res = asyncio.run(write_review_report(sess, args))
+    assert res["ok"], res.get("error")
+    assert state.review.geometry_ok is True, "audit verdict wins over the agent's claim"
+
+
+def test_review_verdict_no_stall_when_new_blocker_appears(tmp_path: Path) -> None:
+    """Review-hardening: the SAME blocker on unmoved geometry is a stall —
+    but a genuinely NEW finding is fresh information the repair never had a
+    chance to address. One attempt must run even on identical geometry."""
+    from kiara.guide.guide_runner import _assembly_fingerprint, _blocker_key
+
+    blocker_old = "layout is inverted"
+    blocker_new = "elbow_socket_spigot#2 floats unconnected in free space"
+    state = _verdict_state(
+        tmp_path,
+        iteration=2,
+        score=4.0,
+        findings=[
+            ReviewFinding(severity="blocker", mission="assembly", text=blocker_old),
+            ReviewFinding(severity="blocker", mission="assembly", text=blocker_new),
+        ],
+    )
+    state.assembly = _assembly_with()
+    state.repair_history = [
+        RepairRound(
+            iteration=1,
+            fingerprint=_assembly_fingerprint(state.assembly),
+            score=4.0,
+            blocker_keys=[_blocker_key(blocker_old)],
+        )
+    ]
+    verdict, _ = _review_verdict(state, tmp_path, score_target=8.0, max_iter=3)
+    assert verdict == "repair", "a new finding is fresh information — no stall"
+
+
+def test_repair_history_survives_state_roundtrip(tmp_path: Path) -> None:
+    """The stall memory must be durable — a crash/resume mid-loop that lost
+    it would restart the demolition roulette the detector exists to stop."""
+    state = GuideState(output_dir=str(tmp_path))
+    state.repair_history = [
+        RepairRound(iteration=1, fingerprint="abc123", score=4.0, blocker_keys=["layout inverted"])
+    ]
+    state.save(tmp_path)
+    loaded = GuideState.load(tmp_path)
+    assert len(loaded.repair_history) == 1
+    assert loaded.repair_history[0].fingerprint == "abc123"
+    assert loaded.repair_history[0].blocker_keys == ["layout inverted"]
+
+
+def test_repair_history_replaced_not_duplicated_on_reverdict(tmp_path: Path) -> None:
+    """A crash AFTER recording the round but BEFORE the repair could run
+    re-enters the same verdict — the memory must update in place, not grow
+    duplicate rows that confuse the recurrence comparison."""
+    blocker = "layout is inverted"
+    state = _verdict_state(
+        tmp_path,
+        iteration=1,
+        score=4.0,
+        findings=[ReviewFinding(severity="blocker", mission="assembly", text=blocker)],
+    )
+    state.assembly = _assembly_with()
+    _review_verdict(state, tmp_path, score_target=8.0, max_iter=3)
+    state.review.score = 4.5  # resumed run re-judged marginally different
+    state.repair_history = list(state.repair_history)  # simulates reload
+    verdict, _ = _review_verdict(state, tmp_path, score_target=8.0, max_iter=3)
+    assert len(state.repair_history) == 1, "same iteration must update in place"
+    assert state.repair_history[0].score == 4.5
+    assert verdict == "repair", "first-round memory alone never stalls"
+
+
+def test_mission_prompt_repair_scope_hint_only_for_geometry_missions(tmp_path: Path) -> None:
+    """K5: assembly/build repair sessions get the verify-before-demolish
+    hint; steps/parts sessions must not (their repairs are text edits —
+    nothing to demolish)."""
+    from kiara.guide.guide_runner import _mission_prompt
+
+    state = GuideState(output_dir=str(tmp_path))
+    parts_asm = _mission_prompt("assembly", state, repair_notes="reviewer: layout wrong")
+    parts_steps = _mission_prompt("steps", state, repair_notes="reviewer: step 3 unclear")
+    text_asm = "\n".join(str(p.get("content") or "") for p in parts_asm)
+    text_steps = "\n".join(str(p.get("content") or "") for p in parts_steps)
+    assert "VERIFY before demolishing" in text_asm
+    assert "VERIFY before demolishing" not in text_steps

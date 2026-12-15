@@ -178,6 +178,17 @@ class ReviewReport(BaseModel):
     visual_comparison: str = ""  # mandatory render↔manual-figure evidence
 
 
+class RepairRound(BaseModel):
+    """One judged repair iteration — the stall detector's memory. Lives in
+    the durable state because the job may crash/resume mid-loop: a runner-
+    local list would forget the stall evidence across restarts."""
+
+    iteration: int = 0
+    fingerprint: str = ""  # assembly hash the review actually judged
+    score: float = 0.0
+    blocker_keys: list[str] = Field(default_factory=list)
+
+
 class GuideState(BaseModel):
     """The single source of truth — KIARA Blackboard equivalent."""
 
@@ -222,6 +233,7 @@ class GuideState(BaseModel):
     parts: list[GuidePart] = Field(default_factory=list)
     assembly: AssemblyState = Field(default_factory=AssemblyState)
     review: ReviewReport = Field(default_factory=ReviewReport)
+    repair_history: list[RepairRound] = Field(default_factory=list)
     annotations: list[dict] = Field(default_factory=list)
     # rewritten text variants — key "<audience>:<language>" (plus
     # "_original": the pre-rewrite snapshot), each a list of
