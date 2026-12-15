@@ -225,6 +225,54 @@ def test_gguf_downloaded_and_argv(tmp_path):
     assert "--mmproj" in argv and str(gdir / "v.gguf") in argv
 
 
+def _fake_llama_server(tmp_path, help_text: str):
+    """Ein ausführbares Skript, dessen --help die übergebenen flags meldet."""
+    import os
+
+    binpath = tmp_path / "llama-server-fake"
+    binpath.write_text(f"#!/bin/sh\ncat <<'EOF'\n{help_text}\nEOF\n")
+    os.chmod(binpath, 0o755)
+    return str(binpath)
+
+
+def test_gguf_embeddings_spawned_when_probed(tmp_path):
+    """--embeddings/--pooling müssen ins argv, wenn das binary sie anbietet —
+    sonst ist die /v1/embeddings-Fläche tot (relay auf einen server, der
+    das feature nie angeschaltet bekam)."""
+    cfg = _cfg(tmp_path)
+    cfg.llama_server_bin = _fake_llama_server(
+        tmp_path, "usage: llama-server --embeddings --pooling {none,last,mean} --ctx-size"
+    )
+    cfg.llm_ctx = 4096
+    cls = make_gguf_adapter("org/r", ["m.gguf"], id="g")
+    gdir = Path(cfg.model_dir) / "gguf"
+    gdir.mkdir(parents=True)
+    (gdir / "m.gguf").write_bytes(b"weights")
+    inst = cls(cfg)
+    argv = inst.server_argv(9999)
+    assert "--embeddings" in argv
+    assert "--pooling" in argv
+    assert argv[argv.index("--pooling") + 1] == "last"
+
+
+def test_gguf_no_embeddings_when_unprobed(tmp_path):
+    """Ehrliches Fehlen: binaries ohne --pooling-Support bekommen kein
+    halbes embeddings (pooling 'none' waere nicht OAI-kompatibel)."""
+    cfg = _cfg(tmp_path)
+    cfg.llama_server_bin = _fake_llama_server(
+        tmp_path, "usage: llama-server --embeddings --ctx-size"
+    )
+    cfg.llm_ctx = 4096
+    cls = make_gguf_adapter("org/r", ["m.gguf"], id="g")
+    gdir = Path(cfg.model_dir) / "gguf"
+    gdir.mkdir(parents=True)
+    (gdir / "m.gguf").write_bytes(b"weights")
+    inst = cls(cfg)
+    argv = inst.server_argv(9999)
+    assert "--embeddings" not in argv
+    assert "--pooling" not in argv
+
+
 def test_gguf_available_falls_back_to_path(tmp_path, monkeypatch):
     cfg = _cfg(tmp_path)
     monkeypatch.setenv("LLAMA_SERVER_BIN", "")  # dataclass already built — set attr

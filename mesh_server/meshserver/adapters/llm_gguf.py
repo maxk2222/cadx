@@ -215,6 +215,15 @@ class LlamaCppAdapter(LlmAdapter):
                     )
                 elif "-fa" in flags:
                     argv += ["-fa", "on"] if _flag_takes_value(prefix, "-fa") else ["-fa"]
+            # embeddings: the /v1/embeddings proxy surface is dead weight
+            # unless the child is spawned with it — llama.cpp defaults to
+            # OFF. --pooling must ride along: llama's default pooling
+            # 'none' returns raw hidden states, not an OAI-compatible
+            # vector (the same lesson the rust edge learned). Pair-gated:
+            # without --pooling support the endpoint can't answer
+            # correctly, so honest absence beats a wrong-shaped 200.
+            if "--embeddings" in flags and "--pooling" in flags:
+                argv += ["--embeddings", "--pooling", "last"]
             cache_mb = int(get("llm_prompt_cache_mb", 0) or 0)
             if cache_mb and "--cache-ram" in flags:
                 if mmproj:
