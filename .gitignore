@@ -23,6 +23,7 @@ evals/reports/
 evals/scratch/
 evals/pydeps/
 evals/*.log
+**/native_kernel/target/
 **/kiara_native/target/
 
 # IKEA external eval corpus — regenerable binaries (evals/tools/ikea_corpus.py)
