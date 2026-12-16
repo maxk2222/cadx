@@ -1002,11 +1002,16 @@ def test_export_verification_stops_between_realizations(
         polls += 1
         return polls >= cancel_at
 
-    if not parallel:
-        # serial path: realizations solve one at a time between cancel
-        # checks — the parallel path (native fem on) submits the pair
-        # atomically and is covered by its own parametrize cases
-        monkeypatch.setenv("KIARA_NATIVE_FEM", "0")
+    # the parametrize label must CONTROL the parallelism decision, not
+    # inherit it from the host: the gate in _verify_export_structure reads
+    # native_enabled("fem"), which is unconditionally False on hosts without
+    # the compiled kernel — silently degrading the parallel cases into the
+    # serial path there (the count expectation then fails deterministically).
+    # run_fem_domain is mocked below, so no native code executes either way;
+    # what is under test is the pipeline's control flow around it.
+    monkeypatch.setattr(
+        "kiara.cad.native.native_enabled", lambda _kind="geom": parallel
+    )
     monkeypatch.setattr("kiara.cad.fem.analyze.run_fem_domain", run_fem_domain)
     info = _verify_export_structure(
         candidate_mesh=candidate,
