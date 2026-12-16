@@ -294,6 +294,8 @@ class LlmAdapter(ABC):
     device: str = "?"  # mlx | cpu | cuda | ...
     backend: str = "?"  # mlx-lm | llama.cpp
     kind: ClassVar[str] = "llm"
+    # static platform affinity for catalog filtering — see MeshAdapter.
+    platforms: ClassVar[tuple[str, ...] | None] = None
     license_note: str = ""
     hf_repo: str = ""  # HF repo id the weights come from
     gguf_files: list[str] = []  # llama.cpp: weight files inside hf_repo

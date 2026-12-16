@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import contextlib
 import json
+import shutil
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -35,6 +37,34 @@ from meshserver.logging import get_logger
 log = get_logger(__name__)
 
 
+def _vram_info_nvidia_smi() -> tuple[float, float] | None:
+    """(free, total) VRAM in MB parsed from nvidia-smi; None when the binary
+    or its output is unusable. Zero-dependency fallback for hosts whose
+    server venv carries neither pynvml nor torch — the driver CLI exists on
+    every NVIDIA host by construction."""
+    try:
+        out = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=memory.used,memory.total",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if out.returncode != 0:
+            return None
+        first = out.stdout.strip().splitlines()[0]
+        used_s, total_s = first.split(",")[:2]
+        used, total = float(used_s.strip()), float(total_s.strip())
+        if total <= 0:
+            return None
+        return total - used, total
+    except Exception:
+        return None
+
+
 def _vram_info() -> tuple[float, float] | None:
     """(free, total) VRAM in MB on CUDA/ROCm hosts; None elsewhere or when
     no probe is available. Process-agnostic (driver-level counters) — sees
@@ -42,7 +72,8 @@ def _vram_info() -> tuple[float, float] | None:
 
     pynvml is preferred: probing via torch.cuda inits a CUDA context in the
     caller, which would permanently pin a few hundred MB of the very
-    resource being measured.
+    resource being measured. nvidia-smi is the zero-dependency fallback —
+    each probe failure cascades to the next rather than giving up.
     """
     try:
         import pynvml
@@ -58,16 +89,50 @@ def _vram_info() -> tuple[float, float] | None:
     except ImportError:
         pass
     except Exception:
-        return None
+        pass
     try:
         import torch
 
-        if not torch.cuda.is_available():
-            return None
-        free, total = torch.cuda.mem_get_info()
-        return float(free) / 1e6, float(total) / 1e6
+        if torch.cuda.is_available():
+            free, total = torch.cuda.mem_get_info()
+            return float(free) / 1e6, float(total) / 1e6
     except Exception:
-        return None
+        pass
+    return _vram_info_nvidia_smi()
+
+
+_mem_total_cache: float | None = None
+_vram_total_cache: float | None = None
+_vram_probe_dead = False
+
+
+def host_memory_totals() -> tuple[float | None, float | None]:
+    """(mem_total_mb, vram_total_mb) — latched once probed SUCCESSFULLY.
+    Hardware capacity does not change at runtime, and the catalog path asks
+    on every listing — an nvidia-smi subprocess per health poll would be
+    pure waste. But a transient probe failure (driver still initialising at
+    service start) must not disable the vram-fit for the process lifetime,
+    so the unknown side keeps re-probing instead of latching None."""
+    global _mem_total_cache, _vram_total_cache, _vram_probe_dead
+    if _mem_total_cache is None:
+        with contextlib.suppress(Exception):
+            import psutil
+
+            mem = float(psutil.virtual_memory().total) / 1e6
+            if mem > 0:
+                _mem_total_cache = mem
+    if _vram_total_cache is None and not _vram_probe_dead:
+        info = _vram_info()
+        if info and info[1] > 0:
+            _vram_total_cache = info[1]
+        elif shutil.which("nvidia-smi") is None:
+            # no driver CLI anywhere — vram is structurally absent on this
+            # host (macs, cpu-only boxes), so stop paying a failing
+            # subprocess per catalog listing. Only the ABSENCE of the binary
+            # is conclusive; a present-but-failing binary stays retryable
+            # because the driver may still be initialising at service start.
+            _vram_probe_dead = True
+    return _mem_total_cache, _vram_total_cache
 
 
 def free_vram_mb() -> float | None:

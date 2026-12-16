@@ -25,6 +25,7 @@ class FluxKontextMlxAdapter(ImageAdapter):
     id = "flux-kontext-mlx"
     name = "FLUX.1-Kontext-dev (mflux, MLX)"
     device = "mlx"
+    platforms = ("mlx",)
     backend = "mflux"
     license_note = "FLUX.1 [dev] Non-Commercial License"
     default_size = 768

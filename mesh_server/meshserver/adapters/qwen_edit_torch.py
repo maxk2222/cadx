@@ -39,6 +39,7 @@ class QwenImageEditTorchAdapter(ImageAdapter):
     id = "qwen-image-edit-torch"
     name = "Qwen-Image-Edit-2509 (diffusers)"
     device = "cuda"  # torch cuda namespace (covers ROCm builds too)
+    platforms = ("cuda", "rocm")
     backend = "diffusers"
     license_note = "Apache-2.0 (Qwen-Image-Edit-2509)"
     default_size = 1024

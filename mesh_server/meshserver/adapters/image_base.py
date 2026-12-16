@@ -127,6 +127,8 @@ class ImageAdapter(ABC):
     device: str = "?"  # cuda | mps | mlx | cpu | fake
     backend: str = "?"  # short backend tag reported to clients
     kind: ClassVar[str] = "image"
+    # static platform affinity for catalog filtering — see MeshAdapter.
+    platforms: ClassVar[tuple[str, ...] | None] = None
     license_note: str = ""
     default_size: int = 768
     max_count: int = 4

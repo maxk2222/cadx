@@ -31,6 +31,7 @@ class FluxSchnellMlxAdapter(ImageAdapter):
     id = "flux-schnell-mlx"
     name = "FLUX.1-schnell (mflux, MLX)"
     device = "mlx"
+    platforms = ("mlx",)
     backend = "mflux"
     license_note = "Apache-2.0 (FLUX.1-schnell)"
     default_size = 768

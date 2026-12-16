@@ -53,6 +53,13 @@ class MeshAdapter(ABC):
     device: str = "?"  # cuda | mps | mlx | cpu | fake
     backend: str = "?"  # short backend tag reported to clients
     kind: ClassVar[str] = "mesh"  # registry task family — image adapters use "image"
+    # static platform affinity for catalog filtering: the host device tiers
+    # this adapter can EVER run on, no matter how the deps situation is —
+    # cuda (NVIDIA only), rocm, mlx, mps, cpu. None = unconstrained. This is
+    # deliberately declarative: the `device` attr above reports the runtime
+    # device of a loaded instance — a different, dynamic axis that depends on
+    # the host torch build and must never drive visibility decisions.
+    platforms: ClassVar[tuple[str, ...] | None] = None
     supports_multiview: bool = False
     max_images: int = 1
     license_note: str = ""

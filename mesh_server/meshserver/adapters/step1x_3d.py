@@ -159,6 +159,7 @@ class Step1X3DAdapter(MeshAdapter):
     id = "step1x-3d"
     name = "Step1X-3D Geometry 1.3B (CUDA)"
     device = "cuda"
+    platforms = ("cuda",)
     backend = "step1x-3d"
     supports_multiview = False
     max_images = 1

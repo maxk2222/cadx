@@ -154,6 +154,8 @@ class SdxlAdapter(_SdBase):
     repo = "stabilityai/stable-diffusion-xl-base-1.0"
     license_note = "OpenRAIL++-M (Stability AI)"
     device_candidates = ("cuda", "mps")
+    # torch cuda namespace covers ROCm — mirrors device_candidates
+    platforms = ("cuda", "rocm", "mps")
     default_size = 1024
     max_count = 4
     max_side = 1024
@@ -168,6 +170,7 @@ class Sd15Adapter(_SdBase):
     repo = "runwayml/stable-diffusion-v1-5"
     license_note = "CreativeML OpenRAIL-M (Runway/CompVis)"
     device_candidates = ("cuda", "mps", "cpu")
+    platforms = ("cuda", "rocm", "mps", "cpu")
     default_size = 512
     max_count = 4
     max_side = 768

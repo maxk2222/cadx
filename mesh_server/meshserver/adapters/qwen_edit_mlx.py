@@ -81,6 +81,7 @@ class QwenImageEditAdapter(ImageAdapter):
     id = "qwen-image-edit"
     name = "Qwen-Image-Edit 2509 (mflux, MLX)"
     device = "mlx"
+    platforms = ("mlx",)
     backend = "mflux"
     license_note = "Apache-2.0 (Qwen-Image-Edit-2509)"
     default_size = 1024

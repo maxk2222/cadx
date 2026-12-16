@@ -15,6 +15,7 @@ License: MIT. Experimental — MPS only via MESH_TRIPOSG_MPS=1.
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import trimesh
@@ -70,6 +71,7 @@ class TripoSGScribbleAdapter(MeshAdapter):
     name = "TripoSG-scribble (sketch+text)"
     device = _RunDevice()
     backend = "triposg"
+    platforms = (("cuda", "rocm", "mps") if os.environ.get("MESH_TRIPOSG_MPS") else ("cuda", "rocm"))
     supports_multiview = False
     max_images = 1
     license_note = "MIT (experimental)"

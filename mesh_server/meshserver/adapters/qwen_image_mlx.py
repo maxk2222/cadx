@@ -33,6 +33,7 @@ class QwenImageMlxAdapter(ImageAdapter):
     id = "qwen-image"
     name = "Qwen-Image (mflux, MLX)"
     device = "mlx"
+    platforms = ("mlx",)
     backend = "mflux"
     license_note = "Apache-2.0 (Qwen-Image)"
     default_size = 1024

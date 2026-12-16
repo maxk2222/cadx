@@ -56,6 +56,40 @@ def _is_fake(cls: type) -> bool:
     return str(getattr(cls, "id", "")).startswith("fake")
 
 
+def host_capabilities(device: str) -> frozenset[str]:
+    """Static capability tiers of this host. Structural, never dependent on
+    which framework happens to be importable in the server venv right now:
+    an arm64 mac can ALWAYS run mlx + torch-mps + cpu models (the frameworks
+    are installable — that is exactly what the download buttons are for),
+    a cuda/rocm host can always run cpu-tier models too, and cuda the
+    NVIDIA-only label never covers ROCm (the namespaces collide in torch,
+    the silicon does not)."""
+    if platform.system() == "Darwin" and platform.machine() == "arm64":
+        return frozenset({"mlx", "mps", "cpu"})
+    if device == "cuda":
+        return frozenset({"cuda", "cpu"})
+    if device == "rocm":
+        return frozenset({"rocm", "cpu"})
+    return frozenset({"cpu"})
+
+
+def catalog_fit_budgets(
+    usable_tiers: frozenset[str], mem_total: float | None, vram_total: float | None
+) -> list[float]:
+    """Memory budgets (MB) a model may draw on for the tiers it would
+    actually use here: cuda/rocm tiers allocate VRAM, everything else host
+    RAM. A universal model (several tiers) fits when ANY of its budgets
+    fits — llama.cpp genuinely runs on either."""
+    budgets: list[float] = []
+    for tier in sorted(usable_tiers):
+        if tier in ("cuda", "rocm"):
+            if vram_total:
+                budgets.append(vram_total)
+        elif mem_total:
+            budgets.append(mem_total)
+    return budgets
+
+
 class InsufficientMemoryError(RuntimeError):
     """strict get() couldn't free enough memory — deferrable, retryable."""
 
@@ -204,6 +238,10 @@ class Registry:
         return None
 
     def models(self) -> list[ModelInfo]:
+        from meshserver.memory import host_memory_totals
+
+        caps = host_capabilities(self.device)
+        mem_total, vram_total = host_memory_totals()
         out: list[ModelInfo] = []
         for cls in self._classes + self._llm_classes:
             if _is_fake(cls) and not self.cfg.fake:
@@ -223,6 +261,27 @@ class Registry:
                 if downloaded:
                     size_gb = self._weights_size_gb(cls)
             rec = self._failed.get(cls.id)
+            # catalog suitability gate: a model the host can never run —
+            # wrong platform (mlx weights on a cuda box) or a footprint the
+            # hardware cannot hold — is clutter, not an offer. Two axes,
+            # both static facts: the adapter's declared platform affinity
+            # intersected with the host capabilities must be non-empty, and
+            # the resident footprint must fit some budget it would use.
+            # Escape hatch: anything already downloaded/loaded/downloading
+            # stays visible — hidden-and-undeletable is the worst of both.
+            platforms = getattr(cls, "platforms", None)
+            usable = caps if platforms is None else caps & frozenset(platforms)
+            suitable = bool(usable)
+            if suitable and est:
+                budgets = catalog_fit_budgets(usable, mem_total, vram_total)
+                if budgets and est > max(budgets):
+                    suitable = False
+            if not suitable and not (
+                downloaded
+                or (inst and inst.loaded)
+                or bool(self.downloads and self.downloads.is_downloading(cls.id))
+            ):
+                continue
             out.append(
                 ModelInfo(
                     id=cls.id,

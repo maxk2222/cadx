@@ -21,7 +21,6 @@ callback via a tqdm shim when the installed huggingface_hub supports
 from __future__ import annotations
 
 import platform
-import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -84,6 +83,7 @@ class MlxLmAdapter(LlmAdapter):
     """mlx_lm.server / mlx_vlm.server subprocess serving one HF repo."""
 
     device = "mlx"
+    platforms = ("mlx",)
     backend = "mlx-lm"
     # server module spawned as `python -m <required_module>.server`;
     # vision adapters use mlx_vlm — mlx_lm strips image parts for the

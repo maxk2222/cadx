@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from meshserver.adapters.base import GenOpts
 from meshserver.config import ServerConfig
-from meshserver.registry import Registry
+from meshserver.registry import Registry, host_capabilities
 
 
 def _cfg() -> ServerConfig:
@@ -92,7 +92,19 @@ def test_bbox_dims_normalisation():
 
 
 def test_registry_lists_new_models():
-    """models() must not raise and must carry the new ids."""
+    """The new ids must be registered and visible when the host supports them.
+
+    Catalog membership is host-independent (find_class); models() visibility is
+    platform-filtered — step1x-3d is cuda-only, so on non-cuda hosts it must be
+    registered but absent from the listing (see tests/test_catalog_filter.py).
+    """
     reg = Registry(_cfg())
+    assert reg.find_class("hunyuan3d-omni") is not None
+    assert reg.find_class("step1x-3d") is not None
     ids = {m.id for m in reg.models()}
-    assert {"hunyuan3d-omni", "step1x-3d"} <= ids
+    caps = host_capabilities(reg.device)
+    if "cuda" in caps:
+        assert "step1x-3d" in ids
+    else:
+        assert "step1x-3d" not in ids
+    assert "hunyuan3d-omni" in ids or not (caps & {"mps", "cuda", "rocm"})

@@ -199,6 +199,9 @@ class TripoSGAdapter(MeshAdapter):
     name = "TripoSG 1.5B"
     device = _RunDevice()
     backend = "triposg"
+    # cuda-namespace (NVIDIA + ROCm); mps only behind the explicit
+     # MESH_TRIPOSG_MPS opt-in, so the affinity follows the same gate
+    platforms = (("cuda", "rocm", "mps") if os.environ.get("MESH_TRIPOSG_MPS") else ("cuda", "rocm"))
     supports_multiview = False
     max_images = 1
     license_note = "MIT"

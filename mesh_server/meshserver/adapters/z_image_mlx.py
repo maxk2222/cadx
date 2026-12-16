@@ -32,6 +32,7 @@ class ZImageTurboAdapter(ImageAdapter):
     id = "z-image-turbo"
     name = "Z-Image-Turbo (mflux, MLX)"
     device = "mlx"
+    platforms = ("mlx",)
     backend = "mflux"
     license_note = "Apache-2.0 (Tongyi-MAI/Z-Image-Turbo)"
     default_size = 1024

@@ -28,6 +28,7 @@ class Flux2KleinEditAdapter(ImageAdapter):
     id = "flux2-klein-4b-edit"
     name = "FLUX.2-klein-4B Edit (mflux, MLX)"
     device = "mlx"
+    platforms = ("mlx",)
     backend = "mflux"
     license_note = "Apache-2.0 (FLUX.2-klein-4B)"
     default_size = 768

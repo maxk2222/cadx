@@ -43,6 +43,7 @@ class Trellis2Adapter(MeshAdapter):
     id = "trellis2"
     name = "TRELLIS.2-4B (CUDA, shape only)"
     device = "cuda"
+    platforms = ("cuda",)
     backend = "trellis2"
     supports_multiview = False
     max_images = 1

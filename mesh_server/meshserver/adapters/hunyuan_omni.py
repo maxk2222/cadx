@@ -161,6 +161,7 @@ class Hunyuan3DOmniAdapter(MeshAdapter):
     id = "hunyuan3d-omni"
     name = "Hunyuan3D-Omni controllable Shape (torch)"
     device = _OmniDevice()
+    platforms = ("mps", "cuda", "rocm")
     backend = "torch"
     supports_multiview = False
     max_images = 1

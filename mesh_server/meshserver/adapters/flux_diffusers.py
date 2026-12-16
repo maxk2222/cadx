@@ -45,6 +45,7 @@ class FluxSchnellAdapter(ImageAdapter):
     id = "flux-schnell"
     name = "FLUX.1-schnell (diffusers)"
     device = TorchDevice("cuda")  # reports rocm on HIP builds
+    platforms = ("cuda", "rocm")
     backend = "diffusers"
     license_note = "Apache-2.0 (FLUX.1-schnell)"
     default_size = 768

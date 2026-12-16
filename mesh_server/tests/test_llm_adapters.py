@@ -352,7 +352,10 @@ def test_module_importable_probes_and_caches(monkeypatch):
 
     from meshserver.adapters import llm_base
 
-    monkeypatch.setattr(llm_mlx.subprocess, "run", fake_run)
+    # the subprocess call lives in llm_base._module_importable — patch it at
+    # its real home, not through the module-object alias an import happened
+    # to create in llm_mlx's namespace
+    monkeypatch.setattr(llm_base.subprocess, "run", fake_run)
     llm_base._MODULE_IMPORT_CACHE.clear()
     assert llm_mlx._module_importable("/py", "mlx_lm") is True
     assert llm_mlx._module_importable("/py", "mlx_lm") is True
@@ -362,7 +365,7 @@ def test_module_importable_probes_and_caches(monkeypatch):
     class _Bad:
         returncode = 1
 
-    monkeypatch.setattr(llm_mlx.subprocess, "run", lambda cmd, **kw: _Bad())
+    monkeypatch.setattr(llm_base.subprocess, "run", lambda cmd, **kw: _Bad())
     llm_base._MODULE_IMPORT_CACHE.clear()
     assert llm_mlx._module_importable("/py2", "mlx_vlm") is False
     llm_base._MODULE_IMPORT_CACHE.clear()

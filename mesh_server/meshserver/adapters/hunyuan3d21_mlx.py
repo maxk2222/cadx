@@ -109,6 +109,7 @@ class Hunyuan3D21MlxAdapter(MeshAdapter):
     id = "hunyuan3d-2.1-mlx"
     name = "Hunyuan3D-2.1 Shape (MLX)"
     device = "mlx"
+    platforms = ("mlx",)
     backend = "mlx"
     supports_multiview = False
     max_images = 1

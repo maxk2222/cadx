@@ -137,6 +137,9 @@ def _patch_tf5_dino_keys() -> None:
 
 class _Hy3DTorchBase(MeshAdapter):
     device = _Hy3DDevice()
+    # mps on Apple Silicon or the ROCm cuda-namespace — never NVIDIA
+    # (see _hy3d_device); the name is historical, the affinity is not
+    platforms = ("mps", "rocm")
     backend = "torch"
     license_note = _LICENSE
     canonical_up = "y"  # image-space convention: raw output is Y-up

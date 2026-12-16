@@ -71,6 +71,7 @@ class VllmAdapter(LlmAdapter):
     """vLLM `serve` subprocess serving one HF safetensors repo."""
 
     device = "cuda"
+    platforms = ("cuda",)
     backend = "vllm"
     # factory-set knobs
     quant: str = ""  # checkpoint quant label ("nvfp4", "fp8", …)
