@@ -95,7 +95,10 @@ on first start the system bootstraps the initial admin account:
 > under Settings → Users; all project data is shared between users.
 
 Then open **Settings** and configure an LLM provider; everything else works
-out of the box.
+out of the box. The GPU does not have to live in this machine — a remote
+CUDA workstation can serve the LLM surface through the Rust
+[edge_model_router](https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/edge_model_router)
+(direct OpenAI-compatible endpoint, or reverse-connect through NAT).
 
 ```bash
 scripts/status.sh            # health of all components   (make status)
@@ -277,6 +280,14 @@ Page-by-page documentation: **[docs/webgui-ux.md](docs/webgui-ux.md)**.
   advanced mode; deep links into expert pages redirect home in basic.
 - **Multi-user** — coarse roles (`admin` manages users/settings/system,
   `user` does project work); all project data is shared.
+- **AR guide store** — the **Guides** page lists every assembly guide with
+  its CAS version and an on-glasses badge. Edits flow both ways: web edits
+  bump the version the glasses pull next sync, and guides pushed from the
+  headset appear in the same list — one store, two directions.
+- **Headset pairing** — a headset with a pairing-capable build registers
+  itself on first contact; an admin approves it in Settings → System →
+  *AR headsets*, and the device receives its own revocable token. The
+  first approval arms enforcement — see the security model below.
 
 ### Security model (read before exposing)
 
@@ -288,14 +299,20 @@ runs open for setup. Within that model:
 - Web API, SSE streams and the guide-store management surface
   (`/api/instructions`) require login; settings/system/user management are
   admin-only. Deleting guides from the store is admin-only.
-- The **AR sync surface** (`/sync`, `/api/sync`, media assets) stays
-  unauthenticated because today's headset builds are native clients that
-  send no credentials — any device on the LAN can read and mutate the
-  guide store through it. When headset builds support a server token, set
-  `KIARA_SYNC_TOKEN` and every sync request must carry
-  `Authorization: Bearer <token>` (`/sync/health` and `/api/app/*` stay
-  open for discovery); until then, treat network segmentation as the
-  boundary.
+- The **AR sync surface** (`/sync`, `/api/sync`, media assets) is gated
+  by **device pairing**: a headset registers on first server contact and
+  shows up as a pending device in Settings → System → *AR headsets*;
+  approving it issues a per-device, individually revocable token. The
+  moment the first device is approved, enforcement arms and every sync
+  request must carry a valid bearer — either a device token or the
+  operator-set `KIARA_SYNC_TOKEN` (the bootstrap/emergency credential).
+  Pending registrations are inert by design — only an admin decision
+  ever changes who has access, so no LAN peer can slam the surface shut
+  by junk-registering. Before the first approval the surface is open
+  inside the LAN trust model, so legacy headsets keep syncing while they
+  self-update; `/sync/health` and `/api/app/*` always stay open for
+  discovery and updates. Deleting every approved device row is the
+  deliberate full reset back to open.
 - The **MCP endpoint** (`/mcp`) is never default-open when login is
   enforced: without an explicit `KIARA_MCP_TOKEN` the server generates one
   at startup, persists it encrypted and shows it to admins in Settings →
@@ -303,10 +320,6 @@ runs open for setup. Within that model:
 - Session cookies are `httponly`+`samesite=lax` but not `secure` — the
   reference deployment serves plain http on the LAN; put TLS in front
   (reverse proxy) before anything beyond that.
-- **AR guide store** — the **Guides** page lists every assembly guide with
-  its CAS version and an on-glasses badge. Edits flow both ways: web edits
-  bump the version the glasses pull next sync, and guides pushed from the
-  headset appear in the same list — one store, two directions.
 
 ## MCP server
 
@@ -332,6 +345,7 @@ audience:
 - **Run it** — [Getting started](docs/getting-started.md) ·
   [Configuration](docs/configuration.md) ·
   [Updating](docs/updating.md) ·
+  [Local production](docs/local-production.md) ·
   [Troubleshooting](docs/troubleshooting.md)
 - **Use it** — [Web GUI](docs/webgui-ux.md) ·
   [Assembly guides](docs/anleitungsbuilder.md) ·
@@ -347,8 +361,10 @@ audience:
   [FEM & TopOpt](docs/fem-topopt.md) ·
   [Organic structures](docs/organic.md) · [DfM](docs/dfm.md) ·
   [Prompts](docs/prompts.md) · [HTTP API](docs/api.md) ·
-  [mesh-server API](docs/mesh-server-api.md) · [Evaluation](docs/eval.md) ·
-  [Roadmap](docs/roadmap.md)
+  [mesh-server API](docs/mesh-server-api.md) ·
+  [Sidecar contract](docs/sidecar-contract.md) ·
+  [AR-app integration](docs/ar-app-integration-tasks.md) ·
+  [Evaluation](docs/eval.md) · [Roadmap](docs/roadmap.md)
 
 <details>
 <summary><b>Project layout</b></summary>
@@ -385,11 +401,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and
   and ROCm paths are implemented and have been exercised on CUDA hardware;
   ROCm remains untested on real GPU hardware.
 - Trusted-LAN multi-user operation — login enforcement with coarse
-  admin/user roles is built in (see the security model above), but the AR
-  sync surface stays unauthenticated until headset builds send credentials,
-  sessions are cookie-based over plain http, and there is no fine-grained
-  per-project ACL: do not expose the stack beyond a trusted network without
-  a TLS reverse proxy and network segmentation.
+  admin/user roles is built in (see the security model above) and the AR
+  sync surface is token-gated once devices are paired, but sessions are
+  cookie-based over plain http and those bearer tokens travel the same
+  plaintext wire until TLS is in front, and there is no fine-grained
+  per-project ACL: do not expose the stack beyond a trusted network
+  without a TLS reverse proxy and network segmentation.
 - Structural analysis is **linear-elastic Hex8 FEM** on a voxel grid (opt-in
   FDM layer anisotropy) — no plasticity, contact, buckling or fatigue. Real
   solvers (CHOLMOD/SuperLU/AMG), TopOpt via OC/MMA/BESO with stress,
