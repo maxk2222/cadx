@@ -204,9 +204,9 @@ const fmtCtx = (n: number | null | undefined): string => {
 function SyncDevicesCard() {
   // F-026 pairing administration — the approval click IS the trust decision of
   // the whole device-pairing design, so the UI must make the consequence legible:
-  // the first registration already closes the sync surface to unpaired devices
-  // (see backend kiara/sync_auth.py for why arming on rows rather than approvals
-  // is the security-critical part).
+  // the click on Approve is the single moment the sync surface closes to unpaired
+  // devices — registrations alone never change anyone's access (see backend
+  // kiara/sync_auth.py for why only an admin decision may ever arm the gate).
   const { t } = useTranslation();
   const qc = useQueryClient();
   const devices = useQuery({

@@ -402,8 +402,9 @@ data/library/<part_id>/<file>    reusable user library (uploaded STEP/STL bodies
   credentials**: headsets self-register pending (open by construction,
   self-authenticated, no enumeration), an admin approves in the web UI,
   and only SHA-256 hashes are stored. Enforcement arms on the first
-  registration — deleting all device rows is the documented reset to the
-  open LAN model. See
+  approval — registrations are unauthenticated and therefore inert
+  (only an admin decision ever changes access); deleting all approved
+  rows is the documented reset to the open LAN model. See
   [ar-app-integration-tasks.md](ar-app-integration-tasks.md) §1a;
   the **MCP endpoint** (`/mcp`) is never default-open when login is
   enforced — without an explicit `KIARA_MCP_TOKEN` the server generates

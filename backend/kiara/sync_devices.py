@@ -121,14 +121,9 @@ async def device_status(db: AsyncSession, *, device_id: str, token: str) -> str 
     return row.status
 
 
-async def device_row_count(db: AsyncSession) -> int:
-    """Any status — the enforcement arming signal. See sync_auth's docstring: once
-    pairing is in use the surface stays closed for unpaired devices until every
-    row is deliberately deleted."""
-    return int((await db.execute(select(func.count()).select_from(SyncDevice))).scalar_one())
-
-
 async def approved_token_hashes(db: AsyncSession) -> set[str]:
+    """The enforcement arming signal lives in this set's non-emptiness — see
+    sync_auth's docstring for why only approvals, never mere rows, may arm it."""
     rows = (
         await db.execute(select(SyncDevice.token_hash).where(SyncDevice.status == "approved"))
     ).scalars()

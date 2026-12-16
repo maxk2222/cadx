@@ -386,7 +386,7 @@
     "baseurl": "reverse base url"
   },
   "sync_devices_title": "AR 头显（同步配对）",
-  "sync_devices_hint": "头显在应用设置中自行配对，并显示在此处等待批准。只有已批准的设备才能同步。注意：首次注册时，同步界面对未配对设备即已关闭——删除所有设备将恢复为开放 LAN 模式。",
+  "sync_devices_hint": "头显会在应用设置中自行配对，并显示在此处等待批准。访问权限只会因您的批准或删除操作而改变：首次批准会对未配对的设备关闭同步接口；删除所有已批准设备则恢复开放的局域网模式。",
   "sync_devices_empty": "尚未注册任何头显。",
   "sync_devices_pending_chip": "{{count}} 个等待批准",
   "sync_device_status_pending": "等待批准",

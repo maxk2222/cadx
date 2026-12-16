@@ -386,7 +386,7 @@
     "baseurl": "Reverse-Basis-URL"
   },
   "sync_devices_title": "AR-Brillen (Sync-Kopplung)",
-  "sync_devices_hint": "Brillen koppeln sich aus den App-Einstellungen und erscheinen hier zur Freigabe. Nur freigegebene Geräte dürfen synchronisieren. Hinweis: Bereits die erste Registrierung schließt die Sync-Oberfläche für ungekoppelte Geräte — das Löschen aller Geräte kehrt zum offenen LAN-Modus zurück.",
+  "sync_devices_hint": "Brillen koppeln sich selbst aus den App-Einstellungen und erscheinen hier zur Freigabe. Zugriff ändert sich nur durch deine Entscheidungen: die erste Freigabe schließt die Sync-Oberfläche für ungekoppelte Geräte; das Löschen aller freigegebenen Geräte kehrt zum offenen LAN-Modus zurück.",
   "sync_devices_empty": "Noch keine Brillen registriert.",
   "sync_devices_pending_chip": "{{count}} wartet auf Freigabe",
   "sync_device_status_pending": "wartet",

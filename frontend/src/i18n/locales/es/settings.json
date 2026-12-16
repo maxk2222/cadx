@@ -388,7 +388,7 @@
     "baseurl": "url base reversa"
   },
   "sync_devices_title": "Gafas AR (emparejamiento de sincronización)",
-  "sync_devices_hint": "Las gafas se emparejan desde los ajustes de la app y aparecen aquí para su aprobación. Solo los dispositivos aprobados pueden sincronizar. Nota: el primer registro ya cierra la superficie de sincronización a dispositivos no emparejados — eliminar todos los dispositivos restaura el modo LAN abierto.",
+  "sync_devices_hint": "Las gafas se emparejan solas desde los ajustes de la app y aparecen aquí para su aprobación. El acceso solo cambia con tus decisiones: la primera aprobación cierra la superficie de sincronización a los dispositivos no emparejados; borrar todos los dispositivos aprobados devuelve al modo LAN abierto.",
   "sync_devices_empty": "Aún no hay gafas registradas.",
   "sync_devices_pending_chip": "{{count}} pendiente de aprobación",
   "sync_device_status_pending": "pendiente",

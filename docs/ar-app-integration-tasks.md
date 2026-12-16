@@ -146,37 +146,51 @@ capped (`MAX_PENDING_DEVICES`, 503 beyond).
 - **A token change re-pends the device.** Same deviceId with a
   different token flips status back to `pending` and requires fresh
   admin approval — silent credential replacement is impossible.
-- **Enforcement arms on the first registration, not the first
-  approval.** Otherwise anyone knowing a deviceId could force the
-  surface back open by re-registering that device into pending. The
-  price — a pending registration already locks out unpaired devices —
-  is the correct enrollment semantic anyway; deleting every device row
-  is the deliberate reset to the open LAN model.
+- **Enforcement arms on the first APPROVAL, never on registration.**
+  The invariant is: only an admin decision ever changes who has access.
+  Registrations are unauthenticated writes, so they are inert — were
+  pending rows to arm the gate, any LAN peer could slam the surface
+  shut for the whole fleet at zero cost, and the first proactive
+  enrollment would hard-lock every not-yet-upgraded headset mid-rollout.
+  The honestly-accepted tradeoff: an attacker who re-pends EVERY
+  approved device (needs every deviceId) drops the gate open — a hollow
+  profile inside the LAN trust model, where a positioned sniffer reads
+  plaintext bearer tokens off the same wire anyway. Deleting every
+  approved row is the deliberate reset to the open LAN model.
 - **`KIARA_SYNC_TOKEN` stays valid in parallel** — the migration path
-  and the recovery hatch; nothing forces a flag day.
+  and the recovery hatch; nothing forces a flag day. It is also the
+  answer to the degenerate case: excluding everything while nothing is
+  approved (enforcement is then armed regardless of device rows).
 - **Rejection is sticky for the same credential** (re-registering the
   same id+token does not un-reject); deletion is the reset — the device
   re-appears as pending on its next tick, which is visible in the UI.
 
 ### AR-side flow (implemented in the app)
 
-No pairing button exists — pairing *is* the connection attempt. The
-user enters the server address and presses Connect; a `401` with the
-`sync token required` body and no manual token typed starts the tick:
-register once per connection-watch cycle, show `Freigabe?` (yellow)
-while pending, `Abgelehnt` (red) when rejected, green the moment the
-admin approves. A `404` on `/pair` means the server predates pairing —
-the UI falls back to the manual-token hint. A typed manual token always
-wins over the device credential (deliberate-act-wins), so the escape
-hatch out of a stuck pairing is simply typing the shared token.
+No pairing button exists — pairing *is* being connected. The headset
+registers itself at every connection check that reaches the server:
+proactively and silently while the surface is open (enrollment is how
+the admin ever learns the device exists — nothing about the display
+changes while everything works), and as the visible state machine once
+the gate actually blocks it: `Freigabe?` (yellow) while pending,
+`Abgelehnt` (red) when rejected, green the moment the admin approves.
+A `404` on `/pair` means the server predates pairing — the UI falls
+back to the manual-token hint. A typed manual token always wins over
+the device credential (deliberate-act-wins), so the escape hatch out of
+a stuck pairing is simply typing the shared token. Enrollment is
+durable server-side, so the once-per-connect heartbeat needs no idle
+chatter: startup auto-connect, the connect button, and every
+queue-driven re-check each carry it.
 
 ### Rate of adoption
 
-Older apps (≤ 0.26.0) without pairing simply keep working on open
-servers or manual tokens; they never call `/pair`. A server that wants
-to force per-device credentials approves the headsets and then unsets
-`KIARA_SYNC_TOKEN` — shared-token stragglers then read as unauthorized
-and their users pair instead.
+Zero-disruption by construction: headsets on ≥ 0.27.0 enroll silently
+while the surface is open — nothing changes for anyone until the first
+admin approval. That click is the single deliberate moment the gate
+arms: approved headsets sync on, unpaired ones start their visible
+pairing flow, and legacy apps (≤ 0.26.0) read as unauthorized — so the
+upgrade fleet-first, then approve, is the natural rollout order. There
+is no flag day and no token to type anywhere.
 
 ---
 

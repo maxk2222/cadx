@@ -6,16 +6,28 @@ Two credential kinds pass, either alone sufficient:
 - any APPROVED device token from the pairing flow (`kiara/sync_devices.py`).
 
 Enforcement is active when at least one of the two exists: a configured shared
-token, or ANY device row — whatever its status. Neither means the documented
-LAN trust model (open), matching how the mesh-server treats a missing
-MESH_API_KEY on loopback. The "any row" rule is the security-critical part:
-arming on approved-only would let anyone who learns a device id force the
-surface back OPEN by re-registering that device with a different token (the
-token change returns it to pending, no approved rows remain, gate drops).
-Arming on rows instead of approvals closes that hole at one cheap price —
-a pending registration already locks out unpaired devices, which is the
-correct enrollment semantic anyway (pairing IS the ceremony). Deleting every
-device row is the deliberate full reset back to open.
+token, or at least one APPROVED device row. Neither means the documented LAN
+trust model (open), matching how the mesh-server treats a missing MESH_API_KEY
+on loopback. The arming rule carries the central invariant of the design:
+
+    ONLY AN ADMIN DECISION EVER CHANGES WHO HAS ACCESS.
+
+Registrations are unauthenticated writes by construction (pairing is how the
+credential is earned) and must therefore be inert: arming on row existence
+would let any LAN peer slam the surface shut for the whole fleet by junk-
+registering one device — denial of service at zero cost — and the first
+proactive headset enrollment would hard-lock every not-yet-upgraded headset
+mid-rollout. Arming on approvals instead means a pending pile, however large,
+changes nothing until a human reviews it. Deleting every approved row is the
+deliberate full reset back to open.
+
+The accepted tradeoff, honestly: a token-change re-registration re-pends a
+device (kiara/sync_devices.py — anti-hijack), so an attacker who learns EVERY
+approved device id could in principle re-pend them all and reopen the surface.
+That attacker profile is hollow inside the LAN trust model — anyone positioned
+to sniff device ids reads plaintext bearer tokens off the same wire and needs
+no reopen at all — and ids are unguessable uuids otherwise. Defense in depth
+stays (re-pend), but it is not worth a fleet-locking arming rule.
 
 Pure ASGI middleware so it covers every mounted sync prefix uniformly
 (/sync, /api/sync, sync_assets routes) — a router dependency would have to be
@@ -23,9 +35,10 @@ repeated at each include site and could drift apart.
 
 Device-token lookup cost: the approved-hash set is cached in-process (TTL,
 plus explicit invalidation on every admin decision), so steady-state requests
-never touch the database here. A cache that cannot load (database down) reads
-as EMPTY — the pairing feature is additive and a database outage must not
-harden into a stricter lockout than the pre-pairing surface ever had.
+never touch the database here. A cache that cannot load (database down) keeps
+its last good snapshot — and reads as EMPTY before the first successful load,
+because the pairing feature is additive and a database outage must not harden
+into a stricter lockout than the pre-pairing surface ever had.
 """
 
 from __future__ import annotations
@@ -78,36 +91,32 @@ async def _reject(send: Send) -> None:
 
 
 class _ApprovedDeviceCache:
-    """Process-local snapshot of approved device token hashes."""
+    """Process-local snapshot of approved device token hashes — its non-emptiness
+    IS the enforcement arming signal (see the module docstring's invariant)."""
 
     def __init__(self) -> None:
         self._hashes: set[str] | None = None
-        self._row_count = 0
         self._loaded_at = 0.0
 
-    async def get(self) -> tuple[set[str], int]:
-        """(approved token hashes, device row count) — the count arms enforcement."""
+    async def get(self) -> set[str]:
         now = time.monotonic()
         if self._hashes is not None and now - self._loaded_at < _CACHE_TTL_S:
-            return self._hashes, self._row_count
+            return self._hashes
         try:
             from kiara.db.session import session_scope
-            from kiara.sync_devices import approved_token_hashes, device_row_count
+            from kiara.sync_devices import approved_token_hashes
 
             async with session_scope() as db:
                 self._hashes = await approved_token_hashes(db)
-                self._row_count = await device_row_count(db)
         except Exception as exc:  # see the module docstring — additive must not harden
             log.warning("sync_auth.device_cache_load_failed", error=str(exc))
             if self._hashes is None:
                 self._hashes = set()
-                self._row_count = 0
         self._loaded_at = now
-        return self._hashes, self._row_count
+        return self._hashes
 
     def invalidate(self) -> None:
         self._hashes = None
-        self._row_count = 0
 
 
 approved_device_cache = _ApprovedDeviceCache()
@@ -139,9 +148,14 @@ class SyncAuthMiddleware:
             await self._app(scope, receive, send)
             return
 
-        device_hashes, device_rows = await approved_device_cache.get()
-        if not shared_token and device_rows == 0:
-            # open LAN trust model — nothing configured, pairing never used
+        device_hashes = await approved_device_cache.get()
+        if not shared_token and not device_hashes:
+            # open LAN trust model — nothing configured, no device approved yet.
+            # Two deliberate properties here: pending rows play no part (only an
+            # admin decision ever changes who has access — module docstring), and
+            # even a garbage bearer token passes, because open must mean exactly
+            # what it meant before pairing existed (legacy headsets carry stale
+            # typed tokens whose validity the open surface never checked).
             await self._app(scope, receive, send)
             return
         if presented:

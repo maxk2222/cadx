@@ -388,7 +388,7 @@
     "baseurl": "url base reversa"
   },
   "sync_devices_title": "Óculos AR (emparelhamento de sincronização)",
-  "sync_devices_hint": "Os óculos emparelham-se nas definições da aplicação e aparecem aqui para aprovação. Apenas dispositivos aprovados podem sincronizar. Nota: o primeiro registo já fecha a superfície de sincronização a dispositivos não emparelhados — eliminar todos os dispositivos restaura o modo LAN aberto.",
+  "sync_devices_hint": "Os headsets emparelham-se sozinhos nas definições da app e aparecem aqui para aprovação. O acesso só muda com as tuas decisões: a primeira aprovação fecha a superfície de sincronização a dispositivos não emparelhados; apagar todos os dispositivos aprovados repõe o modo LAN aberto.",
   "sync_devices_empty": "Ainda não há óculos registados.",
   "sync_devices_pending_chip": "{{count}} a aguardar aprovação",
   "sync_device_status_pending": "pendente",

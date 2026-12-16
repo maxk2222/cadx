@@ -388,7 +388,7 @@
     "baseurl": "url de base inverse"
   },
   "sync_devices_title": "Lunettes AR (appairage de synchronisation)",
-  "sync_devices_hint": "Les lunettes s'appairent depuis les réglages de l'application et apparaissent ici pour approbation. Seuls les appareils approuvés peuvent se synchroniser. Remarque : la première inscription ferme déjà la surface de synchronisation aux appareils non appairés — supprimer tous les appareils restaure le mode LAN ouvert.",
+  "sync_devices_hint": "Les casques s'associent d'eux-mêmes depuis les réglages de l'app et apparaissent ici pour approbation. L'accès ne change que par vos décisions : la première approbation ferme la surface de synchronisation aux appareils non associés ; supprimer tous les appareils approuvés restaure le mode LAN ouvert.",
   "sync_devices_empty": "Aucune lunette enregistrée pour le moment.",
   "sync_devices_pending_chip": "{{count}} en attente d'approbation",
   "sync_device_status_pending": "en attente",

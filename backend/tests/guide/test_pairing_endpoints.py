@@ -76,10 +76,16 @@ def test_pairing_flow_over_http():
     r = client.get(f"/api/sync/pair/{device_id}/status", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200 and r.json()["status"] == "pending"
 
-    # 3. the sync surface proper refuses the device token while pending
-    #    (a device row exists now, so enforcement is armed even with no shared token)
+    # 3. THE ENROLLMENT INVARIANT over the wire: the pending row arms NOTHING —
+    #    the surface stays exactly as open as before the registration, for the
+    #    device itself and for tokenless others alike. Only an admin decision
+    #    ever changes access; junk registrations are inert noise. (401 would be
+    #    the gate; anything else means the request passed it — 422 here is the
+    #    validation layer, which sits behind the gate and proves passage.)
     r = client.post("/api/sync/guides_from_db", json={}, headers={"Authorization": f"Bearer {token}"})
-    assert r.status_code == 401, f"pending must not pass: {r.status_code}"
+    assert r.status_code != 401, f"pending rows must not arm the surface: {r.status_code}"
+    r = client.post("/api/sync/guides_from_db", json={})
+    assert r.status_code != 401, f"tokenless traffic is undisturbed while nothing is approved: {r.status_code}"
 
     # 4. admin sees the device and approves — open-mode auth (empty user table)
     r = client.get("/api/system/sync-devices")
@@ -91,10 +97,13 @@ def test_pairing_flow_over_http():
     r = client.post(f"/api/system/sync-devices/{device_id}/decision", json={"decision": "approved"})
     assert r.status_code == 200 and r.json()["status"] == "approved"
 
-    # 5. the device token now passes the gate — note: NO manual cache invalidation
-    #    here, because the admin endpoint invalidates it itself; that is the whole point
+    # 5. the approval is the moment the gate arms — for everyone else. The device
+    #    token itself passes — note: NO manual cache invalidation here, because
+    #    the admin endpoint invalidates it itself; that is the whole point
     r = client.post("/api/sync/guides_from_db", json={}, headers={"Authorization": f"Bearer {token}"})
     assert r.status_code != 401, f"approved must pass: {r.status_code}"
+    r = client.post("/api/sync/guides_from_db", json={})
+    assert r.status_code == 401, f"tokenless is locked out from the first approval on: {r.status_code}"
 
     # 6. revocation over the same surface
     r = client.delete(f"/api/system/sync-devices/{device_id}")

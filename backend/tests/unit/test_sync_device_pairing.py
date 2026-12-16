@@ -114,45 +114,88 @@ async def test_approved_device_token_passes_the_gate():
     assert await _call(mw, "/sync/guide", f"Bearer {TOK}") == 200
 
 
-async def test_first_registration_closes_the_open_surface():
-    """The arming rule that closes the forced-reopen hole: ANY device row — pending
-    included — closes the surface to unpaired devices. Were it approved-only, an
-    attacker knowing a device id could re-register it with a different token, the
-    change would re-pend the device, no approved rows would remain, and the gate
-    would drop open. Deleting every row is the deliberate reset back to open."""
+async def test_pending_registrations_never_arm_the_surface():
+    """The central invariant: ONLY AN ADMIN DECISION EVER CHANGES ACCESS.
+    Registrations are unauthenticated writes — if pending rows armed the gate,
+    any LAN peer could slam the surface shut for the whole fleet at zero cost,
+    and the first proactive enrollment would hard-lock every legacy headset.
+    So a pending pile, however large, leaves the open surface exactly as open."""
     mw = _make_mw()
     assert await _call(mw, "/api/sync/guide") == 200, "no token + no devices = documented open LAN"
 
     async with session_scope() as db:
         await sync_devices.register_device(db, device_id=DID, name="d", token=TOK)
+        # a second, junk registration — the pile argument
+        await sync_devices.register_device(db, device_id=str(uuid.uuid4()), name="junk", token="ab" * 32)
     approved_device_cache.invalidate()
-    assert await _call(mw, "/api/sync/guide") == 401, "the first REGISTRATION already closes the surface"
+    assert await _call(mw, "/api/sync/guide") == 200, "pending rows must NEVER close the surface"
 
     async with session_scope() as db:
         await sync_devices.decide_device(db, device_id=DID, decision="approved")
     approved_device_cache.invalidate()
-    assert await _call(mw, "/api/sync/guide") == 401, "still closed — now the device token is the key"
+    assert await _call(mw, "/api/sync/guide") == 401, "the first APPROVAL is what closes it"
     assert await _call(mw, "/api/sync/guide", f"Bearer {TOK}") == 200
+
+
+async def test_open_surface_passes_even_a_garbage_token():
+    """Legacy-fleet regression guard: pre-pairing, enforcement-off meant every
+    request passed — including headsets carrying stale typed tokens nobody ever
+    validated. Open must mean exactly that, or mixed fleets break mid-rollout."""
+    mw = _make_mw()
+    assert await _call(mw, "/api/sync/guide", "Bearer some-stale-typed-token") == 200
+    async with session_scope() as db:
+        await sync_devices.register_device(db, device_id=DID, name="d", token=TOK)
+    approved_device_cache.invalidate()
+    assert await _call(mw, "/api/sync/guide", "Bearer some-stale-typed-token") == 200, (
+        "still open with only-pending rows — garbage passes exactly like no token"
+    )
 
 
 async def test_token_change_returns_device_to_pending():
     new_token = "ff" * 32
+    other_id = str(uuid.uuid4())
+    other_tok = "cd" * 32
     async with session_scope() as db:
         await sync_devices.register_device(db, device_id=DID, name="d", token=TOK)
         await sync_devices.decide_device(db, device_id=DID, decision="approved")
+        # a second approved device keeps enforcement armed, so the assertions
+        # below measure the device's own access rather than the gate dropping
+        await sync_devices.register_device(db, device_id=other_id, name="other", token=other_tok)
+        await sync_devices.decide_device(db, device_id=other_id, decision="approved")
 
     async with session_scope() as db:
         _row, status = await sync_devices.register_device(db, device_id=DID, name="d", token=new_token)
     assert status == "pending", "a changed token must never keep the old approval"
     approved_device_cache.invalidate()
     mw = _make_mw()
-    assert await _call(mw, "/api/sync/guide", f"Bearer {new_token}") == 401
+    assert await _call(mw, "/api/sync/guide", f"Bearer {new_token}") == 401, "new token not yet approved"
     assert await _call(mw, "/api/sync/guide", f"Bearer {TOK}") == 401, "the old token dies with the change"
+    assert await _call(mw, "/api/sync/guide", f"Bearer {other_tok}") == 200, "the fleet is unaffected"
 
     async with session_scope() as db:
         await sync_devices.decide_device(db, device_id=DID, decision="approved")
     approved_device_cache.invalidate()
     assert await _call(mw, "/api/sync/guide", f"Bearer {new_token}") == 200
+
+
+async def test_re_pending_every_approved_device_reopens_the_surface():
+    """The consciously accepted tradeoff, encoded honestly: enforcement keys off
+    approved rows, so an attacker who re-pends EVERY approved device (token-change
+    re-registration, needing every device id) drops the gate open. Hollow inside
+    the LAN trust model — a positioned sniffer reads plaintext bearer tokens off
+    the same wire — but the behavior must be a decision, not an accident."""
+    async with session_scope() as db:
+        await sync_devices.register_device(db, device_id=DID, name="d", token=TOK)
+        await sync_devices.decide_device(db, device_id=DID, decision="approved")
+    approved_device_cache.invalidate()
+    mw = _make_mw()
+    assert await _call(mw, "/api/sync/guide") == 401, "armed while approved"
+
+    async with session_scope() as db:
+        _row, status = await sync_devices.register_device(db, device_id=DID, name="d", token="ff" * 32)
+    assert status == "pending"
+    approved_device_cache.invalidate()
+    assert await _call(mw, "/api/sync/guide") == 200, "zero approved rows = open — the documented tradeoff"
 
 
 async def test_same_token_repair_keeps_status():
@@ -164,9 +207,18 @@ async def test_same_token_repair_keeps_status():
 
 
 async def test_rejection_and_revocation_withdraw_access():
+    # a second approved device keeps enforcement armed throughout — this is the
+    # shape rejection semantics matter in: withdrawing one device of a fleet.
+    # (Degenerate single-device case, honestly: rejecting the ONLY approved
+    # device drops approved rows to zero, which IS the documented open reset —
+    # exclusion-with-nothing-approved is what the shared token is for.)
+    other_id = str(uuid.uuid4())
+    other_tok = "cd" * 32
     async with session_scope() as db:
         await sync_devices.register_device(db, device_id=DID, name="d", token=TOK)
         await sync_devices.decide_device(db, device_id=DID, decision="approved")
+        await sync_devices.register_device(db, device_id=other_id, name="other", token=other_tok)
+        await sync_devices.decide_device(db, device_id=other_id, decision="approved")
     approved_device_cache.invalidate()
     mw = _make_mw()
     assert await _call(mw, "/api/sync/guide", f"Bearer {TOK}") == 200
@@ -186,10 +238,17 @@ async def test_rejection_and_revocation_withdraw_access():
     async with session_scope() as db:
         assert await sync_devices.delete_device(db, device_id=DID) is True
     approved_device_cache.invalidate()
-    # the deliberate-reset semantic: with zero rows left and no shared token,
-    # the surface is the documented open LAN again — for everyone, token or not
-    assert await _call(mw, "/api/sync/guide") == 200, "deleting the last row is the documented reset"
-    assert await _call(mw, "/api/sync/guide", f"Bearer {TOK}") == 200
+    assert await _call(mw, "/api/sync/guide", f"Bearer {TOK}") == 401, "deleted device's token is dead"
+    assert await _call(mw, "/api/sync/guide") == 401, "the fleet keeps the surface closed"
+    assert await _call(mw, "/api/sync/guide", f"Bearer {other_tok}") == 200, "the rest syncs on"
+
+    async with session_scope() as db:
+        assert await sync_devices.delete_device(db, device_id=other_id) is True
+    approved_device_cache.invalidate()
+    # the deliberate-reset semantic: with zero approved rows left and no shared
+    # token, the surface is the documented open LAN again — for everyone
+    assert await _call(mw, "/api/sync/guide") == 200, "deleting the last approved row is the reset"
+    assert await _call(mw, "/api/sync/guide", f"Bearer {TOK}") == 200, "open means open — even for stale tokens"
 
 
 async def test_invalid_input_is_refused():

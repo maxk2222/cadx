@@ -386,7 +386,7 @@
     "baseurl": "reverse base url"
   },
   "sync_devices_title": "AR headsets (sync pairing)",
-  "sync_devices_hint": "Headsets pair themselves from the app settings and appear here for approval. Only approved devices may sync. Note: the very first registration already closes the sync surface to unpaired devices — deleting every device returns to the open LAN mode.",
+  "sync_devices_hint": "Headsets pair themselves from the app settings and appear here for approval. Access only ever changes through your decisions: the first approval closes the sync surface to unpaired devices; deleting every approved device returns to the open LAN mode.",
   "sync_devices_empty": "No headsets registered yet.",
   "sync_devices_pending_chip": "{{count}} awaiting approval",
   "sync_device_status_pending": "pending",
