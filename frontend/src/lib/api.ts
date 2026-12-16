@@ -148,9 +148,15 @@ export const api = {
     req<void>(`/instructions/${guideId}${expectedBaseVersion != null ? `?expectedBaseVersion=${expectedBaseVersion}` : ""}`, { method: "DELETE" }),
 
   listEdges: () =>
-    req<{ name: string; connected_at: number; caps: Record<string, boolean>; machine: Record<string, unknown> }[]>(
-      "/edges",
-    ),
+    req<
+      {
+        name: string;
+        connected_at: number;
+        caps: Record<string, boolean>;
+        machine: Record<string, unknown>;
+        edge_id: string | null;
+      }[]
+    >("/edges"),
   listUsers: () => req<AuthUser[]>("/auth/users"),
   createUser: (username: string, password: string, role: string) =>
     req<AuthUser>("/auth/users", json({ username, password, role })),
@@ -508,12 +514,32 @@ export const api = {
     req<SyncDeviceView>(`/system/sync-devices/${encodeURIComponent(deviceId)}/decision`, json({ decision })),
   deleteSyncDevice: (deviceId: string) =>
     req<{ deleted: boolean }>(`/system/sync-devices/${encodeURIComponent(deviceId)}`, { method: "DELETE" }),
+
+  // edge pairing — the approval click is the trust decision of the whole
+  // edge auto-connect flow, so it lives on the admin surface (mirrors the
+  // sync-device pairing above; backend: kiara/api/routers/edge_link.py)
+  edgeDevices: () => req<EdgeDeviceView[]>("/edges/devices"),
+  decideEdgeDevice: (edgeId: string, decision: "approved" | "rejected" | "pending") =>
+    req<EdgeDeviceView>(`/edges/devices/${encodeURIComponent(edgeId)}/decision`, json({ decision })),
+  deleteEdgeDevice: (edgeId: string) =>
+    req<{ deleted: boolean }>(`/edges/devices/${encodeURIComponent(edgeId)}`, { method: "DELETE" }),
 };
 
 export interface SyncDeviceView {
   deviceId: string;
   name: string;
   status: "pending" | "approved" | "rejected";
+  createdAt: string | null;
+  decidedAt: string | null;
+  lastSeenAt: string | null;
+}
+
+export interface EdgeDeviceView {
+  edgeId: string;
+  name: string;
+  status: "pending" | "approved" | "rejected";
+  machine: Record<string, unknown>;
+  connected: boolean;
   createdAt: string | null;
   decidedAt: string | null;
   lastSeenAt: string | null;

@@ -212,6 +212,33 @@ class SyncDevice(SQLModel, table=True):
     last_seen_at: datetime | None = None
 
 
+class EdgeDevice(SQLModel, table=True):
+    """A paired kiara-edge workstation — the trust half of edge auto-connect.
+
+    Same trust rules as SyncDevice (the headset pairing), because the threat
+    model is identical: the edge generates its own edge_id and high-entropy
+    token locally and registers pending; an admin approves in the web UI, and
+    from that moment the edge token is a link credential alongside the shared
+    KIARA_EDGE_TOKEN deployment token — per-edge revocable, which the shared
+    token can never be. A re-registration with a CHANGED token always returns
+    the row to pending (silent token replacement is the one hijack vector of
+    the design). `machine_caps` caches the last announced hello payload
+    (gpu/vram/ram/capabilities) so the settings UI can show what the
+    workstation offers even while it is disconnected — untrusted display
+    data, never an authorization input.
+    """
+
+    id: uuid.UUID = SField(default_factory=uuid.uuid4, primary_key=True)
+    edge_id: str = SField(unique=True, index=True)
+    name: str = ""
+    token_hash: str = SField(index=True)
+    status: str = "pending"  # "pending" | "approved" | "rejected"
+    machine_caps: dict = SField(default_factory=dict, sa_column=Column(JSON))
+    created_at: datetime = SField(default_factory=utcnow)
+    decided_at: datetime | None = None
+    last_seen_at: datetime | None = None
+
+
 class Project(SQLModel, table=True):
     id: uuid.UUID = SField(default_factory=uuid.uuid4, primary_key=True)
     name: str

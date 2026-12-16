@@ -118,6 +118,28 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   + byte prefilter), but a completion truncated INSIDE reasoning still
   leaks CoT into `content` (open item — needs per-request thinking state
   threaded into the split).
+- Edge pairing (kiara-edge auto-connect): GPU workstations pair zero-config
+  exactly like the AR headsets — `kiara/edge_devices.py` mirrors
+  `sync_devices.py` semantics (registrations inert, only admin decisions
+  change access, token change on a known id forces re-pending). Open by
+  construction: `POST /api/edges/register` + `GET /api/edges/pair/{id}/status`
+  (self-authed); admin surface `GET/POST/DELETE /api/edges/devices*` sits on
+  endpoint-level `require_admin` because the edge_link router carries
+  per-endpoint auth (websockets can't ride browser sessions). The websocket
+  `/api/sidecar/link` accepts approved per-edge tokens (cryptographically
+  bound to the device row via the hello) OR the deployment credential
+  (env `KIARA_EDGE_TOKEN` else auto-generated+persisted `edge_link_token`
+  AppSetting — the unbound bootstrap path); with neither any approved edge
+  nor any deployment credential the surface is closed entirely. db outages
+  read as pairing-unavailable, never as stricter-than-pre-pairing lockout.
+  Reverse view `/api/edge/v1/*` uses server-token auth — edge tokens are
+  tunnel credentials and never pass as consumer credentials (separation).
+  Auto-integration (`_maybe_auto_integrate`): the first approved edge's
+  connect wires untouched-factory runtime config (`mesh_base_url`→tunnel,
+  llm flip only when mesh IS the edge tunnel) — never over operator
+  settings; `save_runtime_settings` does not commit, the integration owns
+  that commit. UI: Settings → edges (`EdgesTab.tsx`). Tests mirror the
+  headset suite: `tests/unit/test_edge_pairing.py`.
 
 ## CI (GitLab RWTH)
 `.gitlab-ci.yml` mirrors `make lint` + `make test` on the project runner

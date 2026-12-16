@@ -378,12 +378,16 @@
     "advanced": "高级"
   },
   "edges": {
-    "title": "Connected edges",
-    "hint": "GPU workstations running kiara-edge connect outbound to this server — no open port needed on their side. Point the LLM base url at /api/edge to route generation through the tunnel.",
-    "empty": "No edge connected. Start kiara-edge on a workstation with EDGE_LINK_URL and EDGE_LINK_TOKEN.",
-    "connected": "connected since",
-    "device": "device",
-    "baseurl": "reverse base url"
+    "delete_confirm": "删除“{{name}}”？设备将立即失去同步访问权限，必须重新配对。",
+    "approve": "批准",
+    "reject": "拒绝",
+    "delete": "删除",
+    "status_pending": "等待批准",
+    "status_approved": "已批准",
+    "status_rejected": "已拒绝",
+    "pending_chip": "{{count}} 个等待批准",
+    "last_seen": "最后出现",
+    "never": "从未"
   },
   "sync_devices_title": "AR 头显（同步配对）",
   "sync_devices_hint": "头显会在应用设置中自行配对，并显示在此处等待批准。访问权限只会因您的批准或删除操作而改变：首次批准会对未配对的设备关闭同步接口；删除所有已批准设备则恢复开放的局域网模式。",

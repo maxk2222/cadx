@@ -378,12 +378,16 @@
     "advanced": "高度"
   },
   "edges": {
-    "title": "Connected edges",
-    "hint": "GPU workstations running kiara-edge connect outbound to this server — no open port needed on their side. Point the LLM base url at /api/edge to route generation through the tunnel.",
-    "empty": "No edge connected. Start kiara-edge on a workstation with EDGE_LINK_URL and EDGE_LINK_TOKEN.",
-    "connected": "connected since",
-    "device": "device",
-    "baseurl": "reverse base url"
+    "delete_confirm": "「{{name}}」を削除しますか？デバイスは直ちに同期アクセスを失い、再度ペアリングが必要になります。",
+    "approve": "承認",
+    "reject": "拒否",
+    "delete": "削除",
+    "status_pending": "承認待ち",
+    "status_approved": "承認済み",
+    "status_rejected": "拒否",
+    "pending_chip": "{{count}}件が承認待ち",
+    "last_seen": "最終確認",
+    "never": "なし"
   },
   "sync_devices_title": "ARヘッドセット（同期ペアリング）",
   "sync_devices_hint": "ヘッドセットはアプリの設定から自動でペアリングされ、承認のためにここに表示されます。アクセスが変わるのは承認・削除の操作だけです：最初の承認でペアリングされていないデバイスに同期サーフェスが閉じられます。承認済みデバイスをすべて削除するとオープンLANモードに戻ります。",
