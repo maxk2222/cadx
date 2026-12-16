@@ -52,7 +52,7 @@
 | [Prompts](prompts.md) | Prompt files under `backend/kiara/agent/prompts/` and their conventions |
 | [HTTP API](api.md) | Backend REST endpoints grouped by router |
 | [mesh-server API](mesh-server-api.md) | Sidecar contract (mesh/image/llm adapters, chat proxy, model management, queue) |
-| [Sidecar contract](sidecar-contract.md) | The frozen surface subset the Rust `kiara-edge` drop-in must serve — see also `edge/README.md` |
+| [Sidecar contract](sidecar-contract.md) | The frozen surface subset the Rust `kiara-edge` drop-in must serve — the edge lives in [edge_model_router](https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/edge_model_router) |
 | [CI](ci.md) | GitLab pipeline: lint/test shards, security templates |
 | [Evaluation](eval.md) | evalkit: suite cases/stages/gates, http+local drivers, baselines, cleanup |
 | [Roadmap](roadmap.md) | Shipped milestones and remaining backlog |

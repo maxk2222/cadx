@@ -2,7 +2,7 @@
 #
 # Mirrors the repo's own verification commands (see AGENTS.md / Makefile):
 #   lint:  ruff check + ruff format --check + tsc --noEmit + i18n parity
-#   test:  backend pytest shards, mesh_server pytest, frontend vitest, edge cargo
+#   test:  backend pytest shards, mesh_server pytest, frontend vitest
 # plus the GitLab security scanning templates (SAST + secret detection).
 #
 # Backend tests are self-contained (sqlite in tmpdir, no redis/postgres
@@ -152,15 +152,3 @@ build:frontend:
   script:
     - npm run build
 
-test:edge:
-  stage: test
-  image: rust:1-slim
-  variables:
-    CARGO_HOME: .cache/cargo
-  cache:
-    key: cargo-edge
-    paths: [.cache/cargo, edge/target]
-  before_script:
-    - cd edge
-  script:
-    - cargo test --locked

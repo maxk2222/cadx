@@ -211,7 +211,7 @@ when the mesh server is unreachable — see
 | **Models** | Open-weights sidecar — image→3D: TripoSG (+scribble), Hunyuan3D-2.1/2mv/Omni, Step1X-3D, TRELLIS.2, Tripo3D cloud · text→image/edit: Z-Image-Turbo, FLUX.1-schnell/Kontext, FLUX.2-klein, Qwen-Image(+Edit Lightning), SDXL, SD1.5 · local LLM hosting via mlx-lm / mlx-vlm / llama.cpp / vLLM |
 | **Web app** | Guided wizard (part or assembly guide) · version tree with compare · live in-loop renders and job log · jobs + stats dashboards · asset image editor · parts library · chat agent · 9 locales |
 | **Interfaces** | REST + SSE API · MCP server (stdio + Streamable HTTP, strictly LLM-free) · `kiara` CLI · evalkit with durable runs, gates and baselines |
-| **Ops** | One-command start with GPU autodetect · self-update with rollback · watchdog + job recovery · pg_dump backups · Fernet-encrypted secrets · cgroup-aware CPU/RAM budgets · Rust edge sidecar for remote GPU workstations with reverse-connect tunnel |
+| **Ops** | One-command start with GPU autodetect · self-update with rollback · watchdog + job recovery · pg_dump backups · Fernet-encrypted secrets · cgroup-aware CPU/RAM budgets · Rust edge sidecar for remote GPU workstations with reverse-connect tunnel — own repo: [edge_model_router](https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/edge_model_router) |
 
 > DfM and FEM results are engineering heuristics for design feedback, not a
 > manufacturing or certification guarantee — always verify dimensions and
@@ -358,7 +358,6 @@ audience:
 | `backend/` | FastAPI app, agent loop, CAD pipeline, guide pipeline, CLI (`kiara`) |
 | `frontend/` | React/Vite/Three.js web GUI |
 | `mesh_server/` | image→3D + text→image + local-LLM sidecar (own uv project) |
-| `edge/` | Rust edge sidecar for GPU workstations — drop-in LLM surface + reverse-connect tunnel (own cargo project) |
 | `scripts/` | `setup.sh` / `start.sh` / `stop.sh` / `status.sh` |
 | `docs/` | documentation |
 | `data/` | projects, library, models, caches (runtime data) |

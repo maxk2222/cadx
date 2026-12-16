@@ -34,7 +34,7 @@ have their own docs — this file is only for orientation and ideas.
   capability-probed, admission-controlled) — [mesh-server-api.md](mesh-server-api.md)
 - **kiara-edge** — Rust edge sidecar for GPU workstations implementing the
   frozen sidecar contract, plus reverse-connect tunnel client —
-  [sidecar-contract.md](sidecar-contract.md), `edge/README.md`
+  [sidecar-contract.md](sidecar-contract.md), edge repo: [edge_model_router](https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/edge_model_router)
 - bd_warehouse catalog + `cadlib` helpers + user part library + BOM —
   [parts-library.md](parts-library.md)
 - Mesh editor and structural editor in the WebGUI — [webgui-ux.md](webgui-ux.md)
