@@ -207,7 +207,7 @@ function SyncDevicesCard() {
   // the click on Approve is the single moment the sync surface closes to unpaired
   // devices — registrations alone never change anyone's access (see backend
   // kiara/sync_auth.py for why only an admin decision may ever arm the gate).
-  const { t } = useTranslation();
+  const { t } = useTranslation("settings");
   const qc = useQueryClient();
   const devices = useQuery({
     queryKey: ["syncDevices"],
@@ -241,6 +241,8 @@ function SyncDevicesCard() {
       <div className="mb-3 text-xs text-muted">{t("sync_devices_hint")}</div>
       {devices.isLoading ? (
         <Spinner />
+      ) : devices.isError ? (
+        <div className="text-xs text-red-400">{errMsg(devices.error)}</div>
       ) : rows.length === 0 ? (
         <div className="text-xs text-muted">{t("sync_devices_empty")}</div>
       ) : (
@@ -296,12 +298,15 @@ function SyncDevicesCard() {
       {decide.isError ? (
         <div className="mt-2 text-xs text-red-400">{errMsg(decide.error)}</div>
       ) : null}
+      {remove.isError ? (
+        <div className="mt-2 text-xs text-red-400">{errMsg(remove.error)}</div>
+      ) : null}
     </Card>
   );
 }
 
 function SidecarQueueCard() {
-  const { t } = useTranslation();
+  const { t } = useTranslation("settings");
   const qc = useQueryClient();
   const cfg = useQuery({
     queryKey: ["meshConfig"],
