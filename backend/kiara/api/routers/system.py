@@ -159,3 +159,48 @@ async def stack_restart(service: str):
             f"unknown or unhealable service {service!r} (allowed: {sorted(_RESTARTABLE_SERVICES)})",
         )
     return await _call("POST", f"/v1/stack/restart/{service}", timeout_s=200.0)
+
+
+# ── Sync-device administration (F-026) ────────────────────────────────────────
+# Mounted under /api/system with require_admin — the approval decision is THE
+# trust anchor of the whole pairing flow, so it never lives on the sync surface
+# itself. Every mutation invalidates the middleware's approved-token cache
+# explicitly; the 5 s TTL alone would do, but a revocation should not wait for it.
+
+
+@router.get("/sync-devices")
+async def list_sync_devices(db: AsyncSession = Depends(get_session)) -> list[dict]:
+    from kiara import sync_devices
+
+    rows = await sync_devices.list_devices(db)
+    return [sync_devices.device_out(r) for r in rows]
+
+
+@router.post("/sync-devices/{device_id}/decision")
+async def decide_sync_device(
+    device_id: str, body: dict, db: AsyncSession = Depends(get_session)
+) -> dict:
+    from kiara import sync_devices
+    from kiara.sync_auth import approved_device_cache
+
+    decision = str((body or {}).get("decision") or "")
+    try:
+        row = await sync_devices.decide_device(db, device_id=device_id, decision=decision)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if row is None:
+        raise HTTPException(404, "device not found")
+    approved_device_cache.invalidate()
+    return sync_devices.device_out(row)
+
+
+@router.delete("/sync-devices/{device_id}")
+async def delete_sync_device(device_id: str, db: AsyncSession = Depends(get_session)) -> dict:
+    from kiara import sync_devices
+    from kiara.sync_auth import approved_device_cache
+
+    removed = await sync_devices.delete_device(db, device_id=device_id)
+    if not removed:
+        raise HTTPException(404, "device not found")
+    approved_device_cache.invalidate()
+    return {"deleted": True, "deviceId": device_id}

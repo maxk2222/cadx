@@ -201,6 +201,105 @@ const fmtCtx = (n: number | null | undefined): string => {
 /** Sidecar queue scheduling — global internal/external request priority,
  * proxied through the backend to the sidecar's PUT /v1/config (the GUI
  * never holds the mesh bearer key). */
+function SyncDevicesCard() {
+  // F-026 pairing administration — the approval click IS the trust decision of
+  // the whole device-pairing design, so the UI must make the consequence legible:
+  // the first registration already closes the sync surface to unpaired devices
+  // (see backend kiara/sync_auth.py for why arming on rows rather than approvals
+  // is the security-critical part).
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const devices = useQuery({
+    queryKey: ["syncDevices"],
+    queryFn: api.syncDevices,
+    refetchInterval: 10_000, // pending headsets must appear promptly — the admin is waiting on exactly this
+    retry: false,
+  });
+  const invalidate = () => qc.invalidateQueries({ queryKey: ["syncDevices"] });
+  const decide = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: "approved" | "rejected" }) =>
+      api.decideSyncDevice(id, decision),
+    onSuccess: invalidate,
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => api.deleteSyncDevice(id),
+    onSuccess: invalidate,
+  });
+  const rows = devices.data ?? [];
+  const pendingCount = rows.filter((r) => r.status === "pending").length;
+  const toneOf = { pending: "amber", approved: "green", rejected: "red" } as const;
+  const fmtWhen = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleString() : t("sync_device_never");
+  return (
+    <Card className="mb-4 p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <SectionTitle>{t("sync_devices_title")}</SectionTitle>
+        {pendingCount > 0 ? (
+          <Chip tone="amber">{t("sync_devices_pending_chip", { count: pendingCount })}</Chip>
+        ) : null}
+      </div>
+      <div className="mb-3 text-xs text-muted">{t("sync_devices_hint")}</div>
+      {devices.isLoading ? (
+        <Spinner />
+      ) : rows.length === 0 ? (
+        <div className="text-xs text-muted">{t("sync_devices_empty")}</div>
+      ) : (
+        <div className="space-y-2">
+          {rows.map((row) => (
+            <div
+              key={row.deviceId}
+              className="flex flex-wrap items-center gap-3 rounded border border-edge bg-panel2/60 px-3 py-2"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="truncate text-sm font-medium text-fg">{row.name}</span>
+                  <Chip tone={toneOf[row.status]}>{t(`sync_device_status_${row.status}`)}</Chip>
+                </div>
+                <div className="mt-0.5 font-mono text-[11px] text-muted">
+                  {row.deviceId.slice(0, 8)}… · {t("sync_device_last_seen")}: {fmtWhen(row.lastSeenAt)}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {row.status !== "approved" ? (
+                  <Btn
+                    busy={decide.isPending}
+                    onClick={() => decide.mutate({ id: row.deviceId, decision: "approved" })}
+                  >
+                    {t("sync_device_approve")}
+                  </Btn>
+                ) : null}
+                {row.status === "pending" ? (
+                  <Btn
+                    variant="ghost"
+                    busy={decide.isPending}
+                    onClick={() => decide.mutate({ id: row.deviceId, decision: "rejected" })}
+                  >
+                    {t("sync_device_reject")}
+                  </Btn>
+                ) : null}
+                <Btn
+                  variant="ghost"
+                  busy={remove.isPending}
+                  onClick={() => {
+                    if (window.confirm(t("sync_device_delete_confirm", { name: row.name }))) {
+                      remove.mutate(row.deviceId);
+                    }
+                  }}
+                >
+                  {t("sync_device_delete")}
+                </Btn>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {decide.isError ? (
+        <div className="mt-2 text-xs text-red-400">{errMsg(decide.error)}</div>
+      ) : null}
+    </Card>
+  );
+}
+
 function SidecarQueueCard() {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -1632,6 +1731,8 @@ export default function SettingsPage() {
               {t("runtime_hint")}
             </div>
           </Card>
+
+          <SyncDevicesCard />
 
           <UpdateCard />
         </div>

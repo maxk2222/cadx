@@ -189,6 +189,29 @@ class AuthSession(SQLModel, table=True):
     expires_at: datetime
 
 
+class SyncDevice(SQLModel, table=True):
+    """A paired AR headset — the device half of the pairing flow.
+
+    The headset generates its own device_id and high-entropy device token
+    locally and registers once; an admin approves in the web UI, and from
+    that moment the device token is a sync credential alongside the shared
+    KIARA_SYNC_TOKEN. Only the token's sha256 lives here. `status` is the
+    trust decision: pending → approved/rejected; a re-pairing with a
+    CHANGED token always returns the device to pending, because silent
+    token replacement would be the one hijack vector the flow otherwise
+    closes. Rejected rows stay so the decision is auditable and revisable.
+    """
+
+    id: uuid.UUID = SField(default_factory=uuid.uuid4, primary_key=True)
+    device_id: str = SField(unique=True, index=True)
+    name: str = ""
+    token_hash: str = ""
+    status: str = "pending"  # "pending" | "approved" | "rejected"
+    created_at: datetime = SField(default_factory=utcnow)
+    decided_at: datetime | None = None
+    last_seen_at: datetime | None = None
+
+
 class Project(SQLModel, table=True):
     id: uuid.UUID = SField(default_factory=uuid.uuid4, primary_key=True)
     name: str

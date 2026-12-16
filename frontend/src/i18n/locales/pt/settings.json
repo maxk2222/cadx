@@ -386,5 +386,18 @@
     "connected": "conectado desde",
     "device": "dispositivo",
     "baseurl": "url base reversa"
-  }
+  },
+  "sync_devices_title": "Óculos AR (emparelhamento de sincronização)",
+  "sync_devices_hint": "Os óculos emparelham-se nas definições da aplicação e aparecem aqui para aprovação. Apenas dispositivos aprovados podem sincronizar. Nota: o primeiro registo já fecha a superfície de sincronização a dispositivos não emparelhados — eliminar todos os dispositivos restaura o modo LAN aberto.",
+  "sync_devices_empty": "Ainda não há óculos registados.",
+  "sync_devices_pending_chip": "{{count}} a aguardar aprovação",
+  "sync_device_status_pending": "pendente",
+  "sync_device_status_approved": "aprovado",
+  "sync_device_status_rejected": "rejeitado",
+  "sync_device_last_seen": "visto pela última vez",
+  "sync_device_never": "nunca",
+  "sync_device_approve": "Aprovar",
+  "sync_device_reject": "Rejeitar",
+  "sync_device_delete": "Remover",
+  "sync_device_delete_confirm": "Remover \"{{name}}\"? O dispositivo perde imediatamente o acesso à sincronização e tem de se emparelhar novamente."
 }

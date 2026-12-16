@@ -388,5 +388,18 @@
     "connected": "połączono od",
     "device": "urządzenie",
     "baseurl": "odwrotny bazowy URL"
-  }
+  },
+  "sync_devices_title": "Okulary AR (parowanie synchronizacji)",
+  "sync_devices_hint": "Okulary parują się z poziomu ustawień aplikacji i pojawiają się tutaj do zatwierdzenia. Tylko zatwierdzone urządzenia mogą się synchronizować. Uwaga: pierwsza rejestracja już zamyka powierzchnię synchronizacji dla niesparowanych urządzeń — usunięcie wszystkich urządzeń przywraca otwarty tryb LAN.",
+  "sync_devices_empty": "Nie zarejestrowano jeszcze żadnych okularów.",
+  "sync_devices_pending_chip": "{{count}} oczekuje na zatwierdzenie",
+  "sync_device_status_pending": "oczekujące",
+  "sync_device_status_approved": "zatwierdzone",
+  "sync_device_status_rejected": "odrzucone",
+  "sync_device_last_seen": "ostatnio widziane",
+  "sync_device_never": "nigdy",
+  "sync_device_approve": "Zatwierdź",
+  "sync_device_reject": "Odrzuć",
+  "sync_device_delete": "Usuń",
+  "sync_device_delete_confirm": "Usunąć „{{name}}”? Urządzenie natychmiast traci dostęp do synchronizacji i musi sparować się ponownie."
 }

@@ -384,5 +384,18 @@
     "connected": "connected since",
     "device": "device",
     "baseurl": "reverse base url"
-  }
+  },
+  "sync_devices_title": "ARヘッドセット（同期ペアリング）",
+  "sync_devices_hint": "ヘッドセットはアプリの設定からペアリングし、承認のためにここに表示されます。承認されたデバイスのみ同期できます。注意: 最初の登録の時点で、ペアリングされていないデバイスに対して同期サーフェスはすでに閉じられます — すべてのデバイスを削除するとオープンLANモードに戻ります。",
+  "sync_devices_empty": "登録されているヘッドセットはまだありません。",
+  "sync_devices_pending_chip": "{{count}}件が承認待ち",
+  "sync_device_status_pending": "承認待ち",
+  "sync_device_status_approved": "承認済み",
+  "sync_device_status_rejected": "拒否",
+  "sync_device_last_seen": "最終確認",
+  "sync_device_never": "なし",
+  "sync_device_approve": "承認",
+  "sync_device_reject": "拒否",
+  "sync_device_delete": "削除",
+  "sync_device_delete_confirm": "「{{name}}」を削除しますか？デバイスは直ちに同期アクセスを失い、再度ペアリングが必要になります。"
 }

@@ -39,6 +39,14 @@ test), didactic colour rendering, and server-retraction detection
 (meta-poll, marked never deleted) are implemented in app version
 0.26.0. The sections below remain as the contract reference.
 
+**Device pairing (F-026).** The manual token is no longer the only way
+in: a headset that knows nothing but the server address can pair. It
+generates its own credential (deviceId + 256-bit token, never typed),
+registers it as *pending*, and an admin approves the device in the web
+UI (Settings → System → "AR headsets"). Once approved, the device token
+itself passes the bearer gate — per-device revocable, server-side only
+hashes stored. See section 1a for the contract.
+
 ---
 
 ## 1. Server token for the sync surface (priority: high)
@@ -97,6 +105,78 @@ download, model store, model-changes feed — requires the header.
 3. Server operator sets `KIARA_SYNC_TOKEN` and distributes the token —
    headsets without the update lose sync access with a visible 401,
    which is the intended enforcement moment.
+
+---
+
+## 1a. Device pairing — per-device credentials without typing
+
+### Why
+
+Typing a 64-character secret on a VR keyboard is the worst step of the
+manual-token flow, and a shared token cannot be revoked per device.
+Pairing replaces both: the headset generates its credential locally,
+the web UI is the trust anchor that admits it.
+
+### The contract
+
+```
+POST  /api/sync/pair                    {deviceId, name, token} → {"status": …}
+GET   /api/sync/pair/{deviceId}/status  Bearer <token>          → {"status": …}
+GET   /api/system/sync-devices          admin — list all devices
+POST  /api/system/sync-devices/{id}/decision   admin — {decision: approved|rejected|pending}
+DELETE /api/system/sync-devices/{id}    admin — remove (revokes immediately)
+```
+
+Both `/pair` routes exist under `/sync` as well and are **exempt from
+the bearer gate by construction** (chicken-and-egg: pairing is how the
+credential is earned). They are safe open: registration creates nothing
+but an admin-reviewable pending row, the status answer is self-authed
+by the device's own token (a wrong id+token pair reads exactly like a
+nonexistent device — no enumeration), and pending registrations are
+capped (`MAX_PENDING_DEVICES`, 503 beyond).
+
+### The rules that matter
+
+- **High-entropy, generated on-device.** 32 random bytes hex-encoded;
+  the server stores only the SHA-256 hash. Tokens are never typed,
+  displayed, or logged.
+- **Re-registration is idempotent** for the same id+token and returns
+  the current status, so the headset's once-per-watch-cycle tick is the
+  whole flow — no separate polling endpoint needed in practice.
+- **A token change re-pends the device.** Same deviceId with a
+  different token flips status back to `pending` and requires fresh
+  admin approval — silent credential replacement is impossible.
+- **Enforcement arms on the first registration, not the first
+  approval.** Otherwise anyone knowing a deviceId could force the
+  surface back open by re-registering that device into pending. The
+  price — a pending registration already locks out unpaired devices —
+  is the correct enrollment semantic anyway; deleting every device row
+  is the deliberate reset to the open LAN model.
+- **`KIARA_SYNC_TOKEN` stays valid in parallel** — the migration path
+  and the recovery hatch; nothing forces a flag day.
+- **Rejection is sticky for the same credential** (re-registering the
+  same id+token does not un-reject); deletion is the reset — the device
+  re-appears as pending on its next tick, which is visible in the UI.
+
+### AR-side flow (implemented in the app)
+
+No pairing button exists — pairing *is* the connection attempt. The
+user enters the server address and presses Connect; a `401` with the
+`sync token required` body and no manual token typed starts the tick:
+register once per connection-watch cycle, show `Freigabe?` (yellow)
+while pending, `Abgelehnt` (red) when rejected, green the moment the
+admin approves. A `404` on `/pair` means the server predates pairing —
+the UI falls back to the manual-token hint. A typed manual token always
+wins over the device credential (deliberate-act-wins), so the escape
+hatch out of a stuck pairing is simply typing the shared token.
+
+### Rate of adoption
+
+Older apps (≤ 0.26.0) without pairing simply keep working on open
+servers or manual tokens; they never call `/pair`. A server that wants
+to force per-device credentials approves the headsets and then unsets
+`KIARA_SYNC_TOKEN` — shared-token stragglers then read as unauthorized
+and their users pair instead.
 
 ---
 

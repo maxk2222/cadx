@@ -386,5 +386,18 @@
     "connected": "connecté depuis",
     "device": "appareil",
     "baseurl": "url de base inverse"
-  }
+  },
+  "sync_devices_title": "Lunettes AR (appairage de synchronisation)",
+  "sync_devices_hint": "Les lunettes s'appairent depuis les réglages de l'application et apparaissent ici pour approbation. Seuls les appareils approuvés peuvent se synchroniser. Remarque : la première inscription ferme déjà la surface de synchronisation aux appareils non appairés — supprimer tous les appareils restaure le mode LAN ouvert.",
+  "sync_devices_empty": "Aucune lunette enregistrée pour le moment.",
+  "sync_devices_pending_chip": "{{count}} en attente d'approbation",
+  "sync_device_status_pending": "en attente",
+  "sync_device_status_approved": "approuvé",
+  "sync_device_status_rejected": "refusé",
+  "sync_device_last_seen": "vu pour la dernière fois",
+  "sync_device_never": "jamais",
+  "sync_device_approve": "Approuver",
+  "sync_device_reject": "Refuser",
+  "sync_device_delete": "Supprimer",
+  "sync_device_delete_confirm": "Supprimer « {{name}} » ? L'appareil perd immédiatement l'accès à la synchronisation et doit se ré-appairer."
 }

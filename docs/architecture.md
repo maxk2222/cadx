@@ -397,7 +397,14 @@ data/library/<part_id>/<file>    reusable user library (uploaded STEP/STL bodies
   unauthenticated by default because today's headset builds send no
   credentials — setting `KIARA_SYNC_TOKEN` requires
   `Authorization: Bearer <token>` on every sync request once the clients
-  support it, and until then network segmentation is the only boundary;
+  support it, and until then network segmentation is the only boundary.
+  Since the pairing release the surface additionally accepts **per-device
+  credentials**: headsets self-register pending (open by construction,
+  self-authenticated, no enumeration), an admin approves in the web UI,
+  and only SHA-256 hashes are stored. Enforcement arms on the first
+  registration — deleting all device rows is the documented reset to the
+  open LAN model. See
+  [ar-app-integration-tasks.md](ar-app-integration-tasks.md) §1a;
   the **MCP endpoint** (`/mcp`) is never default-open when login is
   enforced — without an explicit `KIARA_MCP_TOKEN` the server generates
   one at startup, persists it encrypted and shows it to admins in the

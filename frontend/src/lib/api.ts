@@ -500,7 +500,24 @@ export const api = {
   updateStatus: () => req<UpdateStatus>("/system/update/status"),
   updateRollback: () =>
     req<{ started: boolean }>("/system/update/rollback", json({ confirm: true })),
+
+  // sync-device pairing administration (F-026) — the approval of a headset is
+  // the trust decision of the whole flow, so it lives on the admin surface
+  syncDevices: () => req<SyncDeviceView[]>("/system/sync-devices"),
+  decideSyncDevice: (deviceId: string, decision: "approved" | "rejected" | "pending") =>
+    req<SyncDeviceView>(`/system/sync-devices/${encodeURIComponent(deviceId)}/decision`, json({ decision })),
+  deleteSyncDevice: (deviceId: string) =>
+    req<{ deleted: boolean }>(`/system/sync-devices/${encodeURIComponent(deviceId)}`, { method: "DELETE" }),
 };
+
+export interface SyncDeviceView {
+  deviceId: string;
+  name: string;
+  status: "pending" | "approved" | "rejected";
+  createdAt: string | null;
+  decidedAt: string | null;
+  lastSeenAt: string | null;
+}
 
 export function jobEventsUrl(jobId: string): string {
   return `${BASE}/jobs/${jobId}/events`;

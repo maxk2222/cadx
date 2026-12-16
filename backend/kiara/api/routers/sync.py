@@ -8,6 +8,7 @@ from fastapi import (
     APIRouter,
     BackgroundTasks,
     Body,
+    Depends,
     File,
     Form,
     HTTPException,
@@ -15,7 +16,11 @@ from fastapi import (
     UploadFile,
     status,
 )
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from kiara import sync_devices
+from kiara.api.deps import get_session
 from kiara.guides import attempts, mutation
 from kiara.guides.asset_ops import upload_project_media
 from kiara.guides.schemas import GuideSchema, GuideSchemaForDB
@@ -70,6 +75,54 @@ def health_check():
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Health check failed: {exc}",
         ) from exc
+
+
+# ── Device pairing (F-026) ─────────────────────────────────────────────────────
+# Both endpoints are exempt from the bearer gate BY CONSTRUCTION (chicken-and-egg:
+# pairing is how a device earns its credential). They are safe open because they
+# create nothing but admin-reviewable pending rows, and status answers are
+# self-authenticated — a wrong id+token pair reads exactly like a nonexistent one.
+
+
+class PairRequest(BaseModel):
+    deviceId: str
+    name: str = ""
+    token: str
+
+
+class PairResponse(BaseModel):
+    status: str
+
+
+class PairStatusResponse(BaseModel):
+    status: str
+
+
+@router.post("/pair", response_model=PairResponse, status_code=status.HTTP_200_OK)
+async def pair_device(body: PairRequest, db: AsyncSession = Depends(get_session)):
+    """Register or refresh a pairing request. Always 200-with-status or 4xx for
+    malformed input — never anything that would let a caller tell other devices apart."""
+    row, result = await sync_devices.register_device(
+        db, device_id=body.deviceId, name=body.name, token=body.token
+    )
+    if row is None:
+        if result == "pending_cap":
+            raise HTTPException(503, "too many pending devices — ask the admin to review")
+        raise HTTPException(422, "invalid deviceId or token")
+    return PairResponse(status=result)
+
+
+@router.get("/pair/{device_id}/status", response_model=PairStatusResponse)
+async def pair_status(
+    device_id: str, request: Request, db: AsyncSession = Depends(get_session)
+):
+    """The device's own status, self-authed by its token in the bearer header."""
+    auth = request.headers.get("authorization", "").strip()
+    token = auth[len("Bearer "):].strip() if auth.startswith("Bearer ") else ""
+    result = await sync_devices.device_status(db, device_id=device_id, token=token)
+    if result is None:
+        raise HTTPException(404, "not found")
+    return PairStatusResponse(status=result)
 
 
 @router.post("/guide/check_conflict", response_model=SyncConflictResponse)
