@@ -72,7 +72,7 @@ Contributions, issues and feedback are welcome — see
 Prerequisites: Docker with Compose, Python ≥ 3.11, `git`.
 
 ```bash
-git clone <this-repository-url> kiara
+git clone https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/web_suite.git kiara
 cd kiara
 ./scripts/start.sh        # or: make start
 ```

@@ -146,3 +146,9 @@ meshserver health
 - [`docs/mesh-server-api.md`](../docs/mesh-server-api.md) — the HTTP contract
 - [`docs/mesh-generation.md`](../docs/mesh-generation.md) — how KIARA uses it
 - [`docs/configuration.md`](../docs/configuration.md) — all env vars
+- [edge_model_router](https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/edge_model_router)
+  — the Rust drop-in for this server's LLM surface. Rule of thumb: this
+  python mesh-server belongs on the server host itself (mesh generation +
+  LLM sidecar for the stack); the rust edge belongs on remote GPU
+  workstations — single static binary, reverse-connect tunnel included,
+  no mesh/image generation
