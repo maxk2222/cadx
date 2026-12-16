@@ -247,6 +247,11 @@ class Registry:
         showing — it still cannot be served)."""
         from meshserver.memory import host_memory_totals
 
+        if _is_fake(cls) and not self.cfg.fake:
+            # test fixtures are unservable by definition — the management
+            # catalog has always hidden them, the serving discovery must
+            # never offer them either
+            return False
         caps = host_capabilities(self.device)
         mem_total, vram_total = host_memory_totals()
         platforms = getattr(cls, "platforms", None)

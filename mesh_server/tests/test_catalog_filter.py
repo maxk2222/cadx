@@ -359,3 +359,23 @@ async def test_openai_data_shape_without_catalog_lists_everything(monkeypatch):
 
     ids = {e["id"] for e in (await llm_models(reg))["data"]}
     assert "duck-llm" in ids
+
+
+@pytest.mark.anyio()
+async def test_fake_adapters_never_servable(monkeypatch, registry, linux_host):
+    """Test fixtures carry no platforms restriction, so the affinity filter
+    alone would wave them through — but a fake is unservable BY DEFINITION
+    in production, in the management catalog and the discovery alike."""
+    from meshserver.openai_compat import openai_models
+
+    _set_host(monkeypatch, registry, "cuda", 64000.0, 32000.0)
+    monkeypatch.setattr("meshserver.registry.platform.system", lambda: "Linux")
+    fake_img = _adapter("fake-image", None, 100, kind="image")
+    fake_img.available = classmethod(lambda cls, cfg: True)
+    registry._classes = [fake_img]
+    registry._llm_classes = []
+    registry.cfg.fake = False
+
+    assert registry.catalog_suitable(fake_img) is False
+    ids = {e["id"] for e in (await openai_models(registry))["data"]}
+    assert "fake-image" not in ids
