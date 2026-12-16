@@ -69,6 +69,14 @@ WorkingDirectory=$ROOT
 ExecStart=$PY $ROOT/scripts/update_server.py
 Restart=always
 RestartSec=15
+# the mesh-server the watchdog spawns shares this unit's cgroup — with the
+# default control-group kill mode every daemon restart (crash, manual
+# systemctl restart) mass-kills it too, paying a minutes-long vLLM reload
+# for an event that has nothing to do with the mesh-server. Nothing relies
+# on that cleanup: update-driven mesh restarts go through stop.sh/start.sh
+# explicitly, the watchdog re-adopts a surviving mesh-server by pidfile+env
+# regardless of parentage, and the daemon self-reexec keeps its pid anyway.
+KillMode=process
 StandardOutput=append:$ROOT/logs/updater.log
 StandardError=append:$ROOT/logs/updater.log
 
