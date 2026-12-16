@@ -37,7 +37,7 @@ log = get_logger(__name__)
 DownloadProgressFn = Callable[[int, int | None], None]
 
 # grace period between SIGTERM and SIGKILL on the server process group
-_TERM_GRACE_S = 5.0
+_TERM_GRACE_S = 15.0  # llama.cpp dies in a second; a 27-GB vllm teardown (CUDA graphs, engine-core workers) needs the slack — SIGKILL stays the fallback either way
 
 
 class DownloadCancelled(RuntimeError):
@@ -433,12 +433,59 @@ class LlmAdapter(ABC):
 
     def load(self) -> None:
         """Spawn the server subprocess and wait for readiness (bounded by
-        cfg.llm_load_timeout_s). Failure kills the child before raising."""
+        cfg.llm_load_timeout_s). Failure kills the child before raising —
+        except the one transient class worth retrying in place: the child
+        dying early inside a memory-contention window (typically a restart
+        race — the predecessor's VRAM is still being reclaimed while the new
+        server already spawns). Genuine load failures (bad flags, missing
+        weights, wrong binary) fail fast as before; the retry gate below
+        requires BOTH the structural evidence (child exited) and the memory
+        signature in the child's own log tail, so no honest failure is ever
+        delayed by the backoff."""
         if self.loaded:
             return
+        retries = int(getattr(self.cfg, "llm_load_transient_retries", 2) or 0)
+        log_path = Path(self.cfg.job_dir) / f"llm-{self.id}.log"
+        for attempt in range(retries + 1):
+            try:
+                self._spawn_once(log_path)
+                return
+            except Exception:
+                if attempt < retries and self._died_in_memory_contention(log_path):
+                    delay = 10.0 * (attempt + 1)
+                    log.warning(
+                        "llm.load.transient_retry",
+                        model=self.id,
+                        attempt=attempt + 1,
+                        delay_s=delay,
+                    )
+                    time.sleep(delay)
+                    continue
+                raise
+
+    @staticmethod
+    def _died_in_memory_contention(log_path: Path) -> bool:
+        """The contention signature: the child's own log tail carries a
+        memory-pressure line. This gate is reached on early-exit AND on
+        readiness-timeout — both are worth exactly one bounded retry when
+        memory is the evidenced cause, and both correctly refuse it when the
+        log says anything else (a slow box is not a contention window). The
+        torch/vllm wording has been stable for years; ggml says the same in
+        fewer bytes."""
+        try:
+            with open(log_path, "rb") as fh:
+                fh.seek(0, 2)
+                size = fh.tell()
+                fh.seek(max(0, size - 8192))
+                tail = fh.read().decode(errors="replace").lower()
+        except Exception:
+            return False
+        return "out of memory" in tail or "insufficient memory" in tail
+
+    def _spawn_once(self, log_path: Path) -> None:
+        """One spawn+wait cycle. Failure kills the child before raising."""
         port = free_port()
         argv = self.server_argv(port)
-        log_path = Path(self.cfg.job_dir) / f"llm-{self.id}.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         log.info("llm.load.start", model=self.id, port=port, argv=" ".join(argv))
         # the handle must outlive load() — closed in unload(), no ctx manager

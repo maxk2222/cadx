@@ -54,6 +54,15 @@ COMPOSE_BAD_TICKS = 3  # consecutive unhealthy/exited!=0 ticks before healing
 HB_STALE_S = 120.0  # worker heartbeat age that counts as "wedged"
 FLAP_WINDOW_S = 600.0
 FLAP_MAX = 5  # respawns per service per window, then suppress
+# restart-race ordering: after a meshserver death its llm children may still
+# be tearing down their CUDA contexts — the driver reclaims VRAM
+# asynchronously, seconds behind the process death. Respawning into that
+# window makes the fresh vllm pre-allocation collide with the zombie's
+# memory. Bounded wait before the respawn; a timeout respawns anyway —
+# availability beats ordering, and foreign GPU workloads must never block
+# the supervisor forever.
+VRAM_WAIT_MAX_S = float(os.environ.get("KIARA_VRAM_WAIT_MAX_S") or 30)
+VRAM_BUSY_MB = float(os.environ.get("KIARA_VRAM_BUSY_MB") or 2048)
 
 _lock = threading.Lock()
 _proc: subprocess.Popen | None = None
@@ -558,6 +567,53 @@ def _sweep_llm_orphans(env: dict[str, str]) -> None:
         reg.unlink()
 
 
+def _vram_used_mb() -> float | None:
+    """Fullest GPU's used memory in MiB via the driver CLI; None when the
+    host has no nvidia-smi — non-cuda lanes skip the ordering wait entirely.
+    `max` across cards is the conservative choice: it never declares a drain
+    while any card is still busy, and the timeout bounds the cost on hosts
+    with foreign persistent GPU work."""
+    try:
+        res = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if res.returncode != 0:
+            return None
+        vals = [float(x.strip()) for x in res.stdout.strip().splitlines() if x.strip()]
+        return max(vals) if vals else None
+    except Exception:
+        return None
+
+
+def _wait_vram_released() -> None:
+    """Bounded wait for GPU memory to drain before a mesh-server respawn.
+
+    Killing the llm process group is not the same as the memory being back:
+    the CUDA context teardown and the driver's reclamation lag the process
+    death, and a respawned server pre-allocating vllm's util×total inside
+    that window loses the race. Skipped entirely on hosts without the driver
+    CLI (mac dev lanes); on timeout we respawn regardless — a stuck drain is
+    evidence, not a reason to stay down."""
+    used = _vram_used_mb()
+    if used is None or used < VRAM_BUSY_MB:
+        return
+    t0 = time.monotonic()
+    deadline = t0 + VRAM_WAIT_MAX_S
+    while time.monotonic() < deadline:
+        time.sleep(2.0)
+        used = _vram_used_mb()
+        if used is None or used < VRAM_BUSY_MB:
+            _wd_note("vram-drain-wait", f"released after ~{time.monotonic() - t0:.0f}s")
+            return
+    _wd_note(
+        "vram-drain-timeout",
+        f"still {used:.0f} MiB used after {VRAM_WAIT_MAX_S:.0f}s — respawning anyway",
+    )
+
+
 def _supervise_mesh() -> None:
     """Respawn the native mesh server — only when it was started under KIARA
     supervision (start.sh wrote run/mesh-server.env). A foreign process on
@@ -569,9 +625,23 @@ def _supervise_mesh() -> None:
     if st["alive"] and st["healthy"]:
         _wd_fail_counts["mesh-server"] = 0
         return
-    _wd_fail_counts["mesh-server"] = _wd_fail_counts.get("mesh-server", 0) + 1
-    if _wd_fail_counts["mesh-server"] < MESH_HEALTH_FAILS:
+    # startup grace first: a negative counter means a respawn just happened —
+    # the boot (bind, probe, warmup) takes seconds no matter which path would
+    # fire, so judge nothing yet
+    cnt = _wd_fail_counts.get("mesh-server", 0)
+    if cnt < 0:
+        _wd_fail_counts["mesh-server"] = cnt + 1
         return
+    if st["alive"]:
+        # wedged-but-alive is a READING, not a fact — the server may be busy,
+        # the probe may race a reload — hence the hysteresis. A dead pid is
+        # structural: the process is gone, no interpretation needed, and the
+        # VRAM-release ordering below already covers the only reason to wait.
+        # Fast path: clean deaths skip the ~45 s of health-fail counting.
+        cnt += 1
+        _wd_fail_counts["mesh-server"] = cnt
+        if cnt < MESH_HEALTH_FAILS:
+            return
     if not _wd_flap_ok("mesh-server"):
         return
     # a dead meshserver may leave vram-pinning llm grandchildren behind —
@@ -582,6 +652,9 @@ def _supervise_mesh() -> None:
         with contextlib.suppress(Exception):
             os.kill(st["pid"], signal.SIGKILL)
         time.sleep(0.5)
+    # killed is not released: order the respawn behind the driver's VRAM
+    # reclamation or the fresh vllm pre-allocation races the zombie teardown
+    _wait_vram_released()
     _mesh_respawn(st["env"])
     # startup grace: a respawned server takes seconds to bind+answer — a
     # negative counter delays the next respawn attempt by that many ticks

@@ -454,3 +454,107 @@ def test_autoload_config_env_and_overlay(monkeypatch):
     assert cfg.llm_autoload == "daisyrose-27b-nvfp4"
     monkeypatch.delenv("MESH_LLM_AUTOLOAD")
     assert ServerConfig().llm_autoload == ""
+
+
+# ── transient-retry on memory-contention child death (restart race) ─────────
+
+# child script: first N invocations die with a torch-style OOM line in the
+# log, then the real http stub serves. the invocation count persists in a
+# state file because every attempt is a fresh process.
+_FLAKY = (
+    _STUB.split("class H")[0]
+    + """
+import os
+
+state = os.environ.get("FLAKY_STATE", "")
+count = 0
+if state:
+    try:
+        count = int(open(state).read().strip() or "0")
+    except Exception:
+        count = 0
+    with open(state, "w") as fh:
+        fh.write(str(count + 1))
+
+failures = int(os.environ.get("FLAKY_FAILURES", "1"))
+oom = os.environ.get("FLAKY_OOM", "1") == "1"
+if count < failures:
+    if oom:
+        print("RuntimeError: CUDA out of memory. Tried to allocate 2.00 GiB", file=sys.stderr)
+    else:
+        print("some genuinely broken config error", file=sys.stderr)
+    sys.exit(3)
+
+
+class H"""
+    + _STUB.split("class H", 1)[1]
+)
+
+
+class _FlakyLlm(LlmAdapter):
+    id = "flaky-llm"
+
+    def server_argv(self, port: int) -> list[str]:
+        import sys
+
+        return [sys.executable, "-c", _FLAKY, str(port)]
+
+
+def _flaky_env(monkeypatch, tmp_path, failures: int, oom: bool = True) -> Path:
+    state = tmp_path / "flaky-state.txt"
+    monkeypatch.setenv("FLAKY_STATE", str(state))
+    monkeypatch.setenv("FLAKY_FAILURES", str(failures))
+    monkeypatch.setenv("FLAKY_OOM", "1" if oom else "0")
+    return state
+
+
+def _no_sleep(monkeypatch):
+    monkeypatch.setattr("meshserver.adapters.llm_base.time.sleep", lambda s: None)
+
+
+def test_transient_oom_retried_and_recovers(tmp_path, monkeypatch):
+    """First spawn dies with the memory signature, second serves — exactly
+    the restart-race shape. The load must succeed WITHOUT the caller ever
+    seeing the transient failure."""
+    _flaky_env(monkeypatch, tmp_path, failures=1)
+    _no_sleep(monkeypatch)
+    inst = _FlakyLlm(_cfg(tmp_path, timeout=15))
+    try:
+        inst.load()
+        assert inst.loaded
+    finally:
+        inst.unload()
+
+
+def test_genuine_failure_never_retried(tmp_path, monkeypatch):
+    """Same early-exit shape but a non-memory log line — the backoff must
+    never delay an honest failure: exactly one spawn attempt, then raise."""
+    state = _flaky_env(monkeypatch, tmp_path, failures=99, oom=False)
+    _no_sleep(monkeypatch)
+    inst = _FlakyLlm(_cfg(tmp_path, timeout=15))
+    with pytest.raises(RuntimeError, match="exited early"):
+        inst.load()
+    assert int(state.read_text().strip()) == 1  # one attempt, zero retries
+
+
+def test_transient_retries_bounded(tmp_path, monkeypatch):
+    """Persistent contention exhausts the retry budget and raises — the
+    escalation path (badlist, caller retry) still sees the failure."""
+    state = _flaky_env(monkeypatch, tmp_path, failures=99, oom=True)
+    _no_sleep(monkeypatch)
+    inst = _FlakyLlm(_cfg(tmp_path, timeout=15))
+    with pytest.raises(RuntimeError, match="exited early"):
+        inst.load()
+    # default budget: 2 retries + the initial attempt
+    assert int(state.read_text().strip()) == 3
+
+
+def test_retry_disabled_by_config(tmp_path, monkeypatch):
+    state = _flaky_env(monkeypatch, tmp_path, failures=99, oom=True)
+    _no_sleep(monkeypatch)
+    cfg = _cfg(tmp_path, timeout=15)
+    cfg.llm_load_transient_retries = 0
+    inst = _FlakyLlm(cfg)
+    with pytest.raises(RuntimeError, match="exited early"):
+        inst.load()
+    assert int(state.read_text().strip()) == 1

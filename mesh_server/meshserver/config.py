@@ -238,6 +238,13 @@ class ServerConfig:
     llm_load_timeout_s: int = field(
         default_factory=lambda: _env_int("MESH_LLM_LOAD_TIMEOUT_S", 300)
     )
+    # bounded in-place retries for the ONE transient load failure class —
+    # the child dying inside a memory-contention window (restart race: the
+    # predecessor's VRAM is still draining). gated on the memory signature
+    # in the child's own log, so honest failures never pay the backoff
+    llm_load_transient_retries: int = field(
+        default_factory=lambda: _env_int("MESH_LLM_LOAD_TRANSIENT_RETRIES", 2)
+    )
     llm_ctx: int = field(
         default_factory=lambda: _env_int("MESH_LLM_CTX", 16384)
     )
