@@ -1267,10 +1267,11 @@ def _llm_classes(registry: Any) -> list[type]:
 async def llm_models(registry: Any) -> dict:
     """OpenAI /v1/models-style listing for llm entries — the app merges this
     with the management /v1/models payload during integration."""
-    infos: dict[str, Any] = {}
+    infos: dict[str, Any] | None = None
     models_fn = getattr(registry, "models", None)
     if callable(models_fn):
         infos = {m.id: m for m in models_fn()}
+    suitable_fn = getattr(registry, "catalog_suitable", None)
     # effective served ctx — the sidecar config override (llm_ctx) beats the
     # adapter's catalog max (same resolution as llm_gguf.server_argv); the
     # runtime overlay can raise it between model loads
@@ -1286,7 +1287,16 @@ async def llm_models(registry: Any) -> dict:
 
     data: list[dict[str, Any]] = []
     for cls in _llm_classes(registry):
-        info = infos.get(getattr(cls, "id", ""))
+        # data[] is the SERVING surface, so the serving verdict decides:
+        # catalog_suitable answers "would this host actually run it" WITHOUT
+        # the management catalog's downloaded/loaded escape hatch — a
+        # downloaded-but-wrong-platform model is deletable clutter in the
+        # admin list yet still cannot serve a single token. Registries
+        # without the method (test doubles, legacy) carry no filter
+        # authority — that means unfiltered, not "nothing is eligible".
+        if callable(suitable_fn) and not suitable_fn(cls):
+            continue
+        info = infos.get(getattr(cls, "id", "")) if infos is not None else None
         served = int(cfg_ctx or getattr(cls, "context_len", 0) or 0)
         req_ctx = cls.per_request_ctx(cfg, served) or None
         data.append(

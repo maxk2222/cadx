@@ -237,11 +237,30 @@ class Registry:
                 return round(total / 1e9, 2) if total else None
         return None
 
-    def models(self) -> list[ModelInfo]:
+    def catalog_suitable(self, cls: type) -> bool:
+        """Would this host actually RUN the adapter — platform affinity
+        intersected with structural host capabilities, footprint inside
+        some budget it would allocate from. This is the SERVING verdict:
+        no escape hatches. The management catalog layers its
+        downloaded/loaded/downloading visibility exception on top (a
+        downloaded mlx model on a cuda box is deletable clutter worth
+        showing — it still cannot be served)."""
         from meshserver.memory import host_memory_totals
 
         caps = host_capabilities(self.device)
         mem_total, vram_total = host_memory_totals()
+        platforms = getattr(cls, "platforms", None)
+        usable = caps if platforms is None else caps & frozenset(platforms)
+        if not usable:
+            return False
+        est = self.ledger.est_mb(cls.id, getattr(cls, "est_mem_mb", None))
+        if est:
+            budgets = catalog_fit_budgets(usable, mem_total, vram_total)
+            if budgets and est > max(budgets):
+                return False
+        return True
+
+    def models(self) -> list[ModelInfo]:
         out: list[ModelInfo] = []
         for cls in self._classes + self._llm_classes:
             if _is_fake(cls) and not self.cfg.fake:
@@ -263,20 +282,13 @@ class Registry:
             rec = self._failed.get(cls.id)
             # catalog suitability gate: a model the host can never run —
             # wrong platform (mlx weights on a cuda box) or a footprint the
-            # hardware cannot hold — is clutter, not an offer. Two axes,
-            # both static facts: the adapter's declared platform affinity
-            # intersected with the host capabilities must be non-empty, and
-            # the resident footprint must fit some budget it would use.
-            # Escape hatch: anything already downloaded/loaded/downloading
-            # stays visible — hidden-and-undeletable is the worst of both.
-            platforms = getattr(cls, "platforms", None)
-            usable = caps if platforms is None else caps & frozenset(platforms)
-            suitable = bool(usable)
-            if suitable and est:
-                budgets = catalog_fit_budgets(usable, mem_total, vram_total)
-                if budgets and est > max(budgets):
-                    suitable = False
-            if not suitable and not (
+            # hardware cannot hold — is clutter, not an offer. Escape hatch:
+            # anything already downloaded/loaded/downloading stays visible —
+            # hidden-and-undeletable is the worst of both. That exception is
+            # MANAGEMENT visibility only — the serving discovery in
+            # openai_models/llm_models consults catalog_suitable() directly
+            # and never inherits it.
+            if not self.catalog_suitable(cls) and not (
                 downloaded
                 or (inst and inst.loaded)
                 or bool(self.downloads and self.downloads.is_downloading(cls.id))

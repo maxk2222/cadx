@@ -279,3 +279,83 @@ def test_nvidia_smi_parser_failure_is_none(monkeypatch):
 
     monkeypatch.setattr(sp, "run", boom)
     assert mem_mod._vram_info_nvidia_smi() is None
+
+
+# ── OpenAI discovery shape (data[]) must honour the same filter ─────────────
+
+
+def _llm_adapter(id: str, platforms: tuple[str, ...] | None, est_mb: int) -> type:
+    """Duck-typed llm class with the attrs llm_models/openai_models read."""
+    attrs = {
+        "id": id,
+        "name": id,
+        "device": "cpu",
+        "backend": "test",
+        "kind": "llm",
+        "platforms": platforms,
+        "est_mem_mb": est_mb,
+        "license_note": "",
+        "context_len": 8192,
+        "supports_vision": False,
+        "supports_tools": True,
+        "available": classmethod(lambda cls, cfg: False),
+        "generate": lambda self, images, opts, progress=None: None,
+        "per_request_ctx": classmethod(lambda cls, cfg, served: served),
+    }
+    return type(f"L_{id}", (MeshAdapter,), attrs)
+
+
+@pytest.mark.anyio()
+async def test_openai_data_shape_skips_filtered_models(monkeypatch, registry, linux_host):
+    """data[] is the serving surface: a model the catalog filter hides —
+    wrong platform or too big — must be undiscoverable there too, in both
+    the llm entries and the image entries."""
+    from meshserver.llm_proxy import llm_models
+    from meshserver.openai_compat import openai_models
+
+    _set_host(monkeypatch, registry, "cuda", 64000.0, 32000.0)
+    monkeypatch.setattr("meshserver.registry.platform.system", lambda: "Linux")
+    registry._llm_classes = [
+        _llm_adapter("univ-llm", None, 6000),
+        _llm_adapter("mlx-llm", ("mlx",), 8000),
+        _llm_adapter("huge-llm", None, 90000),
+    ]
+    # both image adapters report available — even a DOWNLOADED wrong-platform
+    # model must stay out of the serving discovery: the management catalog's
+    # escape hatch exists so the admin can see and delete it, never so a
+    # client can invoke it
+    img_cuda = _adapter("cuda-img", ("cuda",), 8000, kind="image")
+    img_cuda.available = classmethod(lambda cls, cfg: True)
+    img_mlx = _adapter("mlx-img", ("mlx",), 8000, kind="image")
+    img_mlx.available = classmethod(lambda cls, cfg: True)
+    registry._classes = [img_cuda, img_mlx]
+
+    llm_data = (await llm_models(registry))["data"]
+    llm_ids = {e["id"] for e in llm_data}
+    assert "univ-llm" in llm_ids
+    assert "mlx-llm" not in llm_ids  # wrong platform
+    assert "huge-llm" not in llm_ids  # exceeds every budget
+
+    data = (await openai_models(registry))["data"]
+    img_ids = {e["id"] for e in data if not e.get("alias")}
+    assert "cuda-img" in img_ids
+    assert "mlx-img" not in img_ids
+
+
+@pytest.mark.anyio()
+async def test_openai_data_shape_without_catalog_lists_everything(monkeypatch):
+    """No models() method on the registry is NO filter authority — legacy
+    doubles and minimal registries must not go silent."""
+
+    class BareReg:
+        pass
+
+    reg = BareReg()
+    reg._llm_classes = [_llm_adapter("duck-llm", ("mlx",), 8000)]
+    reg._classes = []
+    reg.cfg = None
+
+    from meshserver.llm_proxy import llm_models
+
+    ids = {e["id"] for e in (await llm_models(reg))["data"]}
+    assert "duck-llm" in ids

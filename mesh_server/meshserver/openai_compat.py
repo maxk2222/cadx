@@ -354,14 +354,22 @@ async def openai_models(registry: Any) -> dict:
     from meshserver.llm_proxy import llm_models
 
     base = await llm_models(registry)
-    infos = {m.id: m for m in registry.models()} if callable(
-        getattr(registry, "models", None)
-    ) else {}
+    infos = (
+        {m.id: m for m in registry.models()}
+        if callable(getattr(registry, "models", None))
+        else None
+    )
+    suitable_fn = getattr(registry, "catalog_suitable", None)
     have = {e["id"] for e in base["data"]}
     for cls in getattr(registry, "_classes", []):
         if getattr(cls, "kind", "") != "image" or cls.id in have:
             continue
-        info = infos.get(cls.id)
+        info = infos.get(cls.id) if infos is not None else None
+        # the serving verdict decides — without the management catalog's
+        # escape hatch (see llm_models for why). No method, no authority:
+        # unfiltered, never silent.
+        if callable(suitable_fn) and not suitable_fn(cls):
+            continue
         if info is not None and not (info.available or getattr(info, "downloaded", True)):
             continue
         base["data"].append(
