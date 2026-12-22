@@ -74,7 +74,10 @@ export default function GenerateImageModal({
   const pickable = edit
     ? list.filter((m) => m.supports_edit)
     : list.filter((m) => !m.requires_image);
-  const noEditAdapter = edit && pickable.every((m) => !m.available);
+  // only claim "no adapter" on a successful fetch — a transport error must
+  // surface as the error state, not as a misleading empty-catalog warning
+  const noEditAdapter =
+    models.isSuccess && edit && pickable.every((m) => !m.available);
 
   // a refId change reshapes the adapter list — never leave a stale choice
   const prevEdit = useRef(edit);
@@ -222,6 +225,11 @@ export default function GenerateImageModal({
             onChange={(e) => setSeed(e.target.value.replace(/[^0-9]/g, ""))}
           />
         </Field>
+        {models.isError && (
+          <div className="mb-2 text-xs text-amber-400">
+            {errMsg(models.error)}
+          </div>
+        )}
         {models.isSuccess && list.length === 0 && (
           <div className="mb-2 text-xs text-amber-400">
             {t("asset.gen.no_adapter")}
