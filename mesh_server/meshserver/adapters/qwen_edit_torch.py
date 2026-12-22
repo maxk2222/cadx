@@ -58,7 +58,11 @@ class QwenImageEditTorchAdapter(ImageAdapter):
         "sequential": 14000,
     }
     _OFFLOAD_MB_Q: ClassVar[dict[str, int]] = {
-        "none": 26000,
+        # measured on a 32 GB card: the quantized transformer plus the VL
+        # tower plus activation workspace peaks ~30.7 GB — the previous
+        # 26000 was weights-only arithmetic and OOM'd in production; honest
+        # numbers keep 'auto' from picking a tier the card can't hold
+        "none": 31000,
         "model": 22000,
         "sequential": 10000,
     }
