@@ -646,7 +646,9 @@ async def test_stack_restart_allowlist() -> None:
 
     from kiara.api.routers.system import _RESTARTABLE_SERVICES, stack_restart
 
-    assert {"api", "worker", "cad-executor", "frontend", "mesh-server"} == _RESTARTABLE_SERVICES
+    # mesh-server was retired with the client-consolidation — the gen runtime
+    # is an edge-managed child on the GPU box, not a compose service anymore
+    assert {"api", "worker", "cad-executor", "frontend"} == _RESTARTABLE_SERVICES
 
     # a compose service that is NOT supervised must not reach the daemon URL
     with pytest.raises(HTTPException) as ei:
