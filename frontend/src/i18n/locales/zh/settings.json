@@ -8,7 +8,7 @@
     "fem": "FEM / 拓扑优化",
     "system": "系统",
     "users": "用户",
-    "edges": "边缘节点"
+    "edges": "客户端"
   },
   "st": {
     "online": "在线",
@@ -21,7 +21,7 @@
     "adapters_n_one": "{{count}} 个适配器",
     "adapters_n_other": "{{count}} 个适配器",
     "no_adapters": "无适配器",
-    "mesh_server": "网格服务器",
+    "mesh_server": "客户端运行时",
     "image_gen": "图像生成"
   },
   "provider_title": "LLM 提供方",
@@ -373,7 +373,7 @@
   },
   "uimode": {
     "title": "界面模式",
-    "hint": "简单模式隐藏专业面板，专注于自动创建指南。",
+    "hint": "简单模式显示一个引导式设置界面；高级模式开放所有专家设置。",
     "basic": "简单",
     "advanced": "高级"
   },
@@ -448,6 +448,13 @@
     "foreign_mesh_hint": "mesh_base_url 指向自定义 mesh 服务器 — 将其设为 …/api/edge[/name] 以选择 edge。",
     "serving_edge": "服务 Edge",
     "edge_default": "默认（首个连接）",
-    "edge_offline": "「{{name}}」未连接"
+    "edge_offline": "「{{name}}」未连接",
+    "tunnel_managed": "由客户端隧道管理 — 在 LLM 提供方标签页中选择服务 edge"
+  },
+  "simple": {
+    "no_client_url": "未配置客户端隧道 — 在下方批准已配对的工作站，或在「高级 → 网格与图像」中设置地址",
+    "models_manage": "模型下载",
+    "models_count": "目录中共 {{n}} 个模型",
+    "advanced_hint": "预算、超时、FEM 和执行器调优位于高级模式。"
   }
 }

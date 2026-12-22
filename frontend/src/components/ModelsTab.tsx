@@ -57,7 +57,7 @@ function StateCell({ m }: { m: MeshModelInfo }) {
 }
 
 /** "Local models" settings tab — grouped model table with download
- *  management, a custom-HF-repo register form and the live sidecar queue. */
+ *  management, a custom-HF-repo register form and the live client queue. */
 export default function ModelsTab({
   models,
   machine,

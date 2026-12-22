@@ -8,7 +8,7 @@
     "fem": "FEM / TopOpt",
     "system": "System",
     "users": "Users",
-    "edges": "Edges"
+    "edges": "Clients"
   },
   "st": {
     "online": "online",
@@ -21,7 +21,7 @@
     "adapters_n_one": "{{count}} adapter",
     "adapters_n_other": "{{count}} adapters",
     "no_adapters": "no adapters",
-    "mesh_server": "Mesh server",
+    "mesh_server": "Client runtime",
     "image_gen": "Image gen"
   },
   "provider_title": "LLM provider",
@@ -373,7 +373,7 @@
   },
   "uimode": {
     "title": "Interface mode",
-    "hint": "Basic hides expert panels and focuses on automatic guide creation.",
+    "hint": "Basic shows one guided setup screen and focuses on automatic guide creation; Advanced exposes every expert setting.",
     "basic": "Basic",
     "advanced": "Advanced"
   },
@@ -448,6 +448,13 @@
     "foreign_mesh_hint": "mesh_base_url points at a custom mesh server — pick an edge by setting it to …/api/edge[/name].",
     "serving_edge": "Serving edge",
     "edge_default": "default (first connected)",
-    "edge_offline": "\"{{name}}\" is not connected"
+    "edge_offline": "\"{{name}}\" is not connected",
+    "tunnel_managed": "managed by the client tunnel — pick the serving edge in the LLM provider tab"
+  },
+  "simple": {
+    "no_client_url": "no client tunnel configured — approve a paired workstation below or set the address under Advanced → Mesh & Image",
+    "models_manage": "Model downloads",
+    "models_count": "{{n}} models in catalog",
+    "advanced_hint": "Budgets, timeouts, FEM and executor tuning live in Advanced mode."
   }
 }

@@ -8,7 +8,7 @@
     "fem": "FEM / TopOpt",
     "system": "System",
     "users": "Benutzer",
-    "edges": "Edges"
+    "edges": "Clients"
   },
   "st": {
     "online": "online",
@@ -21,7 +21,7 @@
     "adapters_n_one": "{{count}} Adapter",
     "adapters_n_other": "{{count}} Adapter",
     "no_adapters": "keine Adapter",
-    "mesh_server": "Mesh-Server",
+    "mesh_server": "Client-Runtime",
     "image_gen": "Bild-Gen"
   },
   "provider_title": "LLM-Provider",
@@ -373,7 +373,7 @@
   },
   "uimode": {
     "title": "Oberflächen-Modus",
-    "hint": "Einfach blendet Experten-Panels aus und fokussiert die automatische Anleitungserstellung.",
+    "hint": "Einfach zeigt einen geführten Einrichtungs-Screen; Erweitert blendet alle Experten-Einstellungen ein.",
     "basic": "Einfach",
     "advanced": "Erweitert"
   },
@@ -448,6 +448,13 @@
     "foreign_mesh_hint": "mesh_base_url zeigt auf einen eigenen Mesh-Server — Edge-Wahl durch Setzen auf …/api/edge[/name].",
     "serving_edge": "Bedienender Edge",
     "edge_default": "Standard (erster verbundener)",
-    "edge_offline": "„{{name}}“ ist nicht verbunden"
+    "edge_offline": "„{{name}}“ ist nicht verbunden",
+    "tunnel_managed": "vom Client-Tunnel verwaltet — den bedienenden Edge im LLM-Provider-Tab wählen"
+  },
+  "simple": {
+    "no_client_url": "kein Client-Tunnel konfiguriert — genehmige unten eine gekoppelte Workstation oder setze die Adresse unter Erweitert → Mesh & Bild",
+    "models_manage": "Modell-Downloads",
+    "models_count": "{{n}} Modelle im Katalog",
+    "advanced_hint": "Budgets, Timeouts, FEM- und Executor-Tuning liegen im Modus „Erweitert“."
   }
 }

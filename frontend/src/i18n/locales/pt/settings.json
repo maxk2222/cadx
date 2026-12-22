@@ -8,7 +8,7 @@
     "fem": "FEM / TopOpt",
     "system": "Sistema",
     "users": "Utilizadores",
-    "edges": "Edges"
+    "edges": "Clientes"
   },
   "st": {
     "online": "online",
@@ -23,7 +23,7 @@
     "adapters_n_other": "{{count}} adaptadores",
     "adapters_n_many": "{{count}} adaptadores",
     "no_adapters": "sem adaptadores",
-    "mesh_server": "Servidor de malha",
+    "mesh_server": "Runtime do cliente",
     "image_gen": "Geração de imagem"
   },
   "provider_title": "Provedor LLM",
@@ -375,7 +375,7 @@
   },
   "uimode": {
     "title": "Modo de interface",
-    "hint": "Básico oculta os painéis de especialista e centra-se na criação automática de guias.",
+    "hint": "Básico mostra uma tela de configuração guiada; Avançado expõe todas as configurações de especialista.",
     "basic": "Básico",
     "advanced": "Avançado"
   },
@@ -450,6 +450,13 @@
     "foreign_mesh_hint": "mesh_base_url aponta para um mesh server personalizado — escolha um edge com …/api/edge[/nome].",
     "serving_edge": "Edge ativo",
     "edge_default": "padrão (primeiro conectado)",
-    "edge_offline": "«{{name}}» não está conectado"
+    "edge_offline": "«{{name}}» não está conectado",
+    "tunnel_managed": "gerido pelo túnel do cliente — escolha o edge servidor na aba Fornecedor LLM"
+  },
+  "simple": {
+    "no_client_url": "nenhum túnel de cliente configurado — aprove uma estação emparelhada abaixo ou defina o endereço em Avançado → Mesh e Imagem",
+    "models_manage": "Downloads de modelos",
+    "models_count": "{{n}} modelos no catálogo",
+    "advanced_hint": "Orçamentos, timeouts, FEM e ajustes do executor ficam no modo Avançado."
   }
 }

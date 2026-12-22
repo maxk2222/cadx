@@ -1,7 +1,7 @@
 import i18n from "../i18n";
 import type { MeshModelInfo } from "./types";
 
-/** Lifecycle state of a sidecar model, ordered most-specific first:
+/** Lifecycle state of a client model, ordered most-specific first:
  *  an active download wins over pinned/loaded/install state. */
 export type ModelState =
   | "downloading"

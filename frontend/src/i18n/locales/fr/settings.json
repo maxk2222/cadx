@@ -8,7 +8,7 @@
     "fem": "FEM / TopOpt",
     "system": "Système",
     "users": "Utilisateurs",
-    "edges": "Edges"
+    "edges": "Clients"
   },
   "st": {
     "online": "en ligne",
@@ -23,7 +23,7 @@
     "adapters_n_many": "{{count}} adaptateurs",
     "adapters_n_other": "{{count}} adaptateurs",
     "no_adapters": "aucun adaptateur",
-    "mesh_server": "Serveur mesh",
+    "mesh_server": "Runtime client",
     "image_gen": "Génération d'images"
   },
   "provider_title": "Fournisseur LLM",
@@ -375,7 +375,7 @@
   },
   "uimode": {
     "title": "Mode d'interface",
-    "hint": "Simple masque les panneaux experts et se concentre sur la création automatique de guides.",
+    "hint": "Simple affiche un écran de configuration guidé ; Avancé expose tous les réglages experts.",
     "basic": "Simple",
     "advanced": "Avancé"
   },
@@ -450,6 +450,13 @@
     "foreign_mesh_hint": "mesh_base_url pointe vers un serveur mesh personnalisé — choisissez un edge via …/api/edge[/nom].",
     "serving_edge": "Edge actif",
     "edge_default": "par défaut (premier connecté)",
-    "edge_offline": "« {{name}} » n'est pas connecté"
+    "edge_offline": "« {{name}} » n'est pas connecté",
+    "tunnel_managed": "géré par le tunnel client — choisissez l'edge serveur dans l'onglet Fournisseur LLM"
+  },
+  "simple": {
+    "no_client_url": "aucun tunnel client configuré — approuvez une station couplée ci-dessous ou définissez l'adresse dans Avancé → Mesh & Image",
+    "models_manage": "Téléchargements de modèles",
+    "models_count": "{{n}} modèles au catalogue",
+    "advanced_hint": "Budgets, délais, FEM et réglages de l'exécuteur se trouvent en mode Avancé."
   }
 }

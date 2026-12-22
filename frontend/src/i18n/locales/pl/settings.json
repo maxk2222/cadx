@@ -8,7 +8,7 @@
     "fem": "MES / TopOpt",
     "system": "System",
     "users": "Użytkownicy",
-    "edges": "Węzły edge"
+    "edges": "Klienci"
   },
   "st": {
     "online": "online",
@@ -25,7 +25,7 @@
     "adapters_n_many": "{{count}} adapterów",
     "adapters_n_other": "{{count}} adapterów",
     "no_adapters": "brak adapterów",
-    "mesh_server": "Serwer siatek",
+    "mesh_server": "Środowisko klienta",
     "image_gen": "Generowanie obrazów"
   },
   "provider_title": "Dostawca LLM",
@@ -377,7 +377,7 @@
   },
   "uimode": {
     "title": "Tryb interfejsu",
-    "hint": "Podstawowy ukrywa panele eksperckie i skupia się na automatycznym tworzeniu instrukcji.",
+    "hint": "Podstawowy pokazuje jeden ekran konfiguracji; Zaawansowany udostępnia wszystkie ustawienia eksperckie.",
     "basic": "Podstawowy",
     "advanced": "Zaawansowany"
   },
@@ -452,6 +452,13 @@
     "foreign_mesh_hint": "mesh_base_url wskazuje na własny serwer mesh — wybierz edge ustawiając …/api/edge[/nazwa].",
     "serving_edge": "Obsługujący edge",
     "edge_default": "domyślny (pierwszy połączony)",
-    "edge_offline": "„{{name}}” nie jest połączony"
+    "edge_offline": "„{{name}}” nie jest połączony",
+    "tunnel_managed": "zarządzane przez tunel klienta — edge obsługujący wybierz w karcie Dostawca LLM"
+  },
+  "simple": {
+    "no_client_url": "brak skonfigurowanego tunelu klienta — zatwierdź sparowaną stację poniżej lub ustaw adres w Zaawansowane → Mesh i obraz",
+    "models_manage": "Pobieranie modeli",
+    "models_count": "{{n}} modeli w katalogu",
+    "advanced_hint": "Budżety, limity czasu, FEM i ustawienia egzekutora są w trybie zaawansowanym."
   }
 }

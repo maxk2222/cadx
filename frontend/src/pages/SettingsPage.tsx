@@ -6,6 +6,13 @@ import ModelsTab from "../components/ModelsTab";
 import UpdateCard from "../components/UpdateCard";
 import UsersTab from "../components/UsersTab";
 import EdgesTab from "../components/EdgesTab";
+import SimpleSetup, { type SetupCtx } from "../components/settings/SimpleSetup";
+import {
+  EdgePicker,
+  FIELD_GRID,
+  fmtCtx,
+  type FieldSpec,
+} from "../components/settings/shared";
 import { useUiMode } from "../lib/uiMode";
 import {
   Btn,
@@ -26,19 +33,6 @@ import {
 } from "../lib/models";
 import type { Settings, SettingsUpdate } from "../lib/types";
 import { useTitle } from "../lib/useTitle";
-
-interface FieldSpec {
-  key: keyof Settings;
-  label: string;
-  hint?: string;
-  kind?: "text" | "number" | "bool";
-  options?: [string, string][];
-  /** span the full row of the two-column field grid (URLs, JSON, long hints) */
-  wide?: boolean;
-}
-
-/** responsive field layout — one column on narrow screens, two from sm up */
-const FIELD_GRID = "grid grid-cols-1 gap-x-4 sm:grid-cols-2";
 
 const NUM_FIELDS = new Set<string>([
   "llm_temperature_code",
@@ -190,67 +184,6 @@ const CHAT_ROLE_OPTS = [["vision"], ["code"]] as const;
 const JSON_MODE_OPTS = [["json_object"], ["json_schema"], ["none"]] as const;
 const LLM_TOOLS_OPTS = [["auto"], ["on"], ["off"]] as const;
 
-/** compact token-count rendering for context-window chips: 131k, 262k, 1M */
-const fmtCtx = (n: number | null | undefined): string => {
-  if (!n || n <= 0) return "";
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}M`;
-  if (n >= 1000) return `${Math.round(n / 1000)}k`;
-  return String(n);
-};
-
-/** Provider-Edge picker — which connected edge the "client" provider
- *  targets. mesh_base_url carries the routing: `{api}/api/edge` is the
- *  default (first-connected) edge, `{api}/api/edge/{name}` addresses one
- *  by its tunnel name. The base prefix is kept from the current value —
- *  the UI cannot know the docker-internal api host, and auto-integration
- *  already writes it correctly on first pair. A mesh_base_url that does
- *  not end in /api/edge* is an operator-managed foreign mesh server —
- *  the picker then refuses to rewrite and says so. */
-function EdgePicker({
-  meshBaseUrl,
-  set,
-}: {
-  meshBaseUrl: string;
-  set: (key: string, v: string) => void;
-}) {
-  const { t } = useTranslation("settings");
-  const edges = useQuery({ queryKey: ["edges"], queryFn: api.listEdges, refetchInterval: 10_000 });
-  const m = /^(.*)\/api\/edge(?:\/([^/]+))?$/.exec(meshBaseUrl.trim());
-  if (!m) {
-    return (
-      <div className="mb-3 text-xs text-muted">{t("clients.foreign_mesh_hint")}</div>
-    );
-  }
-  const base = m[1];
-  const current = m[2] ?? "";
-  const names = (edges.data ?? []).map((e) => e.name);
-  const choose = (name: string) =>
-    set("mesh_base_url", `${base}/api/edge${name ? `/${name}` : ""}`);
-  return (
-    <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-      <span className="text-muted">{t("clients.serving_edge")}</span>
-      <select
-        className="rounded border border-edge bg-panel2 px-2 py-1 text-sm"
-        value={current}
-        onChange={(e) => choose(e.target.value)}
-      >
-        <option value="">{t("clients.edge_default")}</option>
-        {names.map((n) => (
-          <option key={n} value={n}>
-            {n}
-          </option>
-        ))}
-      </select>
-      {current && !names.includes(current) ? (
-        <span className="text-amber-400">{t("clients.edge_offline", { name: current })}</span>
-      ) : null}
-    </div>
-  );
-}
-
-/** Sidecar queue scheduling — global internal/external request priority,
- * proxied through the backend to the sidecar's PUT /v1/config (the GUI
- * never holds the mesh bearer key). */
 function SyncDevicesCard() {
   // F-026 pairing administration — the approval click IS the trust decision of
   // the whole device-pairing design, so the UI must make the consequence legible:
@@ -355,7 +288,10 @@ function SyncDevicesCard() {
   );
 }
 
-function SidecarQueueCard() {
+/** Client queue scheduling — global internal/external request priority,
+ *  proxied through the backend to the client's PUT /v1/config (the GUI
+ *  never holds a tunnel credential). */
+function ClientQueueCard() {
   const { t } = useTranslation("settings");
   const qc = useQueryClient();
   const cfg = useQuery({
@@ -443,7 +379,7 @@ function SidecarQueueCard() {
 }
 
 export default function SettingsPage() {
-  const { mode, setMode } = useUiMode();
+  const { mode, setMode, isBasic } = useUiMode();
   const { t } = useTranslation("settings");
   useTitle(t("title"));
   const qc = useQueryClient();
@@ -739,10 +675,10 @@ export default function SettingsPage() {
   };
 
   // the registry endpoint lists llm/mesh/image kinds; fall back to the
-  // health payload when the sidecar speaks the old protocol
+  // health payload when the client speaks the old protocol
   const models = meshModelsList.data ?? meshHealth.data?.models ?? [];
   const meshModels = models.filter((m) => m.kind !== "image" && m.kind !== "llm");
-  const sidecarLlm = models.filter((m) => m.kind === "llm");
+  const clientLlm = models.filter((m) => m.kind === "llm");
   const imageAdapters = (imageModels.data ?? []).filter((m) => m.available);
   const lp = llmHealth.data;
   const tp = testProvider.data;
@@ -751,11 +687,15 @@ export default function SettingsPage() {
   const llmBackend = form.model_provider || "external";
   const meshBackend = form.mesh_backend || "client";
   const imageBackend = form.image_backend || "client";
+  // tunnel-managed routing: mesh_base_url ending in /api/edge[/name] is
+  // written by pairing auto-integration — never hand-edited, and
+  // mesh_api_key is meaningless there (the backend injects the credential)
+  const edgeTunnel = /\/api\/edge(\/|$)/.test(form.mesh_base_url ?? "");
   const llmBackendText =
     llmBackend === "client"
       ? `client · ${urlHost(s.mesh_base_url) || "client"}`
       : `external · ${urlHost(s.llm_base_url) || "no base url"}`;
-  const pickedVision = sidecarLlm.find((m) => m.id === form.llm_model_vision);
+  const pickedVision = clientLlm.find((m) => m.id === form.llm_model_vision);
 
   /** write-only API-key row — mirrors the llm_api_key handling. */
   const apiKeyField = (
@@ -862,9 +802,9 @@ export default function SettingsPage() {
     );
   };
 
-  /** sidecar model picker — /mesh/models rows of the given family; models
+  /** client model picker — /mesh/models rows of the given family; models
    *  without local weights stay visible but disabled. */
-  const sidecarModelField = (spec: {
+  const clientModelField = (spec: {
     key: string;
     label: string;
     hint?: string;
@@ -879,7 +819,7 @@ export default function SettingsPage() {
           onChange={(e) => set(spec.key, e.target.value)}
         >
           {spec.empty != null && <option value="">{spec.empty}</option>}
-          {sidecarLlm.map((m) => (
+          {clientLlm.map((m) => (
             <option
               key={m.id}
               value={m.id}
@@ -894,12 +834,128 @@ export default function SettingsPage() {
                 : ""}
             </option>
           ))}
-          {val && !sidecarLlm.some((m) => m.id === val) && (
+          {val && !clientLlm.some((m) => m.id === val) && (
             <option value={val}>{val}</option>
           )}
         </select>
       </Field>
     );
+  };
+
+  /** mesh-gen model picker — shared between the advanced mesh tab and the
+   *  simple setup screen (auto = server-side family routing). */
+  const meshModelField = () => (
+    <Field key="mesh_model" label={t("f.mesh_model")} hint={t("f.mesh_model_h")}>
+      <select
+        className={inputCls}
+        value={form.mesh_model}
+        onChange={(e) => set("mesh_model", e.target.value)}
+      >
+        <option value="auto">{t("auto_device")}</option>
+        {meshModels.map((m) => (
+          <option
+            key={m.id}
+            value={m.id}
+            disabled={!m.available || m.runnable === false}
+          >
+            {m.name || m.id} ({m.device}){m.available ? "" : ` — ${t("not_installed")}`}
+            {m.runnable === false
+              ? ` — ⛔ ${m.unavailable_reason ?? t("not_runnable")}`
+              : ""}
+          </option>
+        ))}
+        {form.mesh_model &&
+          !["auto", ...meshModels.map((m) => m.id)].includes(form.mesh_model) && (
+            <option value={form.mesh_model}>{form.mesh_model}</option>
+          )}
+      </select>
+    </Field>
+  );
+
+  /** image model picker — generation (image_model) or edit
+   *  (image_edit_model); only edit-capable adapters populate the latter. */
+  const imageModelField = (
+    key: "image_model" | "image_edit_model",
+    label: string,
+    hint?: string,
+  ) => (
+    <Field key={key} label={label} hint={hint}>
+      <select
+        className={inputCls}
+        value={form[key]}
+        onChange={(e) => set(key, e.target.value)}
+      >
+        <option value="auto">
+          {key === "image_edit_model" ? t("auto_edit") : t("auto_device")}
+        </option>
+        {(imageModels.data ?? [])
+          .filter((m) => key === "image_model" || m.supports_edit)
+          .map((m) => (
+            <option key={m.id} value={m.id} disabled={!m.available}>
+              {m.name || m.id} ({m.device}){m.available ? "" : ` — ${t("not_installed")}`}
+            </option>
+          ))}
+        {form[key] &&
+          !["auto", ...(imageModels.data ?? []).map((m) => m.id)].includes(
+            form[key],
+          ) && <option value={form[key]}>{form[key]}</option>}
+      </select>
+    </Field>
+  );
+
+  /** everything the basic-mode setup screen borrows from the form
+   *  machinery above — the page owns state + save, it only renders. */
+  const setupCtx: SetupCtx = {
+    s,
+    form,
+    set,
+    field,
+    apiKeyField,
+    extModelField,
+    clientModelField,
+    meshModelField,
+    imageModelField,
+    clientLlm,
+    imageAdapters,
+    allModels: models,
+    machine: meshHealth.data
+      ? {
+          device: meshHealth.data.device,
+          mem_free_mb: meshHealth.data.mem_free_mb,
+          mem_total_mb: meshHealth.data.mem_total_mb,
+          vram_free_mb: meshHealth.data.vram_free_mb,
+          vram_total_mb: meshHealth.data.vram_total_mb,
+        }
+      : null,
+    meshHealth: meshHealth.data,
+    llmKey: {
+      value: apiKey,
+      setValue: setApiKey,
+      cleared: clearKey,
+      toggleClear: () => setClearKey((c) => !c),
+    },
+    tripoKey: {
+      value: tripoKey,
+      setValue: setTripoKey,
+      cleared: clearTripoKey,
+      toggleClear: () => setClearTripoKey((c) => !c),
+    },
+    imageKey: {
+      value: imageKey,
+      setValue: setImageKey,
+      cleared: clearImageKey,
+      toggleClear: () => setClearImageKey((c) => !c),
+    },
+    hfKey: {
+      value: hfKey,
+      setValue: setHfKey,
+      cleared: clearHfKey,
+      toggleClear: () => setClearHfKey((c) => !c),
+    },
+    tp,
+    testBusy: testProvider.isPending,
+    testError: testProvider.isError ? errMsg(testProvider.error) : undefined,
+    onTest: () => testProvider.mutate(),
   };
 
   const statusCard = (
@@ -1007,7 +1063,12 @@ export default function SettingsPage() {
         </div>
       </Card>
 
-      {/* tabs: scrollable strip on narrow screens, sticky sidebar from lg up */}
+      {isBasic ? (
+        /* basic mode: one guided setup screen — pairing, provider, models,
+           keys. The tab strip and every expert card stay advanced-only. */
+        <SimpleSetup c={setupCtx} />
+      ) : (
+      /* tabs: scrollable strip on narrow screens, sticky sidebar from lg up */
       <div className="lg:flex lg:items-start lg:gap-5">
       <div className="mb-4 flex gap-1 overflow-x-auto rounded-lg border border-edge bg-panel/60 p-1 lg:sticky lg:top-6 lg:mb-0 lg:w-44 lg:shrink-0 lg:flex-col lg:overflow-visible">
         {TAB_IDS_LIST.map((tb) => (
@@ -1097,24 +1158,24 @@ export default function SettingsPage() {
             <div className="mb-3 text-xs text-faint">
               {meshHealth.data?.ok
                 ? t("sidecar_online", {
-                    n: sidecarLlm.filter((m) => m.downloaded).length,
-                    total: sidecarLlm.length,
+                    n: clientLlm.filter((m) => m.downloaded).length,
+                    total: clientLlm.length,
                   })
                 : t("sidecar_offline")}
             </div>
             <EdgePicker meshBaseUrl={form.mesh_base_url || ""} set={set} />
             <div className={FIELD_GRID}>
-              {sidecarModelField({
+              {clientModelField({
                 key: "llm_model_vision",
                 label: t("f.llm_model_vision"),
                 hint: t("f.llm_model_vision_h"),
               })}
-              {sidecarModelField({
+              {clientModelField({
                 key: "llm_model_code",
                 label: t("f.llm_model_code"),
                 hint: t("f.llm_model_code_h"),
               })}
-              {sidecarModelField({
+              {clientModelField({
                 key: "llm_client_model",
                 label: t("f.llm_client_model"),
                 hint: t("f.llm_client_model_h"),
@@ -1398,53 +1459,39 @@ export default function SettingsPage() {
         ) : (
           <>
         <div className={FIELD_GRID}>
-          {field({
-            key: "mesh_base_url",
-            label: t("f.mesh_base_url"),
-            hint: t("f.mesh_base_url_h"),
-            wide: true,
-          })}
-          <div className="sm:col-span-2">
-            {apiKeyField(
-              t("f.mesh_api_key"),
-              s.mesh_api_key_set,
-              meshKey,
-              setMeshKey,
-              clearMeshKey,
-              () => setClearMeshKey((c) => !c),
-              t("f.mesh_api_key_h"),
-            )}
-          </div>
-          <div className="sm:col-span-2">
-            <Field
-              label={t("f.mesh_model")}
-              hint={t("f.mesh_model_h")}
-            >
-              <select
-                className={inputCls}
-                value={form.mesh_model}
-                onChange={(e) => set("mesh_model", e.target.value)}
+          {edgeTunnel ? (
+            <div className="sm:col-span-2">
+              <Field
+                label={t("f.mesh_base_url")}
+                hint={t("clients.tunnel_managed")}
               >
-                <option value="auto">{t("auto_device")}</option>
-                {meshModels.map((m) => (
-                  <option
-                    key={m.id}
-                    value={m.id}
-                    disabled={!m.available || m.runnable === false}
-                  >
-                    {m.name || m.id} ({m.device}){m.available ? "" : ` — ${t("not_installed")}`}
-                    {m.runnable === false
-                      ? ` — ⛔ ${m.unavailable_reason ?? t("not_runnable")}`
-                      : ""}
-                  </option>
-                ))}
-                {form.mesh_model &&
-                  !["auto", ...meshModels.map((m) => m.id)].includes(form.mesh_model) && (
-                    <option value={form.mesh_model}>{form.mesh_model}</option>
-                  )}
-              </select>
-            </Field>
-          </div>
+                <code className="block truncate rounded border border-edge bg-panel2 px-3 py-2 text-xs text-muted">
+                  {form.mesh_base_url}
+                </code>
+              </Field>
+            </div>
+          ) : (
+            <>
+              {field({
+                key: "mesh_base_url",
+                label: t("f.mesh_base_url"),
+                hint: t("f.mesh_base_url_h"),
+                wide: true,
+              })}
+              <div className="sm:col-span-2">
+                {apiKeyField(
+                  t("f.mesh_api_key"),
+                  s.mesh_api_key_set,
+                  meshKey,
+                  setMeshKey,
+                  clearMeshKey,
+                  () => setClearMeshKey((c) => !c),
+                  t("f.mesh_api_key_h"),
+                )}
+              </div>
+            </>
+          )}
+          <div className="sm:col-span-2">{meshModelField()}</div>
           {field({ key: "mesh_timeout_s", label: t("f.mesh_timeout_s"), kind: "number" })}
           {field({ key: "mesh_stall_timeout_s", label: t("f.mesh_stall_timeout_s"), kind: "number" })}
           {field({
@@ -1480,7 +1527,7 @@ export default function SettingsPage() {
         )}
         {!meshHealth.data?.ok && (
           <div className="mb-2 text-xs text-faint">
-            {t("mesh_offline_pre")} <code>make mesh-server</code>.{" "}
+            {t("mesh_offline_pre")} <code>kiara-edge</code>.{" "}
             {t("mesh_offline_post")}
           </div>
         )}
@@ -1488,7 +1535,7 @@ export default function SettingsPage() {
         )}
       </Card>
 
-      {meshBackend === "client" && <SidecarQueueCard />}
+      {meshBackend === "client" && <ClientQueueCard />}
 
       <Card className="p-4">
         <div className="mb-3 flex items-center justify-between">
@@ -1562,47 +1609,12 @@ export default function SettingsPage() {
           {t("sidecar_img_hint")}
         </div>
         <div className={FIELD_GRID}>
-          <Field label={t("f.image_model")}>
-            <select
-              className={inputCls}
-              value={form.image_model}
-              onChange={(e) => set("image_model", e.target.value)}
-            >
-              <option value="auto">{t("auto_device")}</option>
-              {(imageModels.data ?? []).map((m) => (
-                <option key={m.id} value={m.id} disabled={!m.available}>
-                  {m.name || m.id} ({m.device}){m.available ? "" : " — not installed"}
-                </option>
-              ))}
-              {form.image_model &&
-                !["auto", ...(imageModels.data ?? []).map((m) => m.id)].includes(
-                  form.image_model
-                ) && <option value={form.image_model}>{form.image_model}</option>}
-            </select>
-          </Field>
-          <Field
-            label={t("f.image_edit_model")}
-            hint={t("f.image_edit_model_h")}
-          >
-            <select
-              className={inputCls}
-              value={form.image_edit_model}
-              onChange={(e) => set("image_edit_model", e.target.value)}
-            >
-              <option value="auto">{t("auto_edit")}</option>
-              {(imageModels.data ?? [])
-                .filter((m) => m.supports_edit)
-                .map((m) => (
-                  <option key={m.id} value={m.id} disabled={!m.available}>
-                    {m.name || m.id} ({m.device}){m.available ? "" : " — not installed"}
-                  </option>
-                ))}
-              {form.image_edit_model &&
-                !["auto", ...(imageModels.data ?? []).map((m) => m.id)].includes(
-                  form.image_edit_model
-                ) && <option value={form.image_edit_model}>{form.image_edit_model}</option>}
-            </select>
-          </Field>
+          {imageModelField("image_model", t("f.image_model"))}
+          {imageModelField(
+            "image_edit_model",
+            t("f.image_edit_model"),
+            t("f.image_edit_model_h"),
+          )}
         </div>
         {(imageModels.data ?? []).length > 0 ? (
           <div className="mb-2 flex flex-col gap-1.5 text-xs text-faint">
@@ -1622,7 +1634,7 @@ export default function SettingsPage() {
           </div>
         ) : meshHealth.data && !meshHealth.data.ok ? (
           <div className="mb-2 text-xs text-faint">
-            {t("img_offline_pre")} <code>make mesh-server</code>.
+            {t("img_offline_pre")} <code>kiara-edge</code>.
           </div>
         ) : (
           <div className="mb-2 text-xs text-faint">
@@ -1797,6 +1809,7 @@ export default function SettingsPage() {
       {tab === "users" && <UsersTab />}
       </div>
       </div>
+      )}
 
       {/* floating save bar — appears while there are unsaved changes */}
       {(dirty || save.isPending || saved || saveError) && (

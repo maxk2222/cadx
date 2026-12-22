@@ -8,7 +8,7 @@
     "fem": "FEM / トポロジー最適化",
     "system": "システム",
     "users": "ユーザー",
-    "edges": "エッジ"
+    "edges": "クライアント"
   },
   "st": {
     "online": "オンライン",
@@ -21,7 +21,7 @@
     "adapters_n_one": "{{count}} アダプタ",
     "adapters_n_other": "{{count}} アダプタ",
     "no_adapters": "アダプタなし",
-    "mesh_server": "メッシュサーバー",
+    "mesh_server": "クライアントランタイム",
     "image_gen": "画像生成"
   },
   "provider_title": "LLM プロバイダー",
@@ -373,7 +373,7 @@
   },
   "uimode": {
     "title": "インターフェースモード",
-    "hint": "簡易モードは専門パネルを隠し、ガイドの自動作成に絆ります。",
+    "hint": "簡易は設定画面のみ表示し、高度はすべての専門設定を表示します。",
     "basic": "簡易",
     "advanced": "高度"
   },
@@ -448,6 +448,13 @@
     "foreign_mesh_hint": "mesh_base_url はカスタム mesh サーバーを指しています — …/api/edge[/name] に設定して edge を選択してください。",
     "serving_edge": "接続先エッジ",
     "edge_default": "デフォルト（最初に接続）",
-    "edge_offline": "「{{name}}」は未接続です"
+    "edge_offline": "「{{name}}」は未接続です",
+    "tunnel_managed": "クライアントトンネルが管理 — 接続先エッジは LLM プロバイダータブで選択"
+  },
+  "simple": {
+    "no_client_url": "クライアントトンネルが未設定 — 下のペアリング済みワークステーションを承認するか、「高度 → メッシュと画像」でアドレスを設定",
+    "models_manage": "モデルのダウンロード",
+    "models_count": "カタログの {{n}} モデル",
+    "advanced_hint": "予算・タイムアウト・FEM・エグゼキュータの調整は高度モードにあります。"
   }
 }
