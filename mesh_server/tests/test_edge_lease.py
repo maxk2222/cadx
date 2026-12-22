@@ -136,10 +136,14 @@ def test_vram_free_refuses_when_edge_unreachable(tmp_path):
         def gpu_status(self):
             raise EdgeUnavailableError("connection refused")
 
+        def acquire(self, entry_id, *, model, ram_mb, vram_mb, ttl_s):
+            raise EdgeUnavailableError("connection refused")
+
     mgr, _ = _manager(tmp_path, edge=DeadEdge())
     assert mgr._vram_free_effective(set()) == -1.0
-    # and admission refuses outright — no blind evictions
-    assert mgr.admit_resolved("ok-img") is False
+    # admission defers to the lease gate — which refuses honestly on an
+    # unreachable edge (the job requeues "waiting for memory")
+    assert mgr._lease_acquire("job:x", "ok-img", ttl_s=60) is False
 
 
 def test_admit_resolved_passes_with_edge_budget(tmp_path):

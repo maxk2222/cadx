@@ -532,6 +532,15 @@ class JobManager:
                 break
         if not ledger.fits(need):
             return False
+        # Edge-managed: VRAM arbitration lives wholly in the edge's lease
+        # endpoint — it owns the committed ledger, the llm resident and the
+        # eviction decision. Probing here would refuse on numbers that a
+        # resident-evict could free, and the local victim chain can't see
+        # the resident anyway. Host RAM stays checked locally above; the
+        # lease POST in _run_job_proc/_spawn_warm is the real VRAM gate
+        # (refused -> "waiting for memory" requeue, same bound).
+        if self._edge is not None:
+            return True
         vneed = self._vram_need(resolved)
         if vneed > 0:
             for _ in range(8):
