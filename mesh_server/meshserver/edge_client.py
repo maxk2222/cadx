@@ -85,6 +85,11 @@ class EdgeClient:
                     "ttl_s": ttl_s,
                 },
                 headers=self._headers,
+                # the handler may synchronously evict an idle resident
+                # (vllm shutdown) before answering — a refused lease that
+                # times out here burns queue budget even though the
+                # eviction proceeds, so this call outlives the default 10s
+                timeout=120.0,
             )
         except httpx.HTTPError as e:
             raise EdgeUnavailableError(f"edge lease request failed: {e}") from e
