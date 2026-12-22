@@ -35,3 +35,7 @@ evals/assets/abench/**/manual.pdf
 
 # devin-cli session artifacts (plans, session state) — local only
 .devin/
+
+# per-host compose overrides are deployment-local — an untracked override
+# must never make update.sh's dirty-tree check refuse
+docker-compose.override.yml

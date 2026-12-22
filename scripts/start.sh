@@ -56,6 +56,26 @@ step_begin "setup check"
 need_setup=0
 [ ! -x .venv/bin/python ] && need_setup=1
 [ ! -x mesh_server/.venv/bin/python ] && [ "$TIER" != "none" ] && need_setup=1
+# surviving venvs can still be adapter-less — a failed install, a recreated
+# env or an update that died before setup re-ran all leave "environment
+# present" with no working models. Probe the tier's default mesh + image
+# adapters and treat a miss like a missing env (setup.sh is idempotent).
+if [ "$need_setup" = 0 ] && [ "$TIER" != "none" ] && [ "$TIER" != "fake" ]; then
+  for m in "$(gpu_default_model "$TIER")" "$(gpu_default_image_model "$TIER")"; do
+    [ -n "$m" ] || continue
+    if ! mesh_server/.venv/bin/python - <<PY 2>/dev/null | grep -q "^1$"
+from meshserver.config import get_config
+from meshserver.registry import Registry
+avail = {x.id: x.available for x in Registry(get_config()).models()}
+print(1 if avail.get("$m") else 0)
+PY
+    then
+      warn "adapter '$m' not available — re-running setup"
+      need_setup=1
+      break
+    fi
+  done
+fi
 if [ "$need_setup" = 1 ] && [ "$NO_SETUP" = 0 ]; then
   step_done "first run — executing setup"
   args=( )

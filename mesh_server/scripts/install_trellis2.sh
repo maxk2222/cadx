@@ -52,7 +52,7 @@ INSTALL "$TORCH_SPEC" "$TVISION_SPEC" --index-url "$TORCH_IDX"
 # Resolution order: $CUDA_HOME/bin/nvcc -> /usr/local/cuda*/bin/nvcc -> PATH.
 pick_nvcc() {
   local c
-  for c in "${NVCC:-}" "$CUDA_HOME/bin/nvcc" /usr/local/cuda/bin/nvcc \
+  for c in "${NVCC:-}" "${CUDA_HOME:-}/bin/nvcc" /usr/local/cuda/bin/nvcc \
            /usr/local/cuda-*/bin/nvcc "$(command -v nvcc || true)"; do
     [ -x "$c" ] || continue
     if "$c" --version 2>/dev/null | grep -q "release ${CUDA_MM%.*}\.${CUDA_MM#*.}"; then
@@ -62,6 +62,17 @@ pick_nvcc() {
   return 1
 }
 NVCC_BIN="$(pick_nvcc || true)"
+if [ -z "$NVCC_BIN" ]; then
+  # auto-provision when the NVIDIA cuda apt repo is configured and sudo is
+  # passwordless — otherwise die with the manual instruction below
+  pkg="cuda-toolkit-${CUDA_MM/./-}"
+  if apt-cache policy "$pkg" 2>/dev/null | grep -q "Candidate: [0-9]" \
+     && sudo -n true 2>/dev/null; then
+    say "installing $pkg via apt (nvcc $CUDA_MM needed for the CUDA extensions)"
+    sudo -n apt-get install -y "$pkg"
+    NVCC_BIN="$(pick_nvcc || true)"
+  fi
+fi
 [ -n "$NVCC_BIN" ] || die "no nvcc matching CUDA $CUDA_MM found — install the CUDA $CUDA_MM toolkit or set CUDA_HOME/NVCC"
 export CUDA_HOME="$(cd "$(dirname "$NVCC_BIN")/.." && pwd)"
 export PATH="$CUDA_HOME/bin:$PATH"
@@ -89,7 +100,7 @@ INSTALL imageio imageio-ffmpeg tqdm easydict opencv-python-headless ninja \
 INSTALL 'git+https://github.com/EasternJournalist/utils3d.git@9a4eb15e4021b67b12c460c7057d642626897ec8'
 INSTALL ninja psutil packaging wheel setuptools
 
-say "CUDA extensions (cumesh, flex_gemm, o_voxel, flash-attn)"
+say "CUDA extensions (cumesh, flex_gemm, o_voxel, flash-attn, nvdiffrast)"
 mkdir -p /tmp/extensions
 clone_or_update "https://github.com/JeffreyXiang/CuMesh.git" /tmp/extensions/CuMesh main 1
 INSTALL --no-build-isolation /tmp/extensions/CuMesh
@@ -98,6 +109,9 @@ INSTALL --no-build-isolation /tmp/extensions/FlexGEMM
 cp -r "$SRC/o-voxel" /tmp/extensions/o-voxel
 INSTALL --no-build-isolation /tmp/extensions/o-voxel
 INSTALL --no-build-isolation 'flash-attn==2.7.3'
+# upstream setup.sh --nvdiffrast — o_voxel's postprocess imports it
+clone_or_update "https://github.com/NVlabs/nvdiffrast.git" /tmp/extensions/nvdiffrast v0.4.0
+INSTALL --no-build-isolation /tmp/extensions/nvdiffrast
 
 say "registering trellis2 package (upstream ships no pyproject — .pth link)"
 SITE_PKGS="$("$PY" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"

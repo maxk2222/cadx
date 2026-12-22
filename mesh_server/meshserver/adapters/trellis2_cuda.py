@@ -13,6 +13,7 @@ unavailable and the registry falls back to TripoSG.
 from __future__ import annotations
 
 import contextlib
+import os
 from typing import Any
 
 from PIL import Image
@@ -37,6 +38,32 @@ def _cuda_ok() -> bool:
         return bool(torch.cuda.is_available()) and not is_rocm()
     except Exception:
         return False
+
+
+_REMBG_ENV = "MESH_TRELLIS_REMBG"  # operator override for the rembg repo id
+_REMBG_OPEN = "ZhengPeng7/BiRefNet"  # public equivalent of gated briaai/RMBG-2.0
+
+
+def _ungate_rembg() -> None:
+    """Upstream pipeline.json pins the gated briaai/RMBG-2.0 for background
+    removal — without a licence the whole adapter 403s at load. Route the
+    BiRefNet class through the public ZhengPeng7/BiRefNet (or MESH_TRELLIS_REMBG
+    outright) by shadowing the attribute before from_pretrained resolves it."""
+    from trellis2.pipelines import rembg
+
+    orig = rembg.BiRefNet
+    if getattr(orig, "_ungated", False):
+        return
+    override = os.environ.get(_REMBG_ENV, "").strip()
+
+    def _open(*args: Any, **kwargs: Any) -> Any:
+        name = str(kwargs.get("model_name") or "")
+        if override or name.startswith("briaai/"):
+            kwargs = dict(kwargs, model_name=override or _REMBG_OPEN)
+        return orig(*args, **kwargs)
+
+    _open._ungated = True  # type: ignore[attr-defined]
+    rembg.BiRefNet = _open
 
 
 class Trellis2Adapter(MeshAdapter):
@@ -64,6 +91,7 @@ class Trellis2Adapter(MeshAdapter):
             from trellis2.pipelines import Trellis2ImageTo3DPipeline
         except Exception as e:  # pragma: no cover
             missing(type(self), str(e))
+        _ungate_rembg()
         self._pipe = Trellis2ImageTo3DPipeline.from_pretrained("microsoft/TRELLIS.2-4B")
         self._pipe.cuda()
         self._torch = torch

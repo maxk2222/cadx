@@ -141,7 +141,11 @@ docker run --gpus all -p 8765:8765 -v mesh_models:/models meshserver:cuda
 #     → MESH_BASE_URL=http://mesh-server:8765 for the worker
 # native (no container): scripts/setup.sh picks trellis2 (>=20 GB VRAM,
 # override via MESH_TRELLIS_MIN_VRAM_GB) or triposg automatically
-mesh_server/scripts/install_trellis2.sh   # TRELLIS.2-4B on the CUDA box
+mesh_server/scripts/install_trellis2.sh   # TRELLIS.2-4B on the CUDA box —
+#   auto-installs the matching cuda-toolkit-12-x via apt when the NVIDIA repo
+#   is configured and sudo is passwordless (else sets CUDA_HOME/NVCC yourself);
+#   the adapter swaps upstream's gated briaai/RMBG-2.0 rembg for the public
+#   ZhengPeng7/BiRefNet (override the repo id with MESH_TRELLIS_REMBG)
 mesh_server/scripts/install_triposg.sh    # TripoSG (+ -scribble via same pkg)
 
 # AMD box (Linux + ROCm) — TripoSG is the default; TRELLIS.2 is CUDA-only

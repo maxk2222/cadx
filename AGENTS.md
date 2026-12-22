@@ -9,7 +9,10 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
 
 ## Commands (run from repo root)
 - One-command start:     `make start` / `./scripts/start.sh` — auto-detects GPU
-  tier (mlx|cuda|rocm|none), installs the mesh adapter, starts docker stack +
+  tier (mlx|cuda|rocm|none), installs the mesh adapter (start re-probes the
+  tier's default mesh+image adapters and re-runs setup when they rot — a
+  surviving venv is no proof of availability; `GPU_TIER=none` opts out),
+  starts docker stack +
   native mesh-server. `make stop`, `make status`, `make autosetup`,
   `scripts/setup.sh --doctor`, `make help` lists every annotated target.
 - Launcher scripts share `scripts/lib/ui.sh` (spinner/step output, `run_step`
