@@ -156,6 +156,20 @@ class ServerConfig:
     fake: bool = field(default_factory=lambda: _env_bool("MESH_FAKE"))
     # enable adapters even when no GPU device was detected (e.g. slow CPU run)
     allow_cpu: bool = field(default_factory=lambda: _env_bool("MESH_ALLOW_CPU"))
+    # gen-only runtime under a kiara-edge client: the llm family (catalog,
+    # chat, embeddings, autoload) is served by the edge — this process owns
+    # mesh/image generation only. GPU arbitration is delegated to the edge
+    # via the lease protocol below instead of local VRAM probing.
+    gen_only: bool = field(default_factory=lambda: _env_bool("MESH_GEN_ONLY"))
+    # edge loopback base url + child credential — set by the edge when it
+    # supervises this runtime; empty edge_url = unmanaged (native dev lane:
+    # the legacy local-probe VRAM admission path stays active)
+    edge_url: str = field(
+        default_factory=lambda: os.environ.get("MESH_EDGE_URL", "")
+    )
+    edge_token: str = field(
+        default_factory=lambda: os.environ.get("MESH_EDGE_TOKEN", "")
+    )
     default_model: str = field(
         default_factory=lambda: os.environ.get("MESH_DEFAULT_MODEL", "auto")
     )

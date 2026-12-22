@@ -26,6 +26,11 @@ from typing import Any
 from meshserver.adapters.base import GenOpts
 from meshserver.adapters.image_base import ImageGenOpts
 from meshserver.config import ServerConfig
+from meshserver.edge_client import (
+    EdgeClient,
+    EdgeLeaseRefused,
+    EdgeUnavailableError,
+)
 from meshserver.logging import get_logger
 from meshserver.memory import free_vram_mb, total_vram_mb
 from meshserver.postprocess import clean_mesh, export_glb
@@ -260,6 +265,12 @@ class JobManager:
         self.llm_in_flight: dict[str, int] = {}
         self.llm_waiting = 0
         self.llm_loading: dict[str, float] = {}
+        # edge-managed mode (MESH_EDGE_URL set): the edge is the single GPU
+        # authority — VRAM admission asks its ledger, and every residency
+        # here (job slot, warm worker) holds a lease there. entry-id ->
+        # lease-id map; empty when unmanaged (legacy local probing).
+        self._edge = EdgeClient(cfg) if cfg.edge_url.strip() else None
+        self._leases: dict[str, str] = {}
 
     # -- public API ------------------------------------------------------- #
 
@@ -273,6 +284,12 @@ class JobManager:
                 await self._worker_task
         for warm in list(self._warm.values()):
             await self._drop_warm(warm)
+        # job leases are released by their _run_job_proc finally; whatever
+        # is still held here (a worker cancelled mid-acquire) goes back too
+        for entry_id in list(self._leases):
+            self._lease_release(entry_id)
+        if self._edge is not None:
+            self._edge.close()
 
     def _free_mem_ok(self) -> bool:
         """Refuse new jobs under host memory pressure — a job started with no
@@ -450,7 +467,18 @@ class JobManager:
         peaks, live probe). The committed sum covers residents whose device
         allocation is still ramping up — a probe alone can't see an
         incoming load (the flux-vs-llm race); the probe catches foreign
-        CUDA consumers the ledger can't."""
+        CUDA consumers the ledger can't.
+
+        Edge-managed runtimes ask the edge's gpu ledger instead — it is the
+        single authority counting llm children AND sibling leases. -1 is
+        the refuse-sentinel: an unreachable authority must not admit."""
+        if self._edge is not None:
+            try:
+                status = self._edge.gpu_status()
+            except EdgeUnavailableError:
+                return -1.0
+            free = status.get("vram_free_mb")
+            return float(free) if free is not None else None
         total = total_vram_mb()
         accounted = (
             total - self.registry.ledger.committed_vram_mb(exclude=exclude)
@@ -508,6 +536,10 @@ class JobManager:
         if vneed > 0:
             for _ in range(8):
                 free_v = self._vram_free_effective(exclude)
+                # -1 = the edge authority is unreachable — evicting on a
+                # blind guess would sacrifice residents for nothing
+                if free_v is not None and free_v < 0:
+                    return False
                 if free_v is None or free_v - self.cfg.vram_headroom_mb >= vneed:
                     break
                 victim = self._lru_idle_warm(exclude=exclude)
@@ -527,6 +559,33 @@ class JobManager:
     def _admit(self, job: MeshJob | ImageJob) -> bool:
         """Memory admission for a queued job."""
         return self.admit_resolved(job.resolved_model or "")
+
+    # -- edge gpu leases --------------------------------------------------- #
+
+    def _lease_acquire(self, entry_id: str, model: str, *, ttl_s: int) -> bool:
+        """Take an edge GPU lease for entry_id (no-op when unmanaged).
+        The lease is the reservation: once held, no sibling lane anywhere
+        on this box can pass the edge's atomic check on a stale snapshot."""
+        if self._edge is None:
+            return True
+        ledger = self.registry.ledger
+        try:
+            self._leases[entry_id] = self._edge.acquire(
+                entry_id,
+                model=model,
+                ram_mb=ledger.est_mb(model, self._declared_mem(model)),
+                vram_mb=self._vram_need(model),
+                ttl_s=ttl_s,
+            )
+            return True
+        except (EdgeLeaseRefused, EdgeUnavailableError) as e:
+            log.info("edge.lease_refused", entry=entry_id, error=str(e))
+            return False
+
+    def _lease_release(self, entry_id: str) -> None:
+        lid = self._leases.pop(entry_id, None)
+        if lid is not None and self._edge is not None:
+            self._edge.release(lid)
 
     def _pick_next(self) -> MeshJob | ImageJob | None:
         """Pick the next queued job.
@@ -715,60 +774,88 @@ class JobManager:
         binary payloads land there on success."""
         work = self.cfg.job_dir / job.id
         work.mkdir(parents=True, exist_ok=True)
-        # 'auto' jobs retry on the next preference-ladder adapter when the child
-        # reports a deterministic error naming a specific adapter —
-        # _finish_proc_failed badlists it, so the next dispatch can't land on
-        # the same broken model (observed: corrupt qwen-image-edit snapshot →
-        # every synth-view job failed instead of falling back to flux/sdxl).
-        # Explicit requests keep their single attempt. 4 attempts cover the
-        # full edit ladder (qwen → kontext → schnell-mlx → sdxl) — observed:
-        # three broken/gated adapters in a row before sdxl could serve.
-        max_attempts = 4 if job.params.model in ("", "auto") else 1
-        for attempt in range(1, max_attempts + 1):
-            # prefer a warm worker holding this job's model — it skips the
-            # model load each cold subprocess pays (~30-60s on torch/MPS)
-            warm = await self._warm_target(job)
-            if warm is not None:
-                rc, kill_reason, peak_rss_mb = await self._dispatch_warm(warm, job, work)
-            else:
-                rc, kill_reason, peak_rss_mb = await self._dispatch_cold(job, work)
-
-            if rc == 0 and kill_reason is None:
-                self._finish_proc_ok(job, work, peak_rss_mb)
-                self._record_peak(job, peak_rss_mb)
-                return
-            if (job.cancelled or rc == 2) and kill_reason is None:
-                job.status = "cancelled"
-                job.finished = time.monotonic()
-                self._record_peak(job, peak_rss_mb)
-                return
-            self._finish_proc_failed(job, work, rc, kill_reason, peak_rss_mb)
-            self._record_peak(job, peak_rss_mb)
-            # rc 4 = a warm worker rejected the resolved model — fall back to
-            # a cold subprocess on the next attempt
-            retryable = self._proc_retryable(work) or rc == 4
-            if attempt < max_attempts and not job.cancelled and retryable:
-                log.info(
-                    "job.auto_retry",
-                    job=job.id,
-                    attempt=attempt,
-                    error=(job.error or "")[:200],
-                )
-                job.status = "running"
-                job.error = None
-                job.finished = None
-                job.message = (
-                    f"adapter failed — trying next model (attempt {attempt + 1}/{max_attempts})"
-                )
-                job.last_progress_at = time.monotonic()
-                # the badlist grew — re-resolve so affinity/warm dispatch
-                # aim at the next ladder entry instead of the dead adapter
-                job.resolved_model = self._resolve_model(job) or job.resolved_model
-                # stale attempt artifacts would corrupt the next finish check
-                for f in ("error.json", "result.json", "progress.json"):
-                    (work / f).unlink(missing_ok=True)
-                continue
+        # edge-managed: the lease IS the gpu reservation — take it before any
+        # child can allocate so a concurrent llm load at the edge sees this
+        # memory as spoken for (the admit→spawn race). A refusal requeues the
+        # job; queue_mem_wait_s stays the bound.
+        job_entry = f"job:{job.id}"
+        if self._edge is not None and not self._lease_acquire(
+            job_entry, job.resolved_model or job.model, ttl_s=self.cfg.job_stall_s + 600
+        ):
+            job.status = "queued"
+            job.message = "waiting for memory"
+            self._queue.appendleft(job.id)
             return
+        try:
+            # 'auto' jobs retry on the next preference-ladder adapter when the child
+            # reports a deterministic error naming a specific adapter —
+            # _finish_proc_failed badlists it, so the next dispatch can't land on
+            # the same broken model (observed: corrupt qwen-image-edit snapshot →
+            # every synth-view job failed instead of falling back to flux/sdxl).
+            # Explicit requests keep their single attempt. 4 attempts cover the
+            # full edit ladder (qwen → kontext → schnell-mlx → sdxl) — observed:
+            # three broken/gated adapters in a row before sdxl could serve.
+            max_attempts = 4 if job.params.model in ("", "auto") else 1
+            for attempt in range(1, max_attempts + 1):
+                # prefer a warm worker holding this job's model — it skips the
+                # model load each cold subprocess pays (~30-60s on torch/MPS)
+                warm = await self._warm_target(job)
+                if warm is not None:
+                    rc, kill_reason, peak_rss_mb = await self._dispatch_warm(warm, job, work)
+                else:
+                    rc, kill_reason, peak_rss_mb = await self._dispatch_cold(job, work)
+
+                if rc == 0 and kill_reason is None:
+                    self._finish_proc_ok(job, work, peak_rss_mb)
+                    self._record_peak(job, peak_rss_mb)
+                    return
+                if (job.cancelled or rc == 2) and kill_reason is None:
+                    job.status = "cancelled"
+                    job.finished = time.monotonic()
+                    self._record_peak(job, peak_rss_mb)
+                    return
+                self._finish_proc_failed(job, work, rc, kill_reason, peak_rss_mb)
+                self._record_peak(job, peak_rss_mb)
+                # rc 4 = a warm worker rejected the resolved model — fall back to
+                # a cold subprocess on the next attempt
+                retryable = self._proc_retryable(work) or rc == 4
+                if attempt < max_attempts and not job.cancelled and retryable:
+                    log.info(
+                        "job.auto_retry",
+                        job=job.id,
+                        attempt=attempt,
+                        error=(job.error or "")[:200],
+                    )
+                    job.status = "running"
+                    job.error = None
+                    job.finished = None
+                    job.message = (
+                        f"adapter failed — trying next model (attempt {attempt + 1}/{max_attempts})"
+                    )
+                    job.last_progress_at = time.monotonic()
+                    # the badlist grew — re-resolve so affinity/warm dispatch
+                    # aim at the next ladder entry instead of the dead adapter
+                    job.resolved_model = self._resolve_model(job) or job.resolved_model
+                    # the lease follows the new pick — release+re-acquire
+                    # under the same job entry (the slot was already won)
+                    if self._edge is not None:
+                        self._lease_release(job_entry)
+                        if not self._lease_acquire(
+                            job_entry,
+                            job.resolved_model or job.model,
+                            ttl_s=self.cfg.job_stall_s + 600,
+                        ):
+                            job.status = "failed"
+                            job.error = "edge refused the re-resolved gpu lease"
+                            job.finished = time.monotonic()
+                            return
+                    # stale attempt artifacts would corrupt the next finish check
+                    for f in ("error.json", "result.json", "progress.json"):
+                        (work / f).unlink(missing_ok=True)
+                    continue
+                return
+        finally:
+            self._lease_release(job_entry)
 
     async def _dispatch_cold(
         self, job: MeshJob | ImageJob, work: Path
@@ -867,6 +954,15 @@ class JobManager:
             kind="warm",
             vram_mb=self._vram_need(model),
         )
+        # edge-managed: the worker's lease covers its WHOLE lifetime incl.
+        # idle periods between jobs — release-bound (ttl 0), reaped by the
+        # edge if this runtime dies without releasing
+        if self._edge is not None and not self._lease_acquire(
+            f"warm:{model}", model, ttl_s=0
+        ):
+            log.warning("warm.spawn_lease_refused", model=model)
+            await self._drop_warm(warm)
+            return None
         warm.reader_task = asyncio.create_task(self._warm_reader(warm))
         try:
             line = await asyncio.wait_for(warm.lines.get(), timeout=120)
@@ -979,6 +1075,7 @@ class JobManager:
             self.registry.ledger.note_release(
                 self.registry.ledger.release(f"warm:{model}")
             )
+            self._lease_release(f"warm:{model}")
             if warm.stderr_file is not None:
                 with contextlib.suppress(Exception):
                     warm.stderr_file.close()
@@ -991,6 +1088,7 @@ class JobManager:
         self.registry.ledger.note_release(
             self.registry.ledger.release(f"warm:{warm.model}")
         )
+        self._lease_release(f"warm:{warm.model}")
         warm.state = "dead"
         proc = warm.proc
         if proc is not None and proc.returncode is None:
@@ -1024,6 +1122,7 @@ class JobManager:
         self.registry.ledger.note_release(
             self.registry.ledger.release(f"warm:{warm.model}")
         )
+        self._lease_release(f"warm:{warm.model}")
         warm.state = "dead"
         proc = warm.proc
         if proc is not None:

@@ -11,27 +11,29 @@ accidentally."""
 from __future__ import annotations
 
 import asyncio
-import time
 import contextlib
 import json
 import os
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 
 from meshserver import runtime_config as rcfg
 from meshserver.auth import BearerAuthMiddleware, request_priority
 from meshserver.config import ServerConfig, _is_loopback, get_config
 from meshserver.downloads import DownloadManager, downloadable
-from meshserver.jobs import ImageJob, JobManager, MeshJob
+from meshserver.jobs import ImageJob, JobManager
 from meshserver.llm_models import register_custom_model, unregister_custom_model
 from meshserver.llm_proxy import (
     chat_completions,
     close_shared_client,
+)
+from meshserver.llm_proxy import (
     embeddings as llm_embeddings,
 )
 from meshserver.logging import configure_logging, get_logger
@@ -101,7 +103,9 @@ def create_app(cfg: ServerConfig | None = None) -> FastAPI:
                         manager.llm_models_in_use(),
                     )
 
-        autoload = str(cfg.effective("llm_autoload") or "").strip()
+        autoload = (
+            "" if cfg.gen_only else str(cfg.effective("llm_autoload") or "").strip()
+        )
         warm_task = None
         if autoload:
             async def _warm() -> None:
@@ -174,7 +178,9 @@ def create_app(cfg: ServerConfig | None = None) -> FastAPI:
     # CORS (handles preflights + decorates error responses), then bearer
     # auth innermost before routing — pure ASGI on purpose, since
     # BaseHTTPMiddleware would buffer and break the SSE relay
-    app.add_middleware(BearerAuthMiddleware, api_keys=cfg.api_keys)
+    app.add_middleware(
+        BearerAuthMiddleware, api_keys=cfg.api_keys, internal_token=cfg.edge_token
+    )
     origins = [o.strip() for o in cfg.cors_origins.split(",") if o.strip()]
     if origins or cfg.lan:
         app.add_middleware(
@@ -377,8 +383,22 @@ def create_app(cfg: ServerConfig | None = None) -> FastAPI:
 
     # -- OpenAI-compatible surface (llm proxy + image shims) --------------- #
 
+    def _gen_only_block() -> JSONResponse:
+        return JSONResponse(
+            {
+                "error": {
+                    "message": "gen-only runtime — the llm lane is served by "
+                    "the edge client on this host",
+                    "type": "invalid_request_error",
+                }
+            },
+            status_code=404,
+        )
+
     @app.post("/v1/chat/completions")
     async def llm_chat(request: Request) -> Response:
+        if cfg.gen_only:
+            return _gen_only_block()
         return await chat_completions(
             registry,
             cfg,
@@ -389,6 +409,8 @@ def create_app(cfg: ServerConfig | None = None) -> FastAPI:
 
     @app.post("/v1/embeddings")
     async def openai_embeddings(request: Request) -> Response:
+        if cfg.gen_only:
+            return _gen_only_block()
         return await llm_embeddings(
             registry,
             cfg,
@@ -484,6 +506,8 @@ def create_app(cfg: ServerConfig | None = None) -> FastAPI:
 
     @app.post("/v1/models/register", response_model=ModelInfo)
     async def model_register(req: RegisterModelRequest) -> ModelInfo:
+        if cfg.gen_only:
+            raise HTTPException(404, "gen-only runtime — llm models are managed by the edge client")
         try:
             info = register_custom_model(cfg, req)
         except ValueError as e:
@@ -493,12 +517,34 @@ def create_app(cfg: ServerConfig | None = None) -> FastAPI:
 
     @app.delete("/v1/models/{model_id}/custom")
     async def model_unregister(model_id: str) -> dict:
+        if cfg.gen_only:
+            raise HTTPException(404, "gen-only runtime — llm models are managed by the edge client")
         if _is_loaded(model_id):
             raise HTTPException(409, "model is loaded — unload it first")
         ok = unregister_custom_model(cfg, model_id)
         if ok:
             registry.refresh_llm_classes()
         return {"ok": ok}
+
+    # -- edge control plane (bearer = MESH_EDGE_TOKEN, never client keys) -- #
+
+    @app.post("/internal/evict")
+    async def internal_evict() -> dict:
+        """Free every droppable residency so the edge can hand the VRAM to
+        an llm load. Running jobs live in child processes — only idle warm
+        workers and in-process residents go."""
+        dropped: list[str] = []
+        for model, warm in list(manager._warm.items()):
+            if warm.idle:
+                dropped.append(model)
+                await manager._drop_warm(warm)
+        unloaded = [
+            aid
+            for aid, inst in registry._instances.items()
+            if inst.loaded
+        ]
+        registry.unload_all(protected=set())
+        return {"dropped_warm": dropped, "unloaded": unloaded}
 
     app.state.registry = registry
     app.state.manager = manager

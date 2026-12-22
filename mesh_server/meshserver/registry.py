@@ -207,7 +207,12 @@ class Registry:
         """(Re)load the llm adapter catalog — builtin + custom_models.json.
 
         Called once at construction and again after register/unregister so
-        custom models serve without a restart."""
+        custom models serve without a restart. gen_only runtimes (managed
+        by a kiara-edge client) serve no llm family at all — the edge owns
+        the interactive lane."""
+        if getattr(self.cfg, "gen_only", False):
+            self._llm_classes = []
+            return
         with contextlib.suppress(Exception):
             from meshserver.llm_models import llm_adapter_classes
 

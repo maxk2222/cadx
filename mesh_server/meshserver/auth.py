@@ -85,15 +85,25 @@ _EXEMPT_PATHS = frozenset({"/v1/health"})
 
 
 class BearerAuthMiddleware:
-    def __init__(self, app: Any, api_keys: tuple[str, ...]) -> None:
+    def __init__(
+        self, app: Any, api_keys: tuple[str, ...], *, internal_token: str = ""
+    ) -> None:
         self.app = app
         self._tokens = {k.encode() for k in api_keys if k}
+        # the edge's own child credential guards /internal/* — client api
+        # keys must not reach control-plane paths even when configured
+        self._internal = internal_token.encode() if internal_token else b""
 
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
-        if scope.get("type") != "http" or not self._tokens:
+        if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
-        if scope.get("method") == "OPTIONS" or scope.get("path") in _EXEMPT_PATHS:
+        path = scope.get("path", "")
+        internal = path.startswith("/internal/")
+        if not self._tokens and not (internal and self._internal):
+            await self.app(scope, receive, send)
+            return
+        if scope.get("method") == "OPTIONS" or path in _EXEMPT_PATHS:
             await self.app(scope, receive, send)
             return
         auth = b""
@@ -103,7 +113,13 @@ class BearerAuthMiddleware:
                 break
         # the scheme is case-insensitive ("Bearer"/"bearer"); the token
         # itself must match exactly — case-folding it would weaken the key
-        if auth[:7].lower() == b"bearer " and auth[7:] in self._tokens:
+        if auth[:7].lower() != b"bearer ":
+            ok = False
+        elif internal and self._internal:
+            ok = auth[7:] == self._internal
+        else:
+            ok = auth[7:] in self._tokens
+        if ok:
             await self.app(scope, receive, send)
             return
         await send(
