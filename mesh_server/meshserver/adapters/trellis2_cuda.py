@@ -75,7 +75,11 @@ class Trellis2Adapter(MeshAdapter):
     supports_multiview = False
     max_images = 1
     license_note = "MIT"
-    est_mem_mb = 16000  # 4B model — heaviest adapter in the registry
+    # measured on a 62 GB host: the low_vram pipeline keeps fp16 weights +
+    # conditioning models host-side and peaked at ~37 GB RSS — the RSS
+    # watcher kills at max(job_max_rss_mb, est*1.3), so the estimate must
+    # cover the real footprint or the job dies at ~86%
+    est_mem_mb = 32000
 
     @classmethod
     def available(cls, cfg: Any) -> bool:
