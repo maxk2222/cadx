@@ -193,6 +193,18 @@ class Hunyuan3D21MlxAdapter(MeshAdapter):
         )
 
 
+def _to_numpy(x: Any) -> Any:
+    """np.asarray that also accepts device-resident tensors — TRELLIS.2's
+    SparseMesh exposes torch CUDA tensors, mlx outputs arrive as arrays."""
+    import numpy as np
+
+    if hasattr(x, "detach"):
+        x = x.detach()
+    if hasattr(x, "cpu"):
+        x = x.cpu()
+    return np.asarray(x)
+
+
 def _to_trimesh(obj: Any) -> trimesh.Trimesh:
     """Best-effort conversion of generator outputs into a Trimesh."""
     if isinstance(obj, trimesh.Trimesh):
@@ -200,9 +212,7 @@ def _to_trimesh(obj: Any) -> trimesh.Trimesh:
     verts = getattr(obj, "vertices", None)
     faces = getattr(obj, "faces", None)
     if verts is not None and faces is not None:
-        import numpy as np
-
         return trimesh.Trimesh(
-            vertices=np.asarray(verts), faces=np.asarray(faces), process=False
+            vertices=_to_numpy(verts), faces=_to_numpy(faces), process=False
         )
     raise ValueError(f"cannot convert {type(obj).__name__} to trimesh")
