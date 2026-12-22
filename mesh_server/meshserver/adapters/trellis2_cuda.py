@@ -80,6 +80,10 @@ class Trellis2Adapter(MeshAdapter):
     # watcher kills at max(job_max_rss_mb, est*1.3), so the estimate must
     # cover the real footprint or the job dies at ~86%
     est_mem_mb = 32000
+    # ...but only ~10.4 GB ever lands on the card (weights stay on the host
+    # between stages in low_vram) — without a separate vram_need_mb the VRAM
+    # admission would demand the full 32 GB and refuse on a 32 GB card
+    vram_need_mb = 12000
 
     @classmethod
     def available(cls, cfg: Any) -> bool:
