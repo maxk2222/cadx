@@ -45,25 +45,51 @@ async def mesh_health(db: AsyncSession = Depends(get_session)):
 
 def machine_fit(m: Any, h: Any) -> tuple[bool | None, str | None]:
     """Can THIS host run the model at all — memory capacity of the machine,
-    not momentary pressure. ``est_mem_mb`` is the resident footprint the
-    sidecar measured or declared; the budget is total VRAM on cuda/rocm
-    hosts, total RAM elsewhere (mlx unified memory / cpu llama.cpp both
-    allocate host RAM). None = cannot determine (no estimate or no
-    telemetry) — the model list must stay honest rather than optimistic."""
+    not momentary pressure. The runtime's own ``fits_machine`` verdict wins
+    when present (it resolves tier-aware VRAM peaks + RAM footprints itself).
+    Fallback for older sidecars: ``vram_need_mb`` is the resolved VRAM peak,
+    ``est_mem_mb`` the host-RAM footprint — gpu-device rows without a declared
+    vram_need draw their whole footprint on VRAM. None = cannot determine —
+    the model list must stay honest rather than optimistic."""
+    fits = getattr(m, "fits_machine", None)
+    if fits is False:
+        # the verdict came from the runtime — report the binding resource
+        # when we can name it (vram over ram), else stay unspecific
+        vram_total = getattr(h, "vram_total_mb", None)
+        need_vram = getattr(m, "vram_need_mb", None)
+        dev = getattr(m, "device", "")
+        need = need_vram or getattr(m, "est_mem_mb", None)
+        if vram_total and need and need > vram_total and (need_vram or dev in ("cuda", "rocm")):
+            return False, (f"needs ~{need / 1000:.0f} GB VRAM, host has {vram_total / 1000:.0f} GB")
+        est = getattr(m, "est_mem_mb", None)
+        mem_total = getattr(h, "mem_total_mb", None)
+        if mem_total and est and est > mem_total:
+            return False, (f"needs ~{est / 1000:.0f} GB RAM, host has {mem_total / 1000:.0f} GB")
+        return False, "cannot run on this host"
+    if fits is True:
+        return True, None
     est = getattr(m, "est_mem_mb", None)
-    if not est:
+    need_vram = getattr(m, "vram_need_mb", None)
+    if not est and not need_vram:
         return None, None
     vram_total = getattr(h, "vram_total_mb", None)
     mem_total = getattr(h, "mem_total_mb", None)
-    if vram_total:
-        if est <= vram_total:
-            return True, None
-        return False, f"needs ~{est / 1000:.0f} GB VRAM, host has {vram_total / 1000:.0f} GB"
-    if mem_total:
-        if est <= mem_total:
-            return True, None
-        return False, f"needs ~{est / 1000:.0f} GB RAM, host has {mem_total / 1000:.0f} GB"
-    return None, None
+    dev = getattr(m, "device", "")
+    checked = False
+    # vram leg: declared need wins; a gpu-device row without one draws est
+    if vram_total and (need_vram or (est and dev in ("cuda", "rocm"))):
+        checked = True
+        if (need_vram or est) > vram_total:
+            return False, (
+                f"needs ~{(need_vram or est) / 1000:.0f} GB VRAM, "
+                f"host has {vram_total / 1000:.0f} GB"
+            )
+    # ram leg: the worker process lives in host memory on every tier
+    if mem_total and est:
+        checked = True
+        if est > mem_total:
+            return False, (f"needs ~{est / 1000:.0f} GB RAM, host has {mem_total / 1000:.0f} GB")
+    return (True, None) if checked else (None, None)
 
 
 @router.get("/models", response_model=list[MeshModelOut])

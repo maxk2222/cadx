@@ -16,7 +16,7 @@ import pytest
 
 from meshserver.adapters.base import MeshAdapter
 from meshserver.config import ServerConfig
-from meshserver.registry import Registry, catalog_fit_budgets, host_capabilities
+from meshserver.registry import Registry, host_capabilities
 
 
 def _adapter(
@@ -24,6 +24,7 @@ def _adapter(
     platforms: tuple[str, ...] | None,
     est_mb: int | None,
     kind: str = "mesh",
+    vram_need_mb: int | None = None,
 ) -> type:
     """Minimal synthetic adapter class carrying exactly the filter inputs."""
     attrs = {
@@ -38,6 +39,8 @@ def _adapter(
         "available": classmethod(lambda cls, cfg: False),
         "generate": lambda self, images, opts, progress=None: None,
     }
+    if vram_need_mb is not None:
+        attrs["vram_need_mb"] = classmethod(lambda cls, cfg, v=vram_need_mb: v)
     return type(f"A_{id}", (MeshAdapter,), attrs)
 
 
@@ -54,6 +57,10 @@ def registry(tmp_path):
         _adapter("universal-mesh", None, 5000),
         _adapter("huge-cuda-mesh", ("cuda",), 44000),
         _adapter("no-est-mesh", ("cuda",), None),
+        # offload-tier shape: 44 GB RAM footprint but only 12 GB resident
+        # VRAM peak — trellis2's real profile; must not be judged by the
+        # RAM number alone
+        _adapter("offload-mesh", ("cuda",), 44000, vram_need_mb=12000),
     ]
     reg._llm_classes = [
         _adapter("small-univ-llm", None, 6000, kind="llm"),
@@ -216,16 +223,35 @@ def test_loaded_unsuitable_model_stays_visible(monkeypatch, registry, linux_host
     assert "huge-cuda-mesh" in ids  # only because it is loaded
 
 
-# -- budget helper ------------------------------------------------------------- #
+# -- per-tier resource fit ----------------------------------------------------- #
 
 
-def test_budgets_split_vram_from_ram():
-    budgets = catalog_fit_budgets(frozenset({"cuda"}), mem_total=64000, vram_total=32768)
-    assert budgets == [32768]
-    budgets = catalog_fit_budgets(frozenset({"cuda", "cpu"}), mem_total=64000, vram_total=32768)
-    assert max(budgets) == 64000  # universal fits either budget
-    budgets = catalog_fit_budgets(frozenset({"cpu"}), mem_total=64000, vram_total=None)
-    assert budgets == [64000]
+def test_offload_adapter_judged_by_vram_need_not_rss(monkeypatch, registry, linux_host):
+    """est_mem_mb is the RAM footprint (offloaded weights park in host
+    memory); the VRAM gate is vram_need_mb. A 44 GB-RSS adapter needing
+    12 GB VRAM fits a 32 GB card — comparing RAM against VRAM was the
+    original wrong-resource bug."""
+    _set_host(monkeypatch, registry, "cuda", mem_mb=64000, vram_mb=32768)
+    ids = _ids(registry.models())
+    assert "offload-mesh" in ids
+    row = next(m for m in registry.models() if m.id == "offload-mesh")
+    assert row.fits_machine is True
+    assert row.vram_need_mb == 12000
+
+
+def test_offload_adapter_ram_side_still_gates(monkeypatch, registry, linux_host):
+    """Offload needs BOTH resources — a 44 GB-RSS worker cannot run on a
+    16 GB-RAM host however small the VRAM peak."""
+    _set_host(monkeypatch, registry, "cuda", mem_mb=16000, vram_mb=32768)
+    ids = _ids(registry.models())
+    assert "offload-mesh" not in ids
+
+
+def test_offload_adapter_vram_too_small_still_hidden(monkeypatch, registry, linux_host):
+    _set_host(monkeypatch, registry, "cuda", mem_mb=64000, vram_mb=8192)
+    ids = _ids(registry.models())
+    assert "offload-mesh" not in ids  # 12 GB need > 8 GB card
+    assert "universal-mesh" in ids  # cpu-tier ram escape still applies
 
 
 # -- real-catalog invariants ---------------------------------------------------- #

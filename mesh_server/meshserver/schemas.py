@@ -109,8 +109,12 @@ class ModelInfo(BaseModel):
     downloading: bool = False  # a download job is in flight for this model
     size_gb: float | None = None  # on-disk weights size (GB) once known
     est_mem_mb: int | None = (
-        None  # estimated resident footprint (measured beats declared)
+        None  # estimated resident footprint (measured beats declared) — RAM
     )
+    vram_need_mb: int | None = (
+        None  # resolved VRAM peak on this host (offload/ctx-aware); gpu tiers only
+    )
+    fits_machine: bool = True  # serving verdict: can THIS host actually run it
     supports_vision: bool = False  # llm adapters: accepts image_url parts
     supports_audio: bool = False  # llm adapters: accepts input_audio parts
     supports_tools: bool = False  # llm adapters: accepts OpenAI tool calls

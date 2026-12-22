@@ -712,7 +712,9 @@ class MeshModelOut(BaseModel):
     downloaded: bool = False
     downloading: bool = False
     size_gb: float | None = None
-    est_mem_mb: int | None = None
+    est_mem_mb: int | None = None  # host-RAM footprint
+    vram_need_mb: float | None = None  # resolved VRAM peak on the serving host
+    fits_machine: bool | None = None  # runtime's own serving verdict when emitted
     supports_vision: bool = False
     supports_tools: bool = False
     pinned: bool = False

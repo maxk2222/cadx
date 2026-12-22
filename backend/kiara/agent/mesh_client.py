@@ -106,7 +106,9 @@ class MeshModelInfo(BaseModel):
     downloaded: bool = False
     downloading: bool = False
     size_gb: float | None = None
-    est_mem_mb: int | None = None
+    est_mem_mb: int | None = None  # host-RAM footprint (ledger-measured wins)
+    vram_need_mb: float | None = None  # resolved VRAM peak on the serving host
+    fits_machine: bool | None = None  # serving verdict — runtime already did the math
     supports_vision: bool = False  # llm adapters: accepts image/video inputs
     supports_audio: bool = False  # llm adapters: accepts input_audio parts
     supports_tools: bool = False  # llm adapters: OpenAI tool_calls

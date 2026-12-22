@@ -73,23 +73,6 @@ def host_capabilities(device: str) -> frozenset[str]:
     return frozenset({"cpu"})
 
 
-def catalog_fit_budgets(
-    usable_tiers: frozenset[str], mem_total: float | None, vram_total: float | None
-) -> list[float]:
-    """Memory budgets (MB) a model may draw on for the tiers it would
-    actually use here: cuda/rocm tiers allocate VRAM, everything else host
-    RAM. A universal model (several tiers) fits when ANY of its budgets
-    fits — llama.cpp genuinely runs on either."""
-    budgets: list[float] = []
-    for tier in sorted(usable_tiers):
-        if tier in ("cuda", "rocm"):
-            if vram_total:
-                budgets.append(vram_total)
-        elif mem_total:
-            budgets.append(mem_total)
-    return budgets
-
-
 class InsufficientMemoryError(RuntimeError):
     """strict get() couldn't free enough memory — deferrable, retryable."""
 
@@ -257,18 +240,38 @@ class Registry:
             # catalog has always hidden them, the serving discovery must
             # never offer them either
             return False
-        caps = host_capabilities(self.device)
-        mem_total, vram_total = host_memory_totals()
-        platforms = getattr(cls, "platforms", None)
-        usable = caps if platforms is None else caps & frozenset(platforms)
+        usable = self._usable_tiers(cls)
         if not usable:
             return False
+        mem_total, vram_total = host_memory_totals()
         est = self.ledger.est_mb(cls.id, getattr(cls, "est_mem_mb", None))
-        if est:
-            budgets = catalog_fit_budgets(usable, mem_total, vram_total)
-            if budgets and est > max(budgets):
-                return False
-        return True
+        # per-tier fit: gpu tiers bind on the resolved VRAM peak
+        # (offload/ctx-aware — est is the RAM footprint, ledger-measured),
+        # plus the RAM side since the worker process still lives in host
+        # memory (llama.cpp mmaps weights into RSS even fully offloaded).
+        # cpu/mlx draw everything from RAM → est alone. a model fits when
+        # ANY usable tier fits; tiers whose budget cannot be probed cannot
+        # disqualify — hiding on missing telemetry would be guesswork.
+        checked = False
+        for tier in usable:
+            if tier in ("cuda", "rocm"):
+                if vram_total:
+                    checked = True
+                    if self._admission_vram(cls) <= vram_total and (
+                        not mem_total or est <= mem_total
+                    ):
+                        return True
+            elif mem_total:
+                checked = True
+                if est <= mem_total:
+                    return True
+        return not checked
+
+    def _usable_tiers(self, cls: type) -> frozenset[str]:
+        """Platforms this host can actually serve the adapter on."""
+        caps = host_capabilities(self.device)
+        platforms = getattr(cls, "platforms", None)
+        return caps if platforms is None else caps & frozenset(platforms)
 
     def models(self) -> list[ModelInfo]:
         out: list[ModelInfo] = []
@@ -298,12 +301,18 @@ class Registry:
             # MANAGEMENT visibility only — the serving discovery in
             # openai_models/llm_models consults catalog_suitable() directly
             # and never inherits it.
-            if not self.catalog_suitable(cls) and not (
+            suitable = self.catalog_suitable(cls)
+            if not suitable and not (
                 downloaded
                 or (inst and inst.loaded)
                 or bool(self.downloads and self.downloads.is_downloading(cls.id))
             ):
                 continue
+            vram_need = (
+                round(self._admission_vram(cls))
+                if self._usable_tiers(cls) & {"cuda", "rocm"}
+                else None
+            )
             out.append(
                 ModelInfo(
                     id=cls.id,
@@ -335,6 +344,13 @@ class Registry:
                     ),
                     size_gb=size_gb,
                     est_mem_mb=round(est) if est else None,
+                    # resolved VRAM peak on THIS host (offload/ctx-aware) —
+                    # est_mem_mb is the RAM footprint; machine-fit clients
+                    # must not compare RAM numbers against VRAM budgets
+                    vram_need_mb=vram_need,
+                    # the serving verdict — lets clients say "cannot run on
+                    # this host" without re-deriving the tier/resource math
+                    fits_machine=suitable,
                     supports_vision=getattr(cls, "supports_vision", False),
                     supports_audio=getattr(cls, "supports_audio", False),
                     supports_tools=getattr(cls, "supports_tools", False),
