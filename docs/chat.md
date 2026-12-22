@@ -24,7 +24,7 @@ a project is bound.
 | `fem_check` / `optimize_version` / `topopt_resample` / `refine_version` | structural analysis, SIMP optimization, density re-extraction, post-optimization feature restore |
 | `organic_restyle` | gyroid/trabecular/voronoi/branches restyling |
 | `mesh_edit` | deterministic mesh ops (move/cut/scale/… on `OPS_REGISTRY`) |
-| `generate_image` | concept images via the image sidecar (`source="chat"`, reusable as `asset_ids` for generation) |
+| `generate_image` | concept images via the image backend (`source="chat"`, reusable as `asset_ids` for generation) |
 | `answer_questions` | feed clarification answers into a `waiting_for_input` job |
 | `job_status` / `wait_job` | poll or block on a spawned job |
 | `update_project_settings` | whitelisted project settings (material, process, …) |

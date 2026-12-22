@@ -38,9 +38,9 @@ FLUX.1-schnell is **Apache-2.0** and ungated on HuggingFace. Weights download
 on first use (~12 GB 4-bit MLX, ~24 GB fp16 diffusers). SDXL (~7 GB) and SD1.5
 (~4 GB) are the fallbacks for tight memory. Gated repos (e.g. the Kontext-dev
 weights) fail with a 401 without a token — set one in Settings → Models →
-Hugging Face; the backend forwards it as `X-HF-Token` on every sidecar
-request and the sidecar applies it as `HF_TOKEN` (an `HF_TOKEN` env on the
-sidecar host works the same).
+Hugging Face; the backend forwards it as `X-HF-Token` on every mesh
+request and the client applies it as `HF_TOKEN` (an `HF_TOKEN` env on the
+client host works the same).
 
 ### Image editing (img2img / instruction edit)
 
@@ -79,7 +79,7 @@ Manual check:
 ```bash
 backend/.venv/bin/kiara image-gen "studio photo of a red gear" --model auto
 backend/.venv/bin/kiara image-gen "make it matte black" --reference ref.png --strength 0.6
-# or straight on the sidecar
+# or straight on the mesh runtime
 mesh_server/.venv/bin/meshserver image --prompt "a red gear" --model flux-schnell-mlx
 ```
 
@@ -104,7 +104,7 @@ afterwards the DB row is authoritative.
 
 ## VRAM / OOM
 
-Mesh and image models draw from the **same memory budget** on the sidecar —
+Mesh and image models draw from the **same memory budget** on the client —
 a memory ledger admits residents only while `MESH_MEM_HEADROOM_MB` stays
 free and evicts non-pinned LRU models for newcomers (several models may
 coexist while they fit; see

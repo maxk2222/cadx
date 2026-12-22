@@ -123,7 +123,7 @@ Then use `view_render`, `list_versions`, `fem_check`, `optimize_version`, or
   `fem_check`, `optimize_version` dispatch to the `cad` queue. Without a
   running executor (`make dev-executor`) those calls time out into
   `{"ok": false, ...}`.
-- **mesh-server sidecar** — `mesh_generate`, `generate_image`, `mesh_health`,
+- **mesh runtime** — `mesh_generate`, `generate_image`, `mesh_health`,
   `image_models` need `mesh_base_url` configured.
 
 `check_code`, `codegen_contract`, `settings_get`, `stats`, catalog/library

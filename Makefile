@@ -26,7 +26,7 @@ help: ## Show this help
 	  /^##@/ {printf "\n\033[1m%s\033[0m\n", substr($$0, 5)} \
 	  END {print ""}' $(MAKEFILE_LIST)
 
-start: ## Detect GPU, set up if needed, start full stack (docker + native mesh-server)
+start: ## Detect GPU, set up if needed, start the docker stack (GPU via kiara-edge client)
 	bash scripts/start.sh
 
 start-dev: ## Same but native dev mode (api/worker/executor/vite as processes)
@@ -184,7 +184,7 @@ eval-clean: ## Guarded cleanup (dry-run): --wipe-db --purge-files --yes via ARGS
 eval-baseline: ## Save/diff baselines: ARGS="save <label>" | "diff <a> <b>" | "list"
 	cd $(BACKEND) && ../$(VENV)/bin/uv run kiara eval baseline $(ARGS)
 
-##@ Mesh sidecar
+##@ Mesh runtime
 
 MESH := mesh_server
 MESHVENV := $(MESH)/.venv
@@ -198,7 +198,7 @@ mesh-sync: setup ## uv venv + deps for mesh_server/ (+ .venv-llm on Apple Silico
 	cd $(MESH) && ../$(VENV)/bin/uv pip install --group dev --python $(VENV)/bin/python
 	[ "$$(uname -sm)" = "Darwin arm64" ] && ./$(MESH)/scripts/install_llm.sh || true
 
-mesh-server: ## Run the mesh-server on :8765 (foreground)
+mesh-server: ## Run the dev mesh runtime on :8765 (foreground)
 	cd $(MESH) && $(VENV)/bin/meshserver serve
 
 dev-mesh: mesh-server

@@ -163,8 +163,8 @@ GET           /api/settings/health                       same probe, GET — pol
 GET           /api/settings/llm-models                   models the active llm backend can serve (model pickers)
 GET           /api/mesh/health                           mesh-server reachability + device
 GET           /api/mesh/models                           installed adapter/model info + licenses
-GET           /api/mesh/queue                            sidecar queue snapshot: jobs + residents + free_mb
-POST|GET|DELETE /api/mesh/models/{id}/download           start / status / cancel a sidecar weight download
+GET           /api/mesh/queue                            client queue snapshot: jobs + residents + free_mb
+POST|GET|DELETE /api/mesh/models/{id}/download           start / status / cancel a client weight download
 DELETE        /api/mesh/models/{id}/weights              delete cached weights (refused while loaded/downloading)
 POST          /api/mesh/models/register                  register a custom HF repo (llm kind)
 DELETE        /api/mesh/models/{id}/custom               unregister a custom model
@@ -180,7 +180,7 @@ GET           /api/artifacts/{id}/file                   artifact downloads (ste
   `404` unknown id, `409` wrong state, `413` payload over the nginx/API cap).
 - The SSE stream emits `step` / `status` / `question` / `snapshot` events; see
   `backend/kiara/events.py` for the payload shapes.
-- The mesh-server sidecar has its own API — documented in
+- The mesh runtime has its own API — documented in
   [mesh-server-api.md](mesh-server-api.md).
 - The MCP Streamable-HTTP endpoint is mounted at `/mcp` on the API — see
   [mcp-server.md](mcp-server.md).

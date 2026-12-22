@@ -48,12 +48,12 @@ its duration.
 ## Mesh server
 
 - **`mesh server not configured`** — set `mesh_base_url` on the Settings page.
-  Compose seeds `http://host.docker.internal:8765` (native sidecar) on first
+  Compose seeds `http://host.docker.internal:8765` (dev mesh runtime on the host) on first
   boot; the `gpu` compose profile needs `http://mesh-server:8765`.
 - **`no adapter available … on device 'cpu'`** — no GPU detected and the fake
   adapter is off; install an adapter (see
-  [`mesh_server/README.md`](../mesh_server/README.md)) or run
-  `scripts/start.sh --fake`.
+  [`mesh_server/README.md`](../mesh_server/README.md)) or run the
+  deterministic fake: `MESH_FAKE=1 make mesh-server`.
 - **Wrong up/front axis** — change the `up`/`front` post-params and re-run
   params (no LLM call); the orientation source is recorded in
   `mesh.orientation_source` (`llm` / `heuristic` / `parent`).
@@ -78,7 +78,7 @@ its duration.
   point `LLAMA_SERVER_BIN` at a binary.
 - **Gated Hugging Face repo (401 / authorization error on download)** — set
   the Hugging Face token under Settings → Models (or seed it via `HF_TOKEN`);
-  the backend forwards it to the sidecar on every request, which applies it
+  the backend forwards it to the client on every request, which applies it
   as `HF_TOKEN`. E.g. FLUX.1-Kontext weights are gated.
 - **AMD GPU not detected (tier `none`)** — ROCm support is Linux-only. The
   probe needs the `amdgpu` driver: `/dev/kfd` plus a `/dev/dri/renderD*` node,

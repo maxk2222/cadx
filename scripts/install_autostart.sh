@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install a login/boot autostart for the KIARA updater daemon — the daemon is
-# the supervisor, so starting it on login is enough for the full stack to
-# come up (it respawns mesh-server + heals compose services).
+# the supervisor, so starting it on login heals compose services on boot. The
+# GPU client supervises itself (own systemd unit on the workstation).
 #
 # Usage:
 #   scripts/install_autostart.sh [--uninstall] [--no-color] [-h|--help]
@@ -69,13 +69,9 @@ WorkingDirectory=$ROOT
 ExecStart=$PY $ROOT/scripts/update_server.py
 Restart=always
 RestartSec=15
-# the mesh-server the watchdog spawns shares this unit's cgroup — with the
-# default control-group kill mode every daemon restart (crash, manual
-# systemctl restart) mass-kills it too, paying a minutes-long vLLM reload
-# for an event that has nothing to do with the mesh-server. Nothing relies
-# on that cleanup: update-driven mesh restarts go through stop.sh/start.sh
-# explicitly, the watchdog re-adopts a surviving mesh-server by pidfile+env
-# regardless of parentage, and the daemon self-reexec keeps its pid anyway.
+# process-mode kill: the daemon is a pure supervisor — nothing it spawns
+# must die with it (self-reexec keeps the pid anyway; there is no managed
+# child tree anymore since the edge owns the GPU side).
 KillMode=process
 StandardOutput=append:$ROOT/logs/updater.log
 StandardError=append:$ROOT/logs/updater.log

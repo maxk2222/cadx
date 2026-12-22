@@ -18,9 +18,10 @@ The server binds `MESH_HOST` (default `127.0.0.1`). Any **non-loopback
 bind requires bearer credentials** — `create_app` refuses to start and
 `meshserver serve --host` exits non-zero when neither `MESH_API_KEY` nor
 `MESH_API_KEYS` (comma list, multiple valid keys) is set. `MESH_LAN=1`
-without an explicit `MESH_HOST` binds `0.0.0.0`; `scripts/start.sh --lan`
-does the whole flow (generates a key into `.env`, exports it to the
-sidecar + compose services, prints the LAN URL/key once).
+without an explicit `MESH_HOST` binds `0.0.0.0`. Generate the key yourself
+(`openssl rand -hex 24` → `MESH_API_KEY` env or `.env`) — deployments
+normally skip this path entirely: a kiara-edge client dials OUT over the
+tunnel and never needs an inbound port.
 
 With keys configured, every request needs `Authorization: Bearer <key>`
 — the standard OpenAI client credential, so stock SDKs work unchanged.
@@ -498,8 +499,8 @@ Q4_K_M weights ≈ 17 GB + ~4 GiB KV pool + overhead ≈ 22–24 GB — leaves
 headroom for an image model; LLM and image jobs still compete for VRAM,
 so either cap `llm_gpu_layers` or let the memory ledger evict/queue.
 
-LAN exposure: `scripts/start.sh --lan` (or `MESH_LAN=1` + `MESH_API_KEYS`
-in `.env`) binds `0.0.0.0:8765`; **any non-loopback bind without an API
+LAN exposure: `MESH_LAN=1` + `MESH_API_KEYS` (or `MESH_API_KEY`)
+binds `0.0.0.0:8765`; **any non-loopback bind without an API
 key refuses to start** — the Bearer middleware covers every endpoint but
 `/v1/health` + `OPTIONS`. Keep the port firewalled to the LAN segment,
 rotate keys when sharing the box, and point KIARA at it via

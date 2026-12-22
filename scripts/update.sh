@@ -124,13 +124,18 @@ detect_mode() {
 app_port() { [ "$MODE" = "dev" ] && echo 8000 || echo 8080; }
 
 active_job_count() {
-  # count non-terminal jobs via the app API. Unreachable api / unparseable
-  # answer -> -1 (sentinel: "cannot verify") — callers must fail CLOSED, a
-  # blind 0 would let an update restart workers mid-generation
-  local port out
-  for port in $(app_port) 8080 8000; do
-    out=$(curl -sf --max-time 5 "http://localhost:$port/api/jobs?active=true" 2>/dev/null) \
-      && { printf '%s' "$out" | python3 -c 'import json,sys;print(len(json.load(sys.stdin)))' 2>/dev/null || echo -1; return; }
+  # count non-terminal jobs. /api/jobs sits behind a user session the
+  # host-side updater cannot present, so go straight to postgres — the db
+  # always runs in docker (both modes) and local psql inside the container
+  # needs no password. -1 = cannot verify → callers fail CLOSED, a blind 0
+  # would let an update restart workers mid-generation.
+  local f n
+  for f in docker-compose.yml docker-compose.dev.yml; do
+    n=$(docker compose -f "$f" exec -T postgres psql -U "${POSTGRES_USER:-kiara}" \
+        -d "${POSTGRES_DB:-kiara}" -tAc \
+        "select count(*) from job where status::text in ('queued','running','waiting_for_input')" \
+        2>/dev/null | tr -dc '0-9') \
+      && [ -n "$n" ] && { echo "$n"; return; }
   done
   echo -1
 }

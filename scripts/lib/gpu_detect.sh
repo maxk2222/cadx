@@ -110,7 +110,7 @@ gpu_install_script() {
 }
 
 gpu_default_image_model() {
-  # text-to-image adapter id for a tier (same sidecar as the mesh adapters)
+  # text-to-image adapter id for a tier (same runtime as the mesh adapters)
   local tier="${1:-$(gpu_detect_tier)}"
   case "$tier" in
     mlx)  echo "flux-schnell-mlx" ;;

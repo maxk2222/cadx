@@ -28,10 +28,6 @@ running/checking/rolling-back) so it never races `docker compose down`.
   never state-mtime alone — or absolute cap `KIARA_UPDATE_MAX_S` (3h) →
   `SIGTERM` the process group (`start_new_session`), `SIGKILL` after 15s,
   state → `failed`.
-- **mesh-server respawn**: only when supervised — `run/mesh-server.env`
-  exists (written by `start.sh` when it nohup-spawns the server). A foreign
-  process on :8765 without the env file is never adopted. Respawn after
-  3 failed `/v1/health` probes using exactly the recorded env.
 - **Compose healing**: `docker compose ps` — `exited` with ExitCode≠0 →
   `up -d <svc>`; `unhealthy` → `restart`. ExitCode 0 = intentional, never
   touched. A **fully-down stack is never resurrected** (user's `stop.sh`
@@ -41,7 +37,7 @@ running/checking/rolling-back) so it never races `docker compose down`.
 - State: `run/watchdog.json` (last actions, fail counters). Inspect via
   `scripts/status.sh`, `GET /v1/stack/status` (token), or
   `GET /api/system/stack`; manual heal: `POST /api/system/stack/restart/<svc>`
-  (services: api, worker, cad-executor, frontend, mesh-server).
+  (services: api, worker, cad-executor, frontend).
 
 `stop.sh` removes `run/mesh-server.env` **before** SIGTERM — supervision is
 dropped first, then the process, so a manual stop stays stopped.
@@ -147,8 +143,9 @@ iptables -A FORWARD -i docker+ -j ACCEPT; iptables -A FORWARD -o docker+ -j ACCE
 netfilter-persistent save     # survive reboots (iptables-persistent pkg)
 ```
 
-**LAN exposure**: `start.sh --lan` binds the sidecar `0.0.0.0:8765` with a
-generated `MESH_API_KEY`. If the box sits behind a network firewall
-(campus/institute nets commonly filter everything but SSH), external
-clients reach it via `ssh -L 8765:127.0.0.1:8765 -L 8080:127.0.0.1:8080
-user@host` instead of opening ports.
+**LAN exposure**: GPU clients no longer need an inbound port — a
+kiara-edge on the workstation dials OUT over the reverse-connect tunnel
+(`/api/edge/link`), so even a box behind a campus firewall that filters
+everything but outbound HTTPS can serve the deployment. The standalone
+`meshserver serve` dev lane still enforces bearer auth on non-loopback
+binds (`MESH_API_KEY`).

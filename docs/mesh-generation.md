@@ -296,7 +296,7 @@ Common mesh-server and pipeline failures are indexed in
   model; set `always` to allow the one-time download.
 - **gated-repo 401 / weight download fails** — set a Hugging Face token in
   Settings → Models → Hugging Face; the backend forwards it as `X-HF-Token`
-  on every sidecar request and the sidecar applies it as `HF_TOKEN`
+  on every mesh request and the client applies it as `HF_TOKEN`
   (an `HF_TOKEN` env on the sidecar host works the same).
 
 ## See also

@@ -20,11 +20,13 @@ whole stack.
 ```
 
 `start.sh` runs `setup.sh` if needed, then brings up the docker services
-(`postgres`, `redis`, `api`, `worker`, `cad-executor`, `frontend`) plus the
-native `mesh-server` sidecar. Flags:
+(`postgres`, `redis`, `api`, `worker`, `cad-executor`, `frontend`) — GPU
+generation comes from a kiara-edge client that pairs itself over the
+tunnel (Settings → Clients), or from `make mesh-server` on the dev lane.
+Flags:
 
 ```
-scripts/start.sh [--dev] [--tier mlx|cuda|rocm|none|fake] [--fake] [--no-mesh]
+scripts/start.sh [--dev] [--tier mlx|cuda|rocm|none|fake] [--fake]
                  [--no-setup] [--no-build] [--bind-local] [--dry-run] [--open]
                  [--yes] [--quiet|--verbose|--no-color]
 ```
@@ -48,7 +50,7 @@ The detected GPU tier decides which mesh adapter gets installed:
 | `mlx`  | Apple Silicon (arm64 macOS) | Hunyuan3D-2.1 via MLX port                      |
 | `cuda` | local NVIDIA GPU            | TRELLIS.2 (≥20 GB VRAM, override via `MESH_TRELLIS_MIN_VRAM_GB`), else TripoSG |
 | `rocm` | local AMD GPU (Linux)       | TripoSG — TRELLIS.2 is CUDA-only. Optional: `--extra hunyuan` adds the Hunyuan3D-2 torch adapters (multiview) |
-| `none` | no GPU                      | none — CAD fallback (or `--fake` for tests)     |
+| `none` | no GPU                      | none — CAD fallback (or `MESH_FAKE=1 make mesh-server` for tests) |
 
 ROCm requirements: Linux with the `amdgpu` driver (the setup probes `amd-smi`/
 `rocm-smi`/`rocminfo` and `/dev/kfd`). Supported gfx archs out of the box:
@@ -154,9 +156,9 @@ mesh_server/scripts/install_llm.sh            # local-LLM backend (auto-run by m
 make mesh-server                              # http://localhost:8765 (health: /v1/health)
 ```
 
-Set `mesh_base_url` to `http://localhost:8765` in Settings for native runs; the
-docker stack seeds `http://host.docker.internal:8765` automatically. On a CUDA
-box you can instead run the containerized sidecar via the `gpu` compose profile
+Set `mesh_base_url` to `http://localhost:8765` in Settings for the dev lane;
+`start.sh` auto-seeds it when a meshserver already answers on :8765. On a CUDA
+box you can instead run the containerized runtime via the `gpu` compose profile
 (`docker compose --profile gpu up -d mesh-server` →
 `mesh_base_url=http://mesh-server:8765`). Details:
 [mesh generation](mesh-generation.md) and

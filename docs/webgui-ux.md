@@ -305,8 +305,8 @@ surface-coverage metric. Aesthetic only, no FEM. See [organic.md](organic.md).
 ### Settings
 
 Settings (`/settings`) is organized into tabs — **LLM Provider**, **Local
-models** (Hugging Face token + sidecar model downloads/removal), **Agent**,
-**Mesh & Image** (local mesh generator + image generation on the same sidecar),
+models** (Hugging Face token + client model downloads/removal), **Agent**,
+**Mesh & Image** (local mesh generator + image generation on the same client),
 **FEM / TopOpt**, **Users** (admin-only: manage user accounts with coarse
 admin/user roles, change own password), and **System** — with a floating
 save bar that applies to new jobs only. The interface-mode switch lives in

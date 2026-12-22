@@ -16,7 +16,7 @@ parametric, diffable, re-runnable.
 | `cad-executor` | arq worker on lanes `cad` / `cad-fem` / `cad-light`: sandboxed CAD execution, render, DfM, voxel FEM and SIMP TopOpt (the FEM lane gets a dedicated slot so ~1-minute solves never starve behind 45-minute optimize runs) |
 | `postgres`   | SQLModel/SQLAlchemy database (async)                          |
 | `redis`      | arq queues + pub/sub for SSE events                            |
-| `mesh-server` | (optional, external) multi-model inference sidecar: image→3D (TRELLIS.2, Hunyuan3D, TripoSG), text-to-image (FLUX, SDXL, Qwen) and **llm** adapters (managed OpenAI-compatible server subprocesses — mlx-lm/mlx-vlm, llama.cpp, vLLM). Runs **natively** on the host (macOS has no docker GPU) or on a CUDA box (`--profile gpu`). Contract: [mesh-server-api.md](mesh-server-api.md). A Rust drop-in for the LLM surface — `kiara-edge`, including a reverse-connect tunnel for GPU workstations behind NAT — lives in its own repo ([edge_model_router](https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/edge_model_router)); the frozen subset it must serve is pinned in [sidecar-contract.md](sidecar-contract.md), which remains the canonical contract. Edges pair zero-config like AR headsets: the workstation generates its own credential, an admin approves once in settings → edges, and on an untouched-factory server the mesh/llm routing auto-wires through the tunnel — the legacy shared `KIARA_EDGE_TOKEN` stays valid as the bootstrap path. |
+| `kiara-edge` client | (optional, external) Rust GPU client on the workstation: sole VRAM/RAM authority (lease ledger, `/internal/gpu/*`), llm supervision (llama.cpp **and** vLLM subprocesses), gen jobs via a managed python runtime child (`MESH_GEN_ONLY=1` meshserver — image→3D TRELLIS.2/Hunyuan3D/TripoSG, text-to-image FLUX/SDXL/Qwen). Pairs zero-config over the reverse-connect tunnel (`ws /api/edge/link`, `/api/sidecar/link` kept as alias): the workstation generates its own credential, an admin approves once in Settings → Clients, and on an untouched-factory server the mesh/llm routing auto-wires through the tunnel — the legacy shared `KIARA_EDGE_TOKEN` stays valid as the bootstrap path. Frozen consumer surface: [client-contract.md](client-contract.md); runtime API reference: [mesh-server-api.md](mesh-server-api.md). The standalone `meshserver` binary survives as the dev lane (`make mesh-server`, `MESH_FAKE=1`) — kiara reaches it via `mesh_base_url` like any foreign OpenAI surface. |
 
 The split between `worker` and `cad-executor` is deliberate: the agent loop
 is cheap I/O, while CAD execution is CPU-bound and sandboxed. They scale and
@@ -53,7 +53,7 @@ flowchart LR
         DD[("DATA_DIR<br/>data/projects/{pid}/…")]
     end
 
-    MS["mesh-server<br/>(optional sidecar,<br/>native or GPU)"]
+    MS["GPU client<br/>(kiara-edge,<br/>tunnel-paired)"]
     LLM["OpenAI-compatible<br/>LLM endpoint"]
 
     UI -->|"REST + SSE"| FE --> API
@@ -132,8 +132,8 @@ sequenceDiagram
 
 - `agent/` — orchestrator state machine, per-step modules (`steps/`),
   tool sessions (`toolloop.py`, `toolspecs.py`, `mesh_tools.py`), mesh/image
-  clients (`mesh_client.py` + `tripo_client.py` — `MeshPort` for sidecar and
-  Tripo3D cloud backends, `image_client.py` — `ImagePort` for sidecar and
+  clients (`mesh_client.py` + `tripo_client.py` — `MeshPort` for the local client and
+  Tripo3D cloud backends, `image_client.py` — `ImagePort` for the local client and
   OpenAI-compatible images APIs, `concept_image.py`,
   `image_assets.py`), candidate scoring (`mesh_score.py`, `model_pick.py`,
   `anchors.py`), `autofix.py`, `thinking.py` (adaptive reasoning escalation
@@ -409,7 +409,7 @@ data/library/<part_id>/<file>    reusable user library (uploaded STEP/STL bodies
   the **MCP endpoint** (`/mcp`) is never default-open when login is
   enforced — without an explicit `KIARA_MCP_TOKEN` the server generates
   one at startup, persists it encrypted and shows it to admins in the
-  settings; the **mesh sidecar** enforces its own `MESH_API_KEY` bearer on
+  settings; the **mesh runtime** enforces its own `MESH_API_KEY` bearer on
   any non-loopback bind.
 
 ## Security notes

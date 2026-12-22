@@ -61,7 +61,7 @@ alignment frame.
 - Yannick Klein
 - Manas Raskar
 
-**This repository** (web suite, AI backend, sidecar infrastructure) is
+**This repository** (web suite, AI backend, GPU client infrastructure) is
 designed and implemented by **Maximilian Koch**.
 
 Contributions, issues and feedback are welcome — see
@@ -79,7 +79,7 @@ cd kiara
 
 The first run detects the GPU tier (MLX / CUDA / ROCm / none), installs the
 matching mesh adapter and starts the full stack — docker services plus the
-native mesh-server sidecar. Open **http://localhost:8080** and sign in —
+paired kiara-edge client or a dev `make mesh-server`. Open **http://localhost:8080** and sign in —
 on first start the system bootstraps the initial admin account:
 
 | account | username | password | change immediately |
@@ -114,7 +114,7 @@ Full install, dev-mode and migration docs:
 
 KIARA scales with the GPU you give it — everything runs on CPU-only machines
 too, but local LLM/mesh/image inference is what the design is built around.
-The sidecar measures your machine (architecture + free VRAM/RAM) and the
+The client measures your machine (architecture + free VRAM/RAM) and the
 settings UI only offers models that fit.
 
 | Tier | GPU / silicon | What runs well |
@@ -128,7 +128,7 @@ Rules of thumb: the LLM wants its weights + KV cache in VRAM (the resident
 footprints above include both); image generation is the most VRAM-hungry
 optional component (FLUX diffusers ~34 GB on CUDA — use the MLX quants or
 the OpenAI image backend on smaller cards); mesh generation ~12 GB.
-The sidecar's admission control refuses jobs honestly instead of OOMing,
+The client's admission control refuses jobs honestly instead of OOMing,
 and `/v1/health` reports exactly what it measured.
 
 ## Assembly-instruction generation
@@ -211,10 +211,10 @@ when the mesh server is unreachable — see
 | **Real CAD** | Parametric build123d B-Rep · standard-parts catalog + BOM (screws, nuts, inserts, bearings) · true ISO threads in export mode · reviewed `cadlib` helper library |
 | **Structural** | Voxel FEM with explicit load cases and safety factors (CHOLMOD / SuperLU / PyAMG) · SIMP + BESO topology optimization (MMA, 3-realization robustness, Helmholtz/Heaviside filters, self-support, multires, symmetry, load-path certificate) · shell+infill lattices |
 | **Editors** | Visual mesh editor (slice · clip · crop · boolean · drill · shell · remesh · symmetrize) · paint-on structural editor (load/fix/keep regions, 3D FEM overlay) · organic editor · assembly-guide editor (steps, instances, annotations, media) |
-| **Models** | Open-weights sidecar — image→3D: TripoSG (+scribble), Hunyuan3D-2.1/2mv/Omni, Step1X-3D, TRELLIS.2, Tripo3D cloud · text→image/edit: Z-Image-Turbo, FLUX.1-schnell/Kontext, FLUX.2-klein, Qwen-Image(+Edit Lightning), SDXL, SD1.5 · local LLM hosting via mlx-lm / mlx-vlm / llama.cpp / vLLM |
+| **Models** | Open-weights client — image→3D: TripoSG (+scribble), Hunyuan3D-2.1/2mv/Omni, Step1X-3D, TRELLIS.2, Tripo3D cloud · text→image/edit: Z-Image-Turbo, FLUX.1-schnell/Kontext, FLUX.2-klein, Qwen-Image(+Edit Lightning), SDXL, SD1.5 · local LLM hosting via mlx-lm / mlx-vlm / llama.cpp / vLLM |
 | **Web app** | Guided wizard (part or assembly guide) · version tree with compare · live in-loop renders and job log · jobs + stats dashboards · asset image editor · parts library · chat agent · 9 locales |
 | **Interfaces** | REST + SSE API · MCP server (stdio + Streamable HTTP, strictly LLM-free) · `kiara` CLI · evalkit with durable runs, gates and baselines |
-| **Ops** | One-command start with GPU autodetect · self-update with rollback · watchdog + job recovery · pg_dump backups · Fernet-encrypted secrets · cgroup-aware CPU/RAM budgets · Rust edge sidecar for remote GPU workstations with reverse-connect tunnel — own repo: [edge_model_router](https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/edge_model_router) |
+| **Ops** | One-command start with GPU autodetect · self-update with rollback · watchdog + job recovery · pg_dump backups · Fernet-encrypted secrets · cgroup-aware CPU/RAM budgets · Rust kiara-edge client for remote GPU workstations with reverse-connect tunnel — own repo: [edge_model_router](https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/edge_model_router) |
 
 > DfM and FEM results are engineering heuristics for design feedback, not a
 > manufacturing or certification guarantee — always verify dimensions and
@@ -362,7 +362,7 @@ audience:
   [Organic structures](docs/organic.md) · [DfM](docs/dfm.md) ·
   [Prompts](docs/prompts.md) · [HTTP API](docs/api.md) ·
   [mesh-server API](docs/mesh-server-api.md) ·
-  [Sidecar contract](docs/sidecar-contract.md) ·
+  [Client contract](docs/client-contract.md) ·
   [AR-app integration](docs/ar-app-integration-tasks.md) ·
   [Evaluation](docs/eval.md) · [Roadmap](docs/roadmap.md)
 
@@ -373,7 +373,7 @@ audience:
 |------|----------|
 | `backend/` | FastAPI app, agent loop, CAD pipeline, guide pipeline, CLI (`kiara`) |
 | `frontend/` | React/Vite/Three.js web GUI |
-| `mesh_server/` | image→3D + text→image + local-LLM sidecar (own uv project) |
+| `mesh_server/` | image→3D + text→image + local-LLM runtime (own uv project) |
 | `scripts/` | `setup.sh` / `start.sh` / `stop.sh` / `status.sh` |
 | `docs/` | documentation |
 | `data/` | projects, library, models, caches (runtime data) |
@@ -385,7 +385,7 @@ audience:
 
 ```bash
 make sync && make test && make lint          # backend deps, tests, lint
-cd mesh_server && uv run pytest              # sidecar suite
+cd mesh_server && uv run pytest              # mesh runtime suite
 cd frontend && npx tsc --noEmit              # frontend typecheck
 cd frontend && npm run lint && npm test      # eslint (react-hooks) + vitest
 ```

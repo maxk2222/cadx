@@ -30,11 +30,11 @@ have their own docs — this file is only for orientation and ideas.
   [fem-topopt.md](fem-topopt.md)
 - Local text-to-image and image editing (FLUX/SDXL/Qwen adapters) —
   [image-generation.md](image-generation.md)
-- Local LLM hosting in the mesh-server sidecar (llama.cpp / vLLM / MLX lanes,
+- Local LLM hosting on the GPU client (llama.cpp / vLLM / MLX lanes,
   capability-probed, admission-controlled) — [mesh-server-api.md](mesh-server-api.md)
-- **kiara-edge** — Rust edge sidecar for GPU workstations implementing the
-  frozen sidecar contract, plus reverse-connect tunnel client —
-  [sidecar-contract.md](sidecar-contract.md), edge repo: [edge_model_router](https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/edge_model_router)
+- **kiara-edge** — Rust GPU client for workstations implementing the
+  frozen client contract, plus reverse-connect tunnel client —
+  [client-contract.md](client-contract.md), edge repo: [edge_model_router](https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/edge_model_router)
 - bd_warehouse catalog + `cadlib` helpers + user part library + BOM —
   [parts-library.md](parts-library.md)
 - Mesh editor and structural editor in the WebGUI — [webgui-ux.md](webgui-ux.md)

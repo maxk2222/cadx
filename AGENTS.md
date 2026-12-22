@@ -12,8 +12,11 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   tier (mlx|cuda|rocm|none), installs the mesh adapter (start re-probes the
   tier's default mesh+image adapters and re-runs setup when they rot — a
   surviving venv is no proof of availability; `GPU_TIER=none` opts out),
-  starts docker stack +
-  native mesh-server. `make stop`, `make status`, `make autosetup`,
+  starts the docker stack. GPU generation itself is served by a **kiara-edge
+  client** (pairs itself over the tunnel) or a dev `make mesh-server` —
+  start.sh never spawns a mesh server; it only seeds `MESH_BASE_URL` when
+  one already answers on :8765 or the env pins it. `make stop`,
+  `make status`, `make autosetup`,
   `scripts/setup.sh --doctor`, `make help` lists every annotated target.
 - Launcher scripts share `scripts/lib/ui.sh` (spinner/step output, `run_step`
   live-log, `wait_for_url`, port/disk/pidfile helpers, failure traps —
@@ -29,10 +32,11 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   System. Never put update/git logic inside the api container — it can't see
   the repo. See `docs/updating.md`.
 - Local-production hardening (`docs/local-production.md`): the updater daemon
-  doubles as the **watchdog** — stalled-update kill, mesh-server respawn via
-  the `run/mesh-server.env` contract (never adopts foreign processes), compose
-  healing (never resurrects an intentional `stop.sh` down / ExitCode 0), all
-  suppressed mid-update. Job recovery: `Job.payload` envelopes + Redis AOF +
+  doubles as the **watchdog** — stalled-update kill and compose healing
+  (never resurrects an intentional `stop.sh` down / ExitCode 0), all
+  suppressed mid-update. The GPU client supervises itself (systemd unit on
+  the box kills/restarts its whole child tree — verified `kill -9` clean).
+  Job recovery: `Job.payload` envelopes + Redis AOF +
   a 60s sweeper re-enqueueing lost `queued` rows (deterministic arq job ids).
   Ops: `make backup` (pg_dump → data/backups), `make prune` (aged logs/tmp +
   docker dangling), `make autostart` (launchd/systemd supervisor install),
@@ -66,11 +70,15 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   `make eval-baseline ARGS="save <label>"` / `ARGS="diff a b"`,
   `make eval-clean` (guarded dry-run; `ARGS="--wipe-db --purge-files --yes"`
   executes — preserves runtime settings/secrets unless `--with-settings`).
-- Mesh sidecar (dev):    `make mesh-sync && make mesh-server`  (own uv env in
-  `mesh_server/`; `MESH_FAKE=1` for GPU-free runs; see `docs/mesh-generation.md`)
+- Mesh runtime (dev lane): `make mesh-sync && make mesh-server`  (own uv env in
+  `mesh_server/`; `MESH_FAKE=1` for GPU-free runs; see `docs/mesh-generation.md`).
+  Deployments never run this natively — a kiara-edge client manages the
+  gen-only child instead (`MESH_GEN_ONLY=1`, edge owns VRAM via lease RPCs).
+  Point kiara at a standalone meshserver via `mesh_base_url` (env seed or
+  Settings); `start.sh` auto-seeds when one already answers on :8765.
 - Mesh-server tests:     `cd mesh_server && uv run pytest`
-- Mesh sidecar (LAN):    `scripts/start.sh --lan` — binds `0.0.0.0` + generates
-  `MESH_API_KEY` into `.env`; any non-loopback bind WITHOUT a key refuses to
+- Mesh runtime (standalone): `meshserver serve` — binds `MESH_HOST:MESH_PORT`;
+  any non-loopback bind WITHOUT `MESH_API_KEY` refuses to
   start (BearerAuthMiddleware enforces `Authorization: Bearer` per request,
   only `/v1/health`+`OPTIONS` exempt). OpenAI-compatible surface:
   `/v1/chat/completions` (multimodal, capability-aware `select_llm` — vision
@@ -113,9 +121,10 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   ninja) plus `CUDA_HOME/bin`. Cold-start: `MESH_LLM_AUTOLOAD=<model>`
   warms the model at startup through the real request path. Orphan
   reaping: every llm child lands in `/tmp/meshserver-jobs/llm-children.json`
-  (pgid state) — vllm EngineCore grandchildren outlive a SIGKILLed parent,
-  so the updater watchdog sweeps those groups before respawning (linux
-  /proc only). qwen3.x chat templates pre-open `<think>` in the prompt —
+  (pgid state) — vllm EngineCore grandchildren outlive a SIGKILLed parent;
+  supervised deployments delegate the sweep to the kiara-edge client
+  (its supervisor kills the child tree; systemd `KillMode=control-group`
+  reaps whatever survives). qwen3.x chat templates pre-open `<think>` in the prompt —
   output starts mid-reasoning with only a lone `</think>` ever arriving;
   the proxy splits that implicit-open dialect on BOTH levels (split logic
   + byte prefilter), but a completion truncated INSIDE reasoning still
@@ -148,7 +157,7 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   connect wires untouched-factory runtime config (`mesh_base_url`→tunnel,
   llm flip only when mesh IS the edge tunnel) — never over operator
   settings; `save_runtime_settings` does not commit, the integration owns
-  that commit. UI: Settings → edges (`EdgesTab.tsx`). Tests mirror the
+  that commit. UI: Settings → Clients tab (`EdgesTab.tsx`). Tests mirror the
   headset suite: `tests/unit/test_edge_pairing.py`.
 
 ## CI (GitLab RWTH)
@@ -231,7 +240,7 @@ i18n parity are hard gates.
 - Context-window detection (`llm/capabilities.py` + `LLMClient._ensure_caps`): the
   effective window resolves manual `llm_context_tokens` (>0) → DB cache
   (`AppSetting` row `llm_caps`, keyed by model id) → live probe
-  (`/models` vLLM `max_model_len` / OpenRouter `context_length` / sidecar
+  (`/models` vLLM `max_model_len` / OpenRouter `context_length` / client
   `context_len` → LM Studio `/api/v1|v0/models` → llama.cpp `/props` →
   Ollama `/api/show` → static name table), plus opportunistic learning from
   provider error bodies (`parse_ctx_from_error`). Probing is lazy, once per
@@ -243,7 +252,7 @@ i18n parity are hard gates.
   early and `chat_worker` collapses history into a `[EARLIER CONVERSATION
   SUMMARY]` digest instead of silently truncating. Cached probes expire
   after `_CAPS_TTL_S` (6h) and re-validate live — the served window is a
-  deploy property, not a model constant. The mesh sidecar reports its
+  deploy property, not a model constant. The mesh client reports its
   effective ctx as `context_len` in `/v1/models` (`MESH_LLM_CTX` beats
   the adapter catalog max) — and with `llm_parallel>1` it reports the
   **per-request guarantee** (`ctx//parallel`, or `llm_kv_per_slot` when
@@ -266,7 +275,7 @@ i18n parity are hard gates.
   escalation is staged on `ctx.thinking_level` (1 → medium, 2 → high) and
   fires ONLY on stall (`llm_thinking_escalate_after` iterations without
   progress) or a measured dq regression ≥ 10 — never on a single patch miss.
-  Empty body settings fall back to a built-in dialect on the sidecar
+  Empty body settings fall back to a built-in dialect on the client
   backend: off → `{"chat_template_kwargs": {"enable_thinking": false}}`,
   on/medium/high → `reasoning_effort` low/medium/xhigh sent BOTH top-level
   and inside `chat_template_kwargs` (never bare `"high"` — the Qwen3.8

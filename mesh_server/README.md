@@ -1,9 +1,11 @@
 # mesh-server
 
-Local image→3D mesh generation sidecar for KIARA. The backend
+Local image→3D + text→image + LLM runtime for KIARA. The backend
 (`backend/kiara/agent/mesh_client.py`) talks to it over HTTP — like an
 Ollama-style service — so the cad-executor stays sandboxed and the heavy model
-runtime lives in its own uv project/venv.
+runtime lives in its own uv project/venv. Deployments run it gen-only
+(`MESH_GEN_ONLY=1`) as the managed child of a kiara-edge client; the
+standalone `meshserver serve` below is the dev lane.
 
 ## Quick start (macOS / Apple Silicon)
 
@@ -19,8 +21,7 @@ make mesh-models        # downloads the default weights
 
 Then point KIARA at it — set `mesh_base_url` to `http://localhost:8765`
 in **Settings** (the app stores it in its database; `start.sh` seeds the
-right value on first boot, e.g. `http://host.docker.internal:8765` for the
-docker stack reaching a native sidecar).
+value automatically when a meshserver already answers on :8765).
 
 Check status:
 
@@ -147,8 +148,7 @@ meshserver health
 - [`docs/mesh-generation.md`](../docs/mesh-generation.md) — how KIARA uses it
 - [`docs/configuration.md`](../docs/configuration.md) — all env vars
 - [edge_model_router](https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/edge_model_router)
-  — the Rust drop-in for this server's LLM surface. Rule of thumb: this
-  python mesh-server belongs on the server host itself (mesh generation +
-  LLM sidecar for the stack); the rust edge belongs on remote GPU
-  workstations — single static binary, reverse-connect tunnel included,
-  no mesh/image generation
+  — the Rust client that is THE deployment path for GPU workstations:
+  single static binary, reverse-connect tunnel, own VRAM lease ledger,
+  llm supervision in Rust — and it spawns this meshserver gen-only as its
+  managed child for the mesh/image jobs.

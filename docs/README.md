@@ -52,7 +52,7 @@
 | [Prompts](prompts.md) | Prompt files under `backend/kiara/agent/prompts/` and their conventions |
 | [HTTP API](api.md) | Backend REST endpoints grouped by router |
 | [mesh-server API](mesh-server-api.md) | Sidecar contract (mesh/image/llm adapters, chat proxy, model management, queue) |
-| [Sidecar contract](sidecar-contract.md) | The frozen surface subset the Rust `kiara-edge` drop-in must serve — the edge lives in [edge_model_router](https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/edge_model_router) |
+| [Client contract](client-contract.md) | The frozen surface the Rust `kiara-edge` client must serve — the edge lives in [edge_model_router](https://git.rwth-aachen.de/kiara/kiara_main/kiara_web_suite/edge_model_router) |
 | [CI](ci.md) | GitLab pipeline: lint/test shards, security templates |
 | [Evaluation](eval.md) | evalkit: suite cases/stages/gates, http+local drivers, baselines, cleanup |
 | [Roadmap](roadmap.md) | Shipped milestones and remaining backlog |
@@ -75,7 +75,7 @@
 ## Component READMEs
 
 - [`mesh_server/README.md`](../mesh_server/README.md) — the multi-model
-  inference sidecar: adapters, install scripts, env configuration, CLI.
+  inference runtime: adapters, install scripts, env configuration, CLI.
 - [`AGENTS.md`](../AGENTS.md) — working rules for coding agents in this repo.
 - [`CONTRIBUTING.md`](../CONTRIBUTING.md) — development setup and conventions.
 - [`capture_screenshots.py`](capture_screenshots.py) — regenerate all

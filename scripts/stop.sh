@@ -22,9 +22,9 @@ done
 
 say "stopping kiara"
 
-# drop the supervision contract FIRST — the updater watchdog would otherwise
-# respawn the mesh-server between our env check and the actual SIGTERM
-rm -f run/mesh-server.env
+# drop any stale supervision contract from pre-client deployments —
+# watchdog-era files must never resurrect the old native sidecar
+rm -f run/mesh-server.env run/mesh-server.pid
 
 # native processes — pidfile_stop verifies the pid still belongs to the
 # expected service before signalling (PID-reuse guard)

@@ -137,9 +137,9 @@ say "KIARA setup — tier: $TIER · model: ${MODEL:-none}$([ "$DRY" = 1 ] && ech
 info "log: $LOG_FILE"
 case "$TIER" in
   mlx|cuda|rocm|fake)
-    # app runtime settings live in the DB (Settings page) — the launcher
-    # seeds mesh_base_url/mesh_model on first boot from detected values.
-    info "mesh default: $MODEL — start.sh will seed it into the app settings"
+    # app runtime settings live in the DB (Settings page) — MESH_BASE_URL
+    # env seeds the dev lane; a paired kiara-edge client wires itself.
+    info "mesh default: $MODEL (adapter + weights — served by kiara-edge or 'make mesh-server')"
     [ -n "$IMG_MODEL" ] && info "image default: $IMG_MODEL"
     ;;
   none)

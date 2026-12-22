@@ -1,7 +1,7 @@
 # Contributing
 
 KIARA is a local, single-user project. Contributions happen in three areas:
-the Python backend/agent, the React frontend and the `mesh_server` sidecar.
+the Python backend/agent, the React frontend and the `mesh_server` runtime.
 
 ## License
 
@@ -39,7 +39,7 @@ make eval        # evalkit suite via the live API (real versions under eval:* pr
 make eval-quick  # same suite in scratch mode — no API/Redis/DB writes
 cd frontend && npm run lint   # eslint + eslint-plugin-react-hooks (eslint.config.js)
 cd frontend && npm test       # vitest unit tests (~11 *.test.ts files)
-cd mesh_server && uv run pytest     # sidecar suite
+cd mesh_server && uv run pytest     # mesh runtime suite
 ```
 
 `backend/tests/cad` must also run inside the executor image

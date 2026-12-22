@@ -1,4 +1,4 @@
-"""Golden contract pins for the sidecar surface (docs/sidecar-contract.md).
+"""Golden contract pins for the sidecar surface (docs/client-contract.md).
 
 Runs the python mesh-server in fake mode in-process and pins the exact
 response shapes kiara depends on. The Rust kiara-edge server must satisfy

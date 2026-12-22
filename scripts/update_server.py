@@ -35,7 +35,6 @@ STATE_FILE = RUN / "update-state.json"
 CHECK_FILE = RUN / "update-check.json"
 TOKEN_FILE = RUN / "updater.token"
 MODE_FILE = RUN / "mode"
-MESH_ENV_FILE = RUN / "mesh-server.env"
 WATCHDOG_FILE = RUN / "watchdog.json"
 UPDATE_SCRIPT = os.environ.get("KIARA_UPDATE_SCRIPT") or str(ROOT / "scripts" / "update.sh")
 CHECK_MAX_AGE_S = 6 * 3600
@@ -49,20 +48,10 @@ WATCHDOG_INTERVAL_S = int(os.environ.get("KIARA_WATCHDOG_INTERVAL") or 15)
 UPDATE_STALL_S = float(os.environ.get("KIARA_UPDATE_STALL_S") or 1800)  # no log progress
 UPDATE_MAX_S = float(os.environ.get("KIARA_UPDATE_MAX_S") or 3 * 3600)  # absolute cap
 CHECK_STALL_S = float(os.environ.get("KIARA_CHECK_STALL_S") or 900)  # --check run cap
-MESH_HEALTH_FAILS = 3  # consecutive /v1/health misses before respawn
 COMPOSE_BAD_TICKS = 3  # consecutive unhealthy/exited!=0 ticks before healing
 HB_STALE_S = 120.0  # worker heartbeat age that counts as "wedged"
 FLAP_WINDOW_S = 600.0
 FLAP_MAX = 5  # respawns per service per window, then suppress
-# restart-race ordering: after a meshserver death its llm children may still
-# be tearing down their CUDA contexts — the driver reclaims VRAM
-# asynchronously, seconds behind the process death. Respawning into that
-# window makes the fresh vllm pre-allocation collide with the zombie's
-# memory. Bounded wait before the respawn; a timeout respawns anyway —
-# availability beats ordering, and foreign GPU workloads must never block
-# the supervisor forever.
-VRAM_WAIT_MAX_S = float(os.environ.get("KIARA_VRAM_WAIT_MAX_S") or 30)
-VRAM_BUSY_MB = float(os.environ.get("KIARA_VRAM_BUSY_MB") or 2048)
 
 _lock = threading.Lock()
 _proc: subprocess.Popen | None = None
@@ -319,6 +308,7 @@ def main() -> None:
 
 # ---------- supervisor ----------
 
+
 def _wd_note(action: str, detail: str = "") -> None:
     _wd_actions.append({"ts": int(time.time()), "action": action, "detail": detail[:400]})
     del _wd_actions[:-50]
@@ -357,27 +347,6 @@ def _run_capture(argv: list[str], timeout: float = 30.0) -> subprocess.Completed
         return subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
     except Exception:
         return None
-
-
-def _load_env_file(path: Path) -> dict[str, str]:
-    """Parse a run/*.env file (KEY=value lines written by start.sh)."""
-    out: dict[str, str] = {}
-    try:
-        for line in path.read_text().splitlines():
-            if "=" in line and not line.lstrip().startswith("#"):
-                k, v = line.split("=", 1)
-                out[k.strip()] = v.strip()
-    except OSError:
-        pass
-    return out
-
-
-def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-        return True
-    except (OSError, ProcessLookupError):
-        return False
 
 
 def _http_get(url: str, timeout: float = 5.0) -> tuple[int, str]:
@@ -443,9 +412,8 @@ def _stall_check_update() -> None:
             _proc.wait(timeout=10)
     if state.get("state") in _RUNNING_STATES:
         lf = Path(logf)
-        with contextlib.suppress(OSError):
-            with lf.open("a") as f:
-                f.write(f"\n[updater] update stalled ({reason}) — killed by watchdog\n")
+        with contextlib.suppress(OSError), lf.open("a") as f:
+            f.write(f"\n[updater] update stalled ({reason}) — killed by watchdog\n")
         _patch_state(
             state="failed",
             step="stalled",
@@ -458,207 +426,6 @@ def _api_health_url() -> str:
     mode = MODE_FILE.read_text().strip() if MODE_FILE.exists() else "docker"
     port = 8080 if mode == "docker" else 5173
     return f"http://127.0.0.1:{port}/api/health"
-
-
-def _mesh_state() -> dict:
-    """Supervised mesh-server facts: supervised flag, pid liveness, health."""
-    env = _load_env_file(MESH_ENV_FILE)
-    pid = 0
-    try:
-        pid = int((RUN / "mesh-server.pid").read_text().strip())
-    except (OSError, ValueError):
-        pass
-    port = env.get("MESH_PORT") or "8765"
-    code, _ = _http_get(f"http://127.0.0.1:{port}/v1/health", timeout=4)
-    return {
-        "supervised": MESH_ENV_FILE.exists(),
-        "pid": pid,
-        "alive": pid > 0 and _pid_alive(pid),
-        "healthy": code == 200,
-        "port": port,
-        "env": env,
-    }
-
-
-def _mesh_respawn(env: dict[str, str]) -> None:
-    """Start meshserver from the recorded supervision env."""
-    venv_bin = ROOT / "mesh_server" / ".venv" / "bin" / "meshserver"
-    if not venv_bin.exists():
-        _wd_note("mesh-respawn-skip", "mesh_server/.venv missing")
-        return
-    LOGS.mkdir(exist_ok=True)
-    try:
-        with (LOGS / "mesh-server.log").open("ab") as out:
-            proc = subprocess.Popen(
-                [str(venv_bin), "serve"],
-                cwd=ROOT,
-                stdout=out,
-                stderr=subprocess.STDOUT,
-                env={**os.environ, **env},
-                start_new_session=True,
-            )
-        (RUN / "mesh-server.pid").write_text(f"{proc.pid}\n")
-        _wd_note("mesh-respawn", f"pid={proc.pid}")
-    except OSError as e:
-        _wd_note("mesh-respawn-fail", str(e))
-
-
-def _sweep_llm_orphans(env: dict[str, str]) -> None:
-    """Kill leftover llm child process groups of a dead meshserver.
-
-    grandchildren (vllm engine cores) survive even a pdeathsig-armed
-    frontend — measured in production: 27.8 GB VRAM pinned 12 s+ after
-    the parent's SIGKILL, blocking the respawn's reload. the meshserver
-    records live child pgids in <job_dir>/llm-children.json; we validate
-    before killing (pgid reuse across boot/ptime is rare but real): the
-    group leader must exist and its cmdline must look like an llm server
-    we would have spawned — anything else is left strictly alone.
-    """
-    # process-group validation is linux-/proc specific — mac dev lanes
-    # keep the in-process pdeathsig coverage only (their cuda-class
-    # grandchildren do not exist there anyway)
-    if not Path("/proc").is_dir():
-        return
-    job_dir = env.get("MESH_JOB_DIR") or "/tmp/meshserver-jobs"
-    reg = Path(job_dir) / "llm-children.json"
-    try:
-        data = json.loads(reg.read_text())
-    except Exception:
-        return
-    if not isinstance(data, dict) or not data:
-        return
-    swept = []
-    for pid_s in list(data):
-        try:
-            pgid = int(pid_s)
-        except ValueError:
-            continue
-        try:
-            cmdline = Path(f"/proc/{pgid}/cmdline").read_bytes().replace(b"\x00", b" ").decode(errors="replace")
-        except Exception:
-            # leader gone already — the group may still hold grandchildren,
-            # but without a leader to validate we cannot tell a leftover
-            # group from a coincidental pgid reuse; probe one more member:
-            cmdline = ""
-        looks_llm = any(tok in cmdline for tok in ("vllm", "llama", "EngineCore"))
-        if not cmdline:
-            # leader dead: scan the group for members by /proc walk — cheap
-            # enough at watchdog tick rates and far safer than blind killpg
-            for p in Path("/proc").iterdir():
-                if not p.name.isdigit():
-                    continue
-                try:
-                    if os.getpgid(int(p.name)) != pgid:
-                        continue
-                    mc = p.joinpath("cmdline").read_bytes().replace(b"\x00", b" ").decode(errors="replace")
-                    if any(tok in mc for tok in ("vllm", "llama", "EngineCore")):
-                        looks_llm = True
-                        break
-                except Exception:
-                    continue
-        if not looks_llm:
-            continue
-        with contextlib.suppress(Exception):
-            os.killpg(pgid, signal.SIGKILL)
-            swept.append(pgid)
-    if swept:
-        _wd_note("llm-orphan-sweep", f"pgids={swept}")
-    with contextlib.suppress(Exception):
-        reg.unlink()
-
-
-def _vram_used_mb() -> float | None:
-    """Fullest GPU's used memory in MiB via the driver CLI; None when the
-    host has no nvidia-smi — non-cuda lanes skip the ordering wait entirely.
-    `max` across cards is the conservative choice: it never declares a drain
-    while any card is still busy, and the timeout bounds the cost on hosts
-    with foreign persistent GPU work."""
-    try:
-        res = subprocess.run(
-            ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        if res.returncode != 0:
-            return None
-        vals = [float(x.strip()) for x in res.stdout.strip().splitlines() if x.strip()]
-        return max(vals) if vals else None
-    except Exception:
-        return None
-
-
-def _wait_vram_released() -> None:
-    """Bounded wait for GPU memory to drain before a mesh-server respawn.
-
-    Killing the llm process group is not the same as the memory being back:
-    the CUDA context teardown and the driver's reclamation lag the process
-    death, and a respawned server pre-allocating vllm's util×total inside
-    that window loses the race. Skipped entirely on hosts without the driver
-    CLI (mac dev lanes); on timeout we respawn regardless — a stuck drain is
-    evidence, not a reason to stay down."""
-    used = _vram_used_mb()
-    if used is None or used < VRAM_BUSY_MB:
-        return
-    t0 = time.monotonic()
-    deadline = t0 + VRAM_WAIT_MAX_S
-    while time.monotonic() < deadline:
-        time.sleep(2.0)
-        used = _vram_used_mb()
-        if used is None or used < VRAM_BUSY_MB:
-            _wd_note("vram-drain-wait", f"released after ~{time.monotonic() - t0:.0f}s")
-            return
-    _wd_note(
-        "vram-drain-timeout",
-        f"still {used:.0f} MiB used after {VRAM_WAIT_MAX_S:.0f}s — respawning anyway",
-    )
-
-
-def _supervise_mesh() -> None:
-    """Respawn the native mesh server — only when it was started under KIARA
-    supervision (start.sh wrote run/mesh-server.env). A foreign process on
-    the port without the env file is never adopted."""
-    st = _mesh_state()
-    if not st["supervised"]:
-        _wd_fail_counts.pop("mesh-server", None)
-        return
-    if st["alive"] and st["healthy"]:
-        _wd_fail_counts["mesh-server"] = 0
-        return
-    # startup grace first: a negative counter means a respawn just happened —
-    # the boot (bind, probe, warmup) takes seconds no matter which path would
-    # fire, so judge nothing yet
-    cnt = _wd_fail_counts.get("mesh-server", 0)
-    if cnt < 0:
-        _wd_fail_counts["mesh-server"] = cnt + 1
-        return
-    if st["alive"]:
-        # wedged-but-alive is a READING, not a fact — the server may be busy,
-        # the probe may race a reload — hence the hysteresis. A dead pid is
-        # structural: the process is gone, no interpretation needed, and the
-        # VRAM-release ordering below already covers the only reason to wait.
-        # Fast path: clean deaths skip the ~45 s of health-fail counting.
-        cnt += 1
-        _wd_fail_counts["mesh-server"] = cnt
-        if cnt < MESH_HEALTH_FAILS:
-            return
-    if not _wd_flap_ok("mesh-server"):
-        return
-    # a dead meshserver may leave vram-pinning llm grandchildren behind —
-    # sweep them before the respawn or the reload collides with zombies
-    if not st["alive"]:
-        _sweep_llm_orphans(st.get("env") or {})
-    if st["alive"]:
-        with contextlib.suppress(Exception):
-            os.kill(st["pid"], signal.SIGKILL)
-        time.sleep(0.5)
-    # killed is not released: order the respawn behind the driver's VRAM
-    # reclamation or the fresh vllm pre-allocation races the zombie teardown
-    _wait_vram_released()
-    _mesh_respawn(st["env"])
-    # startup grace: a respawned server takes seconds to bind+answer — a
-    # negative counter delays the next respawn attempt by that many ticks
-    _wd_fail_counts["mesh-server"] = -4
 
 
 def _compose_services() -> list[dict] | None:
@@ -755,12 +522,9 @@ def _stack_status() -> dict:
         "mode": mode,
         "suppressed": _wd_suppressed,
         "update_state": _state().get("state"),
-        "mesh": None,
         "compose": None,
         "watchdog": {"fails": dict(_wd_fail_counts), "actions": _wd_actions[-10:]},
     }
-    m = _mesh_state()
-    doc["mesh"] = {k: m[k] for k in ("supervised", "pid", "alive", "healthy", "port")}
     if mode == "docker":
         doc["compose"] = _compose_services()
     code, body = _http_get(_api_health_url(), timeout=6)
@@ -777,22 +541,6 @@ _HEALABLE = {"api", "worker", "cad-executor", "frontend"}
 
 def _stack_restart(svc: str) -> tuple[bool, str]:
     """Manual service restart via /v1/stack/restart/<svc>."""
-    if svc == "mesh-server":
-        st = _mesh_state()
-        if not st["supervised"]:
-            return False, "mesh-server is not supervised (no run/mesh-server.env)"
-        if st["alive"]:
-            with contextlib.suppress(Exception):
-                os.kill(st["pid"], signal.SIGTERM)
-            for _ in range(40):
-                if not _pid_alive(st["pid"]):
-                    break
-                time.sleep(0.25)
-            if _pid_alive(st["pid"]):
-                with contextlib.suppress(Exception):
-                    os.kill(st["pid"], signal.SIGKILL)
-        _mesh_respawn(st["env"])
-        return True, "respawned"
     if svc not in _HEALABLE:
         return False, f"unknown or unhealable service {svc!r}"
     if MODE_FILE.exists() and MODE_FILE.read_text().strip() != "docker":
@@ -827,7 +575,6 @@ def _watchdog() -> None:
             _stall_check_update()
             _wd_suppressed = _state().get("state") in _RUNNING_STATES
             if not _wd_suppressed:
-                _supervise_mesh()
                 _supervise_stack()
             _wd_write()
         except Exception:

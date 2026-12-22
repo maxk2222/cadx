@@ -133,7 +133,7 @@ async def update_rollback(body: RollbackIn):
 @router.get("/stack")
 async def stack_status() -> dict[str, Any]:
     """Supervised-stack snapshot from the updater watchdog (compose states,
-    mesh-server supervision, recent heal actions). Returns a stub with
+    recent heal actions). Returns a stub with
     updater_ok=false when the daemon is down."""
     try:
         return await _call("GET", "/v1/stack/status", timeout_s=10.0)
@@ -144,15 +144,15 @@ async def stack_status() -> dict[str, Any]:
 
 
 # canonical watchdog-supervised services — mirrors _HEALABLE in
-# scripts/update_server.py plus the natively-supervised mesh-server.
-# Anything else is rejected here, never forwarded into the daemon URL.
-_RESTARTABLE_SERVICES = frozenset({"api", "worker", "cad-executor", "frontend", "mesh-server"})
+# scripts/update_server.py. Anything else is rejected here, never
+# forwarded into the daemon URL. (The GPU client supervises itself.)
+_RESTARTABLE_SERVICES = frozenset({"api", "worker", "cad-executor", "frontend"})
 
 
 @router.post("/stack/restart/{service}")
 async def stack_restart(service: str):
     """Manual heal — restarts a supervised service through the watchdog
-    (mesh-server respawn or `docker compose restart`)."""
+    (`docker compose restart`)."""
     if service not in _RESTARTABLE_SERVICES:
         raise HTTPException(
             400,

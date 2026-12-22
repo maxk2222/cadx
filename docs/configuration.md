@@ -5,9 +5,9 @@ All application configuration lives in the app database and is edited on the
 to *new* jobs — a running job keeps the runtime snapshot it was started with.
 The settings status cards and the sidebar health dots poll
 `GET /api/settings/health` (a real code+vision probe of the configured
-provider), `/api/mesh/health` and `/api/images/models` — the sidecar serves
+provider), `/api/mesh/health` and `/api/images/models` — the client serves
 all three adapter families (mesh, image and llm). The **Models** tab manages
-sidecar models directly (downloads, weight deletion, HF-repo registration,
+client models directly (downloads, weight deletion, HF-repo registration,
 queue/resident view — proxied under `/api/mesh/*`) and holds the Hugging Face
 access token; the provider tab's model
 dropdowns are fed by `GET /api/settings/llm-models`.
@@ -37,7 +37,7 @@ from the `KIARA_SETTINGS_KEY` env var or an auto-generated
 | `llm_model_code` | `gpt-4o` | code generation |
 | `llm_json_mode` | `json_object` | `json_object` / `json_schema` / `none`; client auto-retries without `response_format` on 400s |
 | `llm_temperature_code` | `0.2` | sampling temperature for code steps (0–2) |
-| `llm_context_tokens` | `0` | context window override: `0` = auto-detect from the provider (`/models` → vLLM `max_model_len` / OpenRouter `context_length` / sidecar `context_len`, then native LM Studio `/api/v1/models`, llama.cpp `/props`, Ollama `/api/show`, static name table, provider error bodies); `>0` = manual override for both roles. Detections cache in the `llm_caps` AppSetting row and surface as `llm_detected` in GET /settings |
+| `llm_context_tokens` | `0` | context window override: `0` = auto-detect from the provider (`/models` → vLLM `max_model_len` / OpenRouter `context_length` / client `context_len`, then native LM Studio `/api/v1/models`, llama.cpp `/props`, Ollama `/api/show`, static name table, provider error bodies); `>0` = manual override for both roles. Detections cache in the `llm_caps` AppSetting row and surface as `llm_detected` in GET /settings |
 | `llm_max_tokens` | `0` | completion cap per call: `0` = auto → `clamp(ctx//4, 2048, 128000)` additionally clamped so prompt+completion fits the detected window; `>0` = hard cap (still clamped to fit); falls back to 8000 when no context is known |
 | `agent_context_budget_frac` | `0.8` | fraction of the detected context window a prompt may occupy before tool-loop history condenses / chat history summarises early — bounds the resend before the provider rejects with a context error |
 | `llm_timeout_s` | `180` | per-request timeout |
@@ -127,7 +127,7 @@ Chat-agent session settings — see [chat.md](chat.md).
 
 | Setting | Default | Notes |
 |---------|---------|-------|
-| `mesh_backend` | `sidecar` | `sidecar` = local mesh-server; `tripo` = Tripo3D cloud (no sidecar needed) |
+| `mesh_backend` | `sidecar` | `sidecar` = local client (kiara-edge tunnel or dev mesh runtime); `tripo` = Tripo3D cloud (no client needed) |
 | `tripo_api_key` | — | write-only; bearer token for `mesh_backend=tripo` (`tripo_api_key_set` in GET) |
 | `tripo_api_base` | `https://api.tripo3d.ai/v2/openapi` | Tripo3D OpenAPI base |
 | `tripo_model` | `v2.5-20250123` | Tripo3D `model_version` for `image_to_model` tasks |
@@ -135,7 +135,7 @@ Chat-agent session settings — see [chat.md](chat.md).
 | `mesh_model` | `auto` | adapter id or `auto`; seeded once from `MESH_MODEL` |
 | `mesh_timeout_s` | `900` | client-side generation timeout |
 | `mesh_stall_timeout_s` | `300` | abort polling a server job whose (progress,message) hasn't moved |
-| `mesh_min_free_mb` | `0` | refuse to submit when the sidecar host reports less free RAM (`0` = off) |
+| `mesh_min_free_mb` | `0` | refuse to submit when the client host reports less free RAM (`0` = off) |
 | `mesh_decimate_faces` | `30000` | decimation target in the baseline pipeline |
 | `mesh_max_faces_for_cad` | `30000` | face cap for the hybrid work-solid — keep ≤60k, OCCT booleans scale with facet count |
 | `mesh_smooth_after_flatten_iters` | `10` | smoothing after `flatten_bottom` |
@@ -150,11 +150,11 @@ Chat-agent session settings — see [chat.md](chat.md).
 
 | Setting | Default | Notes |
 |---------|---------|-------|
-| `image_backend` | `sidecar` | `sidecar` = local mesh-server; `openai` = OpenAI-compatible images API |
+| `image_backend` | `sidecar` | `sidecar` = local client (kiara-edge tunnel or dev mesh runtime); `openai` = OpenAI-compatible images API |
 | `image_openai_model` | `gpt-image-1` | model for `image_backend=openai` (`gpt-image-1` / `dall-e-3` / `dall-e-2` or a custom deployment id) |
 | `image_api_base` | `""` | images API base; empty = `llm_base_url` |
 | `image_api_key` | — | write-only; empty = `llm_api_key` (`image_api_key_set` in GET) |
-| `hf_token` | — | write-only; Hugging Face token forwarded to the sidecar as `X-HF-Token` (applied as `HF_TOKEN` for downloads/model loads — gated repos, higher rate limits); seeded once from `HF_TOKEN` (`hf_token_set` in GET) |
+| `hf_token` | — | write-only; Hugging Face token forwarded to the client as `X-HF-Token` (applied as `HF_TOKEN` for downloads/model loads — gated repos, higher rate limits); seeded once from `HF_TOKEN` (`hf_token_set` in GET) |
 | `image_model` | `auto` | text-to-image adapter; seeded once from `MESH_IMAGE_MODEL` |
 | `image_edit_model` | `auto` | adapter for reference-image edits; `auto` = edit ladder |
 | `image_default_strength` | `0.6` | img2img denoise when the request has no `strength` |

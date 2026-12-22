@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # KIARA launcher — runs setup if needed, then starts the full stack
-# (docker by default, --dev for native) plus the mesh-server natively.
+# (docker by default, --dev for native). GPU generation is served by an
+# external client (kiara-edge pairs itself over the tunnel) or by a dev
+# mesh-server via `make mesh-server` — this script never spawns one.
 #
 # Usage:
-#   scripts/start.sh [--dev] [--tier T] [--fake] [--no-mesh] [--no-setup]
-#                    [--no-build] [--bind-local] [--lan] [--dry-run] [--open]
-#                    [--yes] [--quiet|--verbose] [--no-color] [-h|--help]
+#   scripts/start.sh [--dev] [--tier T] [--fake] [--no-setup] [--no-build]
+#                    [--bind-local] [--dry-run] [--open] [--yes]
+#                    [--quiet|--verbose] [--no-color] [-h|--help]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,19 +18,16 @@ source scripts/lib/ui.sh
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//; /^set -euo/d'; }
 
-DEV=0; NO_MESH=0; NO_SETUP=0; NO_BUILD=0; BIND_LOCAL=0; OPEN=0; TIER_OVERRIDE=""; FAKE=0
-LAN=0
+DEV=0; NO_SETUP=0; NO_BUILD=0; BIND_LOCAL=0; OPEN=0; TIER_OVERRIDE=""; FAKE=0
 while [ $# -gt 0 ]; do
   if ui_common_flags "$1"; then shift; continue; fi
   case "$1" in
     --dev)        DEV=1; shift ;;
     --tier)       TIER_OVERRIDE="$2"; shift 2 ;;
     --fake)       FAKE=1; shift ;;
-    --no-mesh)    NO_MESH=1; shift ;;
     --no-setup)   NO_SETUP=1; shift ;;
     --no-build)   NO_BUILD=1; shift ;;
     --bind-local) BIND_LOCAL=1; shift ;;
-    --lan)        LAN=1; shift ;;
     --dry-run)    DRY=1; shift ;;
     --open)       OPEN=1; shift ;;
     -h|--help)    usage; exit 0 ;;
@@ -116,15 +115,14 @@ else
     check_port 8080 "app" || PF_FAIL=1
   fi
 fi
-if [ "$NO_MESH" = 0 ] && [ "$TIER" != "none" ]; then
-  if ! pidfile_alive mesh-server && ! port_free "${MESH_PORT:-8765}"; then
-    if curl -sf --max-time 3 "http://localhost:${MESH_PORT:-8765}/v1/health" >/dev/null 2>&1; then
-      info "mesh-server already answering on :${MESH_PORT:-8765} (foreign process) — will adopt, not restart"
-      MESH_ADOPT=1
-    else
-      check_port "${MESH_PORT:-8765}" "mesh-server" || PF_FAIL=1
-    fi
-  fi
+MESH_PORT=${MESH_PORT:-8765}
+MESH_ADOPT=0
+if [ -z "${MESH_BASE_URL:-}" ] \
+   && curl -sf --max-time 3 "http://localhost:$MESH_PORT/v1/health" >/dev/null 2>&1; then
+  # a mesh-server is already answering (dev lane: `make mesh-server`) — seed
+  # MESH_BASE_URL so the app can reach it; the edge tunnel wins when the
+  # operator pairs a client instead (auto-integrate only fills factory cfg)
+  MESH_ADOPT=1
 fi
 [ "$PF_FAIL" = 1 ] && { step_fail "resolve the problems above"; exit 1; }
 step_done
@@ -155,61 +153,27 @@ if [ "$DEV" = 0 ]; then
 fi
 step_done "token ready"
 
-# ---------- 3. mesh-server config ----------
-# MESH_BASE_URL / MESH_MODEL are exported as SEED env: the app copies them
-# into the DB runtime row on first boot; afterwards the Settings page wins.
-MESH_PORT=${MESH_PORT:-8765}
-MESH_URL=""
-if [ "$NO_MESH" = 0 ] && [ "$TIER" != "none" ]; then
-  if [ "$LAN" = 1 ]; then
-    # LAN exposure: bind all interfaces + enforce bearer auth
-    MESH_HOST="0.0.0.0"
-    MESH_URL="http://host.docker.internal:$MESH_PORT"
-    export MESH_LAN=1
-  elif [ "$DEV" = 1 ] || [ "$BIND_LOCAL" = 1 ]; then
-    MESH_HOST="127.0.0.1"
-    MESH_URL="http://localhost:$MESH_PORT"
+# ---------- 3. mesh seed ----------
+# MESH_BASE_URL / MESH_MODEL / MESH_IMAGE_MODEL are exported as SEED env:
+# the app copies them into the DB runtime row on first boot; afterwards the
+# Settings page wins (and a paired kiara-edge client owns the tunnel URL).
+# No mesh-server is spawned here anymore — GPU boxes run kiara-edge
+# (docs/client-contract.md); `make mesh-server` is the local dev lane.
+if [ "$MESH_ADOPT" = 1 ]; then
+  # foreign mesh-server answering on :$MESH_PORT — adopt for the seed only
+  if [ "$DEV" = 1 ] || [ "$BIND_LOCAL" = 1 ]; then
+    MESH_BASE_URL="http://localhost:$MESH_PORT"
   else
-    # docker workers reach the host via host.docker.internal (docker0 gw on
-    # linux, vpnkit on macOS) — linux needs a non-loopback bind
-    if [ "$(uname -s)" = "Linux" ]; then
-      MESH_HOST="0.0.0.0"
-    else
-      MESH_HOST="127.0.0.1"
-    fi
-    MESH_URL="http://host.docker.internal:$MESH_PORT"
+    MESH_BASE_URL="http://host.docker.internal:$MESH_PORT"
   fi
-  # non-loopback bind ⇒ bearer auth is mandatory (the sidecar refuses to
-  # start keyless). Generate + persist the key: .env feeds compose
-  # (api/worker env → runtime settings) and run/mesh-server.env feeds the
-  # watchdog respawn contract. User-pinned values win.
-  case "$MESH_HOST" in
-    127.0.0.1|localhost|::1|"") ;;
-    *)
-      if [ -z "${MESH_API_KEY:-}" ] && [ -f .env ]; then
-        # reuse the persisted key first — generating a fresh one while .env
-        # already holds another would desync sidecar vs. containers
-        MESH_API_KEY="$(grep -m1 '^MESH_API_KEY=' .env | cut -d= -f2- || true)"
-      fi
-      if [ -z "${MESH_API_KEY:-}" ]; then
-        MESH_API_KEY="$(openssl rand -hex 24 2>/dev/null || python3 -c 'import secrets; print(secrets.token_hex(24))')"
-      fi
-      export MESH_API_KEY
-      touch .env
-      if ! grep -q '^MESH_API_KEY=' .env; then
-        echo "MESH_API_KEY=$MESH_API_KEY" >> .env
-      fi
-      if [ "$LAN" = 1 ]; then
-        info "LAN sidecar: http://$(hostname -I 2>/dev/null | awk '{print $1}' || ipconfig getifaddr en0 2>/dev/null || echo '<lan-ip>'):$MESH_PORT  api key written to .env as MESH_API_KEY"
-        warn "LAN mode: mesh-server binds 0.0.0.0 with bearer auth — clients need Authorization: Bearer <key> (persisted in .env as MESH_API_KEY)"
-      else
-        warn "mesh-server binds $MESH_HOST (docker workers reach it) with bearer auth — key persisted in .env as MESH_API_KEY"
-      fi
-      ;;
-  esac
-  export MESH_BASE_URL="$MESH_URL" MESH_MODEL="${MESH_MODEL:-$MODEL}"
+  info "dev mesh-server detected on :$MESH_PORT — seeding MESH_BASE_URL=$MESH_BASE_URL"
+fi
+if [ -n "${MESH_BASE_URL:-}" ]; then
+  export MESH_BASE_URL
+  export MESH_MODEL="${MESH_MODEL:-$MODEL}"
   export MESH_IMAGE_MODEL="${MESH_IMAGE_MODEL:-$IMG_MODEL}"
-  [ "$TIER" = "fake" ] && export MESH_FAKE=1
+elif [ "$TIER" != "none" ] && [ "$TIER" != "fake" ]; then
+  info "no mesh configured — pair a kiara-edge client (Settings → Clients) or run 'make mesh-server' for dev"
 fi
 
 # ---------- 4. start stack ----------
@@ -264,78 +228,9 @@ else
 fi
 
 # ---------- 5. mesh-server ----------
-# run/mesh-server.env is the supervision contract: it exists only when the
-# mesh-server was nohup-spawned by this script — the updater watchdog respawns
-# it on crash/unhealthy and NEVER adopts a foreign process that merely
-# occupies the port. stop.sh removes it so a manual stop stays stopped.
-if [ "${MESH_HOST:-}" != "" ]; then
-  if pidfile_alive mesh-server && [ -f run/mesh-server.env ]; then
-    step_begin "mesh-server"
-    step_skip "already running (pid $(pidfile_pid mesh-server), supervised)"
-  elif [ "${MESH_ADOPT:-0}" = 1 ] || pidfile_alive mesh-server; then
-    step_begin "mesh-server"
-    # alive but no env contract → foreign/orphaned process, never supervised
-    step_skip "already serving on :$MESH_PORT (not supervised)"
-    rm -f run/mesh-server.env run/mesh-server.pid
-  else
-    step_begin "mesh-server ($TIER${MODEL:+, model=$MODEL})"
-    if [ "$DRY" = 1 ]; then
-      step_skip "dry-run: would nohup meshserver serve on $MESH_HOST:$MESH_PORT"
-    else
-      # ROCm: forward gfx override / allocator tuning when set — required for
-      # gfx archs not covered by the installed torch wheel
-      MESH_HOST="$MESH_HOST" MESH_PORT="$MESH_PORT" MESH_DEVICE="$TIER" \
-        MESH_FAKE="${MESH_FAKE:-}" \
-        MESH_LAN="${MESH_LAN:-}" \
-        MESH_API_KEY="${MESH_API_KEY:-}" \
-        MESH_CORS_ORIGINS="${MESH_CORS_ORIGINS:-}" \
-        MESH_JOB_MAX_RSS_MB="${MESH_JOB_MAX_RSS_MB:-}" \
-        HSA_OVERRIDE_GFX_VERSION="${HSA_OVERRIDE_GFX_VERSION:-}" \
-        PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-}" \
-        nohup mesh_server/.venv/bin/meshserver serve > logs/mesh-server.log 2>&1 &
-      echo $! > run/mesh-server.pid
-      # supervision contract — the watchdog respawns with exactly this env
-      {
-        echo "MESH_HOST=$MESH_HOST"; echo "MESH_PORT=$MESH_PORT"
-        echo "MESH_DEVICE=$TIER"; echo "MESH_FAKE=${MESH_FAKE:-}"
-        echo "MESH_LAN=${MESH_LAN:-}"
-        echo "MESH_API_KEY=${MESH_API_KEY:-}"
-        echo "MESH_CORS_ORIGINS=${MESH_CORS_ORIGINS:-}"
-        echo "MESH_JOB_MAX_RSS_MB=${MESH_JOB_MAX_RSS_MB:-}"
-        echo "HSA_OVERRIDE_GFX_VERSION=${HSA_OVERRIDE_GFX_VERSION:-}"
-        echo "PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF:-}"
-      } > run/mesh-server.env
-      # holds MESH_API_KEY in plaintext — same 600 treatment as run/updater.token
-      chmod 600 run/mesh-server.env
-      step_done "pid $! (supervised)"
-    fi
-  fi
-  if wait_for_url "http://localhost:$MESH_PORT/v1/health" 60 mesh-server; then
-    info "mesh-server at $MESH_URL (logs/mesh-server.log)"
-    # adapter inventory — nice confirmation of what actually loaded
-    if [ -x .venv/bin/python ] || command -v python3 >/dev/null 2>&1; then
-      PYTHONPATH="" "$(command -v python3)" - "$MESH_PORT" <<'PY' 2>/dev/null || true
-import json, sys, urllib.request
-try:
-    data = json.load(urllib.request.urlopen(
-        f"http://localhost:{sys.argv[1]}/v1/models", timeout=5))
-    avail = [m.get("id") for m in data.get("models", data if isinstance(data, list) else [])
-             if m.get("available")]
-    if avail:
-        print("   adapters: " + ", ".join(avail))
-except Exception:
-    pass
-PY
-    fi
-  else
-    warn "mesh-server did not answer /v1/health — tail of logs/mesh-server.log:"
-    tail -15 logs/mesh-server.log >&2 || true
-  fi
-else
-  step_begin "mesh-server"
-  step_skip "$([ "$NO_MESH" = 1 ] && echo '--no-mesh' || echo "tier=$TIER")"
-  rm -f run/mesh-server.env
-fi
+# legacy supervision contract from pre-client deployments: drop it so a
+# stale watchdog-era file can never resurrect the old native sidecar.
+rm -f run/mesh-server.env run/mesh-server.pid
 
 # ---------- 5b. updater daemon ----------
 # Tiny stdlib http service that runs scripts/update.sh on the host so the web
@@ -370,7 +265,7 @@ fi
 say "ready — service table"
 printf '   %-22s %s\n' "app" "$APP_URL"
 [ "$DEV" = 1 ] && printf '   %-22s %s\n' "api (native)" "http://localhost:8000"
-[ "${MESH_HOST:-}" != "" ] && printf '   %-22s %s\n' "mesh-server" "$MESH_URL  (tier=$TIER)"
+[ -n "${MESH_BASE_URL:-}" ] && printf '   %-22s %s\n' "mesh (dev)" "$MESH_BASE_URL"
 info "stop: scripts/stop.sh · status: scripts/status.sh"
 
 if [ "$OPEN" = 1 ]; then

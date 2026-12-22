@@ -58,11 +58,11 @@ Run against `make up` (full compose stack) at http://localhost:8080.
 
 ## Mesh & hybrid modes
 
-Prereq: mesh server running — easiest via `./scripts/start.sh` (auto-detects
-the GPU tier and installs+starts the native mesh-server); alternatives:
-`make mesh-server`, compose `--profile gpu`, or `start.sh --fake` for the
-deterministic fake. Settings → "Mesh & Image" tab shows the device; "Local
-models" lists/downloads/removes the sidecar models.
+Prereq: a mesh client serving — either a paired kiara-edge (Settings →
+Clients) or the dev lane `make mesh-server` / compose `--profile gpu`;
+`MESH_FAKE=1 make mesh-server` gives the deterministic fake. Settings → "Mesh & Image"
+tab shows the device; "Local
+models" lists/downloads/removes the client models.
 
 - [ ] Generate with mode **mesh** + a reference photo → version shows a mesh
       badge, STL/3MF/GLB exports download, no `model.py` code panel,

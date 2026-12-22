@@ -116,7 +116,6 @@ The GUI card degrades to instructions and `/api/system/*` returns `503`
 | `run/update-prev.env` | pre-update sha/ref for `--rollback` |
 | `run/update-backup.json` | newest pre-update pg_dump pointer |
 | `run/watchdog.json` | supervisor actions + fail counters |
-| `run/mesh-server.env` | mesh-server supervision contract (see local-production.md) |
 | `run/update.lock` | mkdir lock serialising updates |
 | `run/mode` | `docker` or `dev` — how to restart |
 | `logs/update-*.log` | per-run logs; `updater-launch.log` for spawns |

@@ -1,18 +1,21 @@
-# sidecar contract — the frozen surface `kiara-edge` must serve
+# client contract — the frozen surface a kiara client must serve
 
 This is the **consumer-derived** contract: exactly what kiara (backend +
-frontend) depends on when talking to a local model sidecar, distilled from
+frontend) depends on when talking to a GPU client, distilled from
 `backend/kiara/llm/client.py`, `backend/kiara/api/routers/mesh.py`,
-`backend/kiara/images/` and the mesh access layer. The full python-sidecar
+`backend/kiara/images/` and the mesh access layer. The full python runtime
 API reference lives in `docs/mesh-server-api.md` — this document freezes
-the **subset that is contractual** for a drop-in replacement (Rust
-`kiara-edge` server mode). Where behavior is pinned, it is pinned because
-kiara's client logic branches on it.
+the **subset that is contractual** for the Rust `kiara-edge` client, which
+is the managed deployment path (the python `meshserver` survives as the
+dev lane + the edge-managed gen runtime). Where behavior is pinned, it is
+pinned because kiara's client logic branches on it.
 
-Scope note: mesh-generation job endpoints (`/v1/jobs`, `/v1/image-jobs`)
-stay python-sidecar territory for now (WS-D decision: no Rust
-reimplementation of the mesh pipeline; edge may bridge to a python child).
-The LLM + image OpenAI surface below is the Rust core scope.
+Topology: a paired edge reaches kiara through the tunnel — kiara consumes
+`http://<api>/api/edge/v1/*` (server-token auth; `/api/edge/{name}/v1/*`
+selects a specific edge). The edge serves the OpenAI surface below
+directly; the managed python child (`MESH_GEN_ONLY=1`) owns mesh/image
+jobs and the edge proxies them. GPU admission lives in the edge's lease
+ledger (`/internal/gpu/*`, child-token auth) — one authority per box.
 
 ## 1. Transport & auth
 
@@ -98,15 +101,15 @@ and `false`, `max_tokens`, `temperature`, `seed`, `stop`.
 
 Pinned dialects:
 - **vision gating**: vision parts must never be routed to text-only
-  models — the sidecar selects/admits per model capabilities
-  (`supports_vision`); kiara relies on the sidecar knowing.
+  models — the client selects/admits per model capabilities
+  (`supports_vision`); kiara relies on the client knowing.
 - **reasoning effort**: kiara sends `reasoning_effort` BOTH top-level and
   inside `chat_template_kwargs` (low/medium/xhigh — the Qwen3.8 template
   enum; never bare `"high"`), and `chat_template_kwargs.enable_thinking`
-  for the off state. The sidecar forwards these to llama.cpp/vLLM
+  for the off state. The client forwards these to llama.cpp/vLLM
   verbatim; it must not strip unknown extra_body fields.
 - **think-tag splitting**: the proxy (kiara) splits `<think>` itself —
-  the sidecar must NOT enable a server-side reasoning parser that eats
+  the client must NOT enable a server-side reasoning parser that eats
   the tags.
 - **errors**: context overflow at admission → 400 with a body containing
   the parseable context size (`n_ctx`/`exceed_context_size_error` style —
@@ -135,14 +138,14 @@ of a 503 is a contract violation. Runtime-mutable concurrency config via:
 
 ## 6. `POST /v1/images/generations` + `/v1/images/edits`
 
-OpenAI image shape, synchronous (the python sidecar internally queues —
+OpenAI image shape, synchronous (the python runtime internally queues —
 the response only returns when images are ready):
 
 ```json
 { "created": 1734, "data": [ { "b64_json": "…", "revised_prompt": null } ] }
 ```
 
-kiara submits prompt/size/n/seed/steps/guidance extras; the sidecar may
+kiara submits prompt/size/n/seed/steps/guidance extras; the client may
 ignore unknown extras but must not error on them.
 
 ## 7. `POST /v1/embeddings`
@@ -162,6 +165,13 @@ kiara's models tab drives these (bearer-auth'd):
 - `GET /v1/queue` — job queue snapshot (loaded model, running/waiting
   jobs with ages; used by the queue UI)
 
+The edge additionally serves `/internal/admin/*` (status, residents,
+config GET/PUT, runtime start/stop/restart, logs, gpu leases, hf
+downloads, merged catalog) — reachable only through the tunnel via
+`ANY /api/edges/{name}/admin/{path}` (admin session) and never with a
+consumer bearer key: `/internal/*` is gated by the edge's per-boot
+`child_token`.
+
 ## 9. Behavioral invariants
 
 - **Auto-load**: a completion request for an unloaded-but-runnable model
@@ -173,5 +183,5 @@ kiara's models tab drives these (bearer-auth'd):
   error class, never a fabricated completion.
 
 *Golden verification: `backend/tests/contract/test_sidecar_surface.py`
-pins the response shapes against the python sidecar (fake mode); the Rust
+pins the response shapes against the python runtime (fake mode); the Rust
 edge must pass the same suite against its own server.*

@@ -78,8 +78,9 @@ services:
       # bootstrap seed only — used once to create the DB runtime row when it
       # does not exist yet; afterwards the DB value wins and this is ignored
       MESH_BASE_URL: ${MESH_BASE_URL:-http://host.docker.internal:8765}
-      # bearer key for a LAN-exposed mesh-server (scripts/start.sh --lan
-      # generates one into .env) — seeds the runtime mesh_api_key row
+      # bearer key override for the mesh surface (pins mesh_api_key —
+      # set it to the edge deployment token when the tunnel auths against
+      # KIARA_EDGE_TOKEN; unset = DB value wins)
       MESH_API_KEY: ${MESH_API_KEY:-}
       # host-side updater daemon (scripts/update_server.py) — lets the GUI
       # trigger a full-stack update the api container can't perform itself
