@@ -287,7 +287,7 @@ class JobManager:
         # job leases are released by their _run_job_proc finally; whatever
         # is still held here (a worker cancelled mid-acquire) goes back too
         for entry_id in list(self._leases):
-            self._lease_release(entry_id)
+            await self._lease_release_async(entry_id)
         if self._edge is not None:
             self._edge.close()
 
@@ -591,6 +591,15 @@ class JobManager:
             log.info("edge.lease_refused", entry=entry_id, error=str(e))
             return False
 
+    async def _lease_acquire_async(self, entry_id: str, model: str, *, ttl_s: int) -> bool:
+        """to_thread wrapper — EdgeClient is a synchronous httpx.Client, so
+        a direct call inside an async handler stalls the whole event loop
+        (queue polls, health, evict handler) for the request's duration."""
+        return await asyncio.to_thread(self._lease_acquire, entry_id, model, ttl_s=ttl_s)
+
+    async def _lease_release_async(self, entry_id: str) -> None:
+        await asyncio.to_thread(self._lease_release, entry_id)
+
     def _lease_release(self, entry_id: str) -> None:
         lid = self._leases.pop(entry_id, None)
         if lid is not None and self._edge is not None:
@@ -788,7 +797,7 @@ class JobManager:
         # memory as spoken for (the admit→spawn race). A refusal requeues the
         # job; queue_mem_wait_s stays the bound.
         job_entry = f"job:{job.id}"
-        if self._edge is not None and not self._lease_acquire(
+        if self._edge is not None and not await self._lease_acquire_async(
             job_entry, job.resolved_model or job.model, ttl_s=self.cfg.job_stall_s + 600
         ):
             job.status = "queued"
@@ -848,8 +857,8 @@ class JobManager:
                     # the lease follows the new pick — release+re-acquire
                     # under the same job entry (the slot was already won)
                     if self._edge is not None:
-                        self._lease_release(job_entry)
-                        if not self._lease_acquire(
+                        await self._lease_release_async(job_entry)
+                        if not await self._lease_acquire_async(
                             job_entry,
                             job.resolved_model or job.model,
                             ttl_s=self.cfg.job_stall_s + 600,
@@ -864,7 +873,7 @@ class JobManager:
                     continue
                 return
         finally:
-            self._lease_release(job_entry)
+            await self._lease_release_async(job_entry)
 
     async def _dispatch_cold(
         self, job: MeshJob | ImageJob, work: Path
@@ -966,7 +975,7 @@ class JobManager:
         # edge-managed: the worker's lease covers its WHOLE lifetime incl.
         # idle periods between jobs — release-bound (ttl 0), reaped by the
         # edge if this runtime dies without releasing
-        if self._edge is not None and not self._lease_acquire(
+        if self._edge is not None and not await self._lease_acquire_async(
             f"warm:{model}", model, ttl_s=0
         ):
             log.warning("warm.spawn_lease_refused", model=model)
@@ -1131,14 +1140,18 @@ class JobManager:
         self.registry.ledger.note_release(
             self.registry.ledger.release(f"warm:{warm.model}")
         )
-        self._lease_release(f"warm:{warm.model}")
+        await self._lease_release_async(f"warm:{warm.model}")
         warm.state = "dead"
         proc = warm.proc
         if proc is not None:
             with contextlib.suppress(Exception):
                 if proc.stdin is not None:
                     proc.stdin.close()
-                    await proc.stdin.wait_closed()
+                    # a wedged child must not hang the evict handler — the
+                    # killpg fallback below is the real teardown anyway
+                    await asyncio.wait_for(
+                        asyncio.shield(proc.stdin.wait_closed()), timeout=5
+                    )
             if proc.returncode is None:
                 with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
                     os.killpg(proc.pid, signal.SIGKILL)
