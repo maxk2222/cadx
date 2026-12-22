@@ -619,7 +619,7 @@ async def _edge_admin_impl(path: str, request: Request, edge_name: str | None) -
             raise HTTPException(503, "no edge connected")
     body = await request.body()
     headers = {"content-type": request.headers.get("content-type", "application/json")}
-    return await _tunnel_forward(edge, request.method, f"/internal/{path}", body, headers)
+    return await _tunnel_forward(edge, request.method, f"/internal/admin/{path}", body, headers)
 
 
 @router.get("/api/edges")

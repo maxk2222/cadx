@@ -198,6 +198,56 @@ const fmtCtx = (n: number | null | undefined): string => {
   return String(n);
 };
 
+/** Provider-Edge picker — which connected edge the "client" provider
+ *  targets. mesh_base_url carries the routing: `{api}/api/edge` is the
+ *  default (first-connected) edge, `{api}/api/edge/{name}` addresses one
+ *  by its tunnel name. The base prefix is kept from the current value —
+ *  the UI cannot know the docker-internal api host, and auto-integration
+ *  already writes it correctly on first pair. A mesh_base_url that does
+ *  not end in /api/edge* is an operator-managed foreign mesh server —
+ *  the picker then refuses to rewrite and says so. */
+function EdgePicker({
+  meshBaseUrl,
+  set,
+}: {
+  meshBaseUrl: string;
+  set: (key: string, v: string) => void;
+}) {
+  const { t } = useTranslation("settings");
+  const edges = useQuery({ queryKey: ["edges"], queryFn: api.listEdges, refetchInterval: 10_000 });
+  const m = /^(.*)\/api\/edge(?:\/([^/]+))?$/.exec(meshBaseUrl.trim());
+  if (!m) {
+    return (
+      <div className="mb-3 text-xs text-muted">{t("clients.foreign_mesh_hint")}</div>
+    );
+  }
+  const base = m[1];
+  const current = m[2] ?? "";
+  const names = (edges.data ?? []).map((e) => e.name);
+  const choose = (name: string) =>
+    set("mesh_base_url", `${base}/api/edge${name ? `/${name}` : ""}`);
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+      <span className="text-muted">{t("clients.serving_edge")}</span>
+      <select
+        className="rounded border border-edge bg-panel2 px-2 py-1 text-sm"
+        value={current}
+        onChange={(e) => choose(e.target.value)}
+      >
+        <option value="">{t("clients.edge_default")}</option>
+        {names.map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+      {current && !names.includes(current) ? (
+        <span className="text-amber-400">{t("clients.edge_offline", { name: current })}</span>
+      ) : null}
+    </div>
+  );
+}
+
 /** Sidecar queue scheduling — global internal/external request priority,
  * proxied through the backend to the sidecar's PUT /v1/config (the GUI
  * never holds the mesh bearer key). */
@@ -1052,6 +1102,7 @@ export default function SettingsPage() {
                   })
                 : t("sidecar_offline")}
             </div>
+            <EdgePicker meshBaseUrl={form.mesh_base_url || ""} set={set} />
             <div className={FIELD_GRID}>
               {sidecarModelField({
                 key: "llm_model_vision",

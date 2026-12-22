@@ -523,7 +523,111 @@ export const api = {
     req<EdgeDeviceView>(`/edges/devices/${encodeURIComponent(edgeId)}/decision`, json({ decision })),
   deleteEdgeDevice: (edgeId: string) =>
     req<{ deleted: boolean }>(`/edges/devices/${encodeURIComponent(edgeId)}`, { method: "DELETE" }),
+
+  // client management — admin-proxied to the edge's /internal/admin/* over
+  // the tunnel (backend: edge_link.py _edge_admin_impl). name="" hits the
+  // default-edge route, a connected edge name addresses it directly
+  edgeAdminStatus: (name: string) =>
+    req<EdgeAdminStatus>(`/edges/${encodeURIComponent(name)}/admin/status`),
+  edgeAdminResidents: (name: string) =>
+    req<EdgeResidents>(`/edges/${encodeURIComponent(name)}/admin/residents`),
+  edgeAdminConfig: (name: string) =>
+    req<EdgeConfigView>(`/edges/${encodeURIComponent(name)}/admin/config`),
+  edgeAdminPutConfig: (name: string, patchBody: Record<string, unknown>) =>
+    req<EdgeConfigView>(`/edges/${encodeURIComponent(name)}/admin/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patchBody),
+    }),
+  edgeAdminRuntime: (name: string, action: "start" | "stop" | "restart") =>
+    req<EdgeRuntimeStatus>(`/edges/${encodeURIComponent(name)}/admin/runtime`, json({ action })),
+  edgeAdminLogs: (name: string, src: "runtime" | "edge", tail = 200) =>
+    req<EdgeLogView>(`/edges/${encodeURIComponent(name)}/admin/logs?src=${src}&tail=${tail}`),
+  edgeAdminDownload: (name: string, repo: string, dlName?: string) =>
+    req<EdgeDownloadEntry>(`/edges/${encodeURIComponent(name)}/admin/download`, json({ repo, name: dlName })),
+  edgeAdminDownloads: (name: string) =>
+    req<{ downloads: EdgeDownloadEntry[] }>(`/edges/${encodeURIComponent(name)}/admin/downloads`),
+  edgeAdminCancelDownload: (name: string, id: string) =>
+    req<{ ok: boolean }>(`/edges/${encodeURIComponent(name)}/admin/downloads/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  edgeAdminModels: (name: string) =>
+    req<EdgeCatalog>(`/edges/${encodeURIComponent(name)}/admin/models`),
+  edgeAdminGenDownload: (name: string, modelId: string) =>
+    req<unknown>(`/edges/${encodeURIComponent(name)}/admin/gen-download`, json({ model_id: modelId })),
 };
+
+/** merged catalog entry — llm entries come from the edge's model_dir scan,
+ *  mesh/image entries fold in from the managed runtime (their `downloaded`
+ *  flag is the gen lane's managed-weight state; llm rows only exist once
+ *  the weights are on disk) */
+export interface EdgeCatalogEntry {
+  id: string;
+  kind?: string;
+  backend?: string;
+  downloaded?: boolean;
+  loaded?: boolean;
+  supports_vision?: boolean;
+  context_len?: number;
+}
+
+export interface EdgeCatalog {
+  models?: EdgeCatalogEntry[];
+  data?: unknown[];
+  machine?: Record<string, unknown>;
+}
+
+export interface EdgeRuntimeStatus {
+  enabled: boolean;
+  paused: boolean;
+  up: boolean;
+  alive: boolean;
+  pid: number | null;
+  generation: number;
+  port: number;
+  log: string;
+}
+
+export interface EdgeAdminStatus {
+  edge: boolean;
+  version: string;
+  mode: "lite" | "full";
+  device: string;
+  machine: Record<string, unknown>;
+  llm: { loaded_model: string | null; models: number };
+  runtime: EdgeRuntimeStatus;
+  gpu: Record<string, unknown>;
+  admission: { in_flight: number };
+}
+
+export interface EdgeResidents {
+  llm: { lane: string; id: string; backend: string; loaded: boolean }[];
+  runtime_queue: unknown;
+  gpu: Record<string, unknown>;
+}
+
+export interface EdgeConfigView {
+  config: Record<string, { value: unknown; applies: string; source: string }>;
+  overlay_path: string;
+}
+
+export interface EdgeLogView {
+  src: string;
+  path?: string;
+  unit?: string;
+  lines: string[];
+  error?: string;
+}
+
+export interface EdgeDownloadEntry {
+  id: string;
+  repo: string;
+  dir: string;
+  status: "running" | "done" | "error" | "cancelled";
+  bytes_done: number;
+  bytes_total: number | null;
+  error: string | null;
+  pid: number | null;
+  started_at: number;
+}
 
 export interface SyncDeviceView {
   deviceId: string;

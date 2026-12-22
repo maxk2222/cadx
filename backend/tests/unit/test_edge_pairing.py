@@ -304,3 +304,73 @@ def test_auto_integrate_never_stomps_operator_config(client):
     # llm was ALSO already-configured-looking? no — but mesh was, and the
     # llm flip depends on mesh pointing at the tunnel, which it does not
     assert settings.model_provider == "external"
+
+
+# ── admin management proxy (/api/edges/{name}/admin/* → edge /internal/*) ─────
+
+
+def test_admin_proxy_no_edge_is_503(client):
+    r = client.get("/api/edges/admin/status")
+    assert r.status_code == 503
+
+
+def test_admin_proxy_unknown_name_is_404(client):
+    eid = str(uuid.uuid4())
+    token = "tok" * 8
+    _register(client, eid, token)
+    import asyncio
+
+    asyncio.run(_approve(eid))
+    with client.websocket_connect(f"/api/sidecar/link?token={token}") as ws:
+        ws.send_json({"type": "hello", "name": "rig", "caps": {}, "machine": {}})
+        import time
+
+        time.sleep(0.1)
+        r = client.get("/api/edges/no-such-edge/admin/status")
+        assert r.status_code == 404
+        ws.close()
+
+
+def test_admin_proxy_forwards_internal_path(client):
+    """the roundtrip contract: admin http -> tunnel -> edge answers. a fake
+    EdgeConnection sits in the registry and echoes the recorded tunnel call —
+    asserts the path is rewritten to /internal/* (the edge grants
+    tunnel-originated internal traffic its child credential, so the path
+    shape IS the security boundary) and body/status flow back verbatim."""
+
+    calls: list[tuple] = []
+
+    class FakeEdge(el.EdgeConnection):
+        def __init__(self):
+            super().__init__(ws=None, name="rig")
+
+        async def request(self, method, path, body, headers):
+            calls.append((method, path, body))
+            rid, q = await super().request(method, path, body, headers)
+            self.meta[rid] = {"status": 200, "headers": {"content-type": "application/json"}}
+            await q.put(("chunk", b'{"mode":"full","up":true}'))
+            await q.put(("end", b""))
+            return rid, q
+
+        async def send_json(self, payload):
+            pass
+
+    edge = FakeEdge()
+    el.registry.register(edge)
+    try:
+        r = client.get("/api/edges/rig/admin/status")
+        assert r.status_code == 200
+        assert r.json()["mode"] == "full"
+        assert calls == [("GET", "/internal/admin/status", b"")]
+
+        r2 = client.put(
+            "/api/edges/admin/config",
+            json={"llm_ctx": 8192},
+            headers={"content-type": "application/json"},
+        )
+        assert r2.status_code == 200
+        assert calls[1][0] == "PUT"
+        assert calls[1][1] == "/internal/admin/config"
+        assert b"8192" in calls[1][2]
+    finally:
+        el.registry._edges.clear()

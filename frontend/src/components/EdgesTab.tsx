@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, errMsg, type EdgeDeviceView } from "../lib/api";
+import ClientCard from "./ClientCard";
 import { Btn, Card, Chip, SectionTitle, Spinner } from "./ui";
 
 type LiveEdge = {
@@ -142,11 +143,18 @@ export default function EdgesTab() {
   // carry it in the hello), never by the self-declared display name.
   const knownIds = new Set(rows.map((r) => r.edgeId));
   const unpairedLive = (live.data ?? []).filter((e) => !e.edge_id || !knownIds.has(e.edge_id));
+  // every connected edge is a managed client — the tunnel name addresses
+  // its /internal/admin surface through the backend's admin proxy
+  const liveEdges = live.data ?? [];
 
   return (
     <div className="space-y-4">
       <SectionTitle>{t("edges.title")}</SectionTitle>
       <p className="text-sm text-muted">{t("edges.hint")}</p>
+
+      {liveEdges.map((e) => (
+        <ClientCard key={e.name} name={e.name} />
+      ))}
 
       <Card>
         <div className="mb-3 flex items-center justify-between">

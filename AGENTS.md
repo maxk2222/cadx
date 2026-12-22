@@ -138,8 +138,12 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   Reverse view `/api/edge/v1/*` uses server-token auth — edge tokens are
   tunnel credentials and never pass as consumer credentials (separation).
   The admin management view `/api/edges/{name}/admin/*` rides the same
-  tunnel to the edge's `/internal/*` surface, gated by `require_admin`
-  (session auth — the UI never holds a tunnel credential).
+  tunnel to the edge's `/internal/admin/*` surface, gated by
+  `require_admin` (session auth — the UI never holds a tunnel
+  credential). It backs the Clients UI (`ClientCard.tsx` inside
+  `EdgesTab.tsx`): status/residents, config GET/PUT, runtime
+  start/stop/restart, llm+gen log tails, repo downloads and the merged
+  model catalog all proxy through it; `api.edgeAdmin*` in `lib/api.ts`.
   Auto-integration (`_maybe_auto_integrate`): the first approved edge's
   connect wires untouched-factory runtime config (`mesh_base_url`→tunnel,
   llm flip only when mesh IS the edge tunnel) — never over operator
