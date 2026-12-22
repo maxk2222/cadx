@@ -10,6 +10,7 @@ their next pull (the bump is intended, not a side effect). Linkage columns
 
 Usage:  python -m kiara.guides.backfill [--guide guide-...] [--dry-run]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -73,7 +74,7 @@ def _patch_document(
     def migrate_url(value: Any) -> Any:
         if isinstance(value, str) and value.startswith(f"{LEGACY_PREFIX}{guide_id}/"):
             stats["urls_migrated"] += 1
-            return SYNC_PREFIX + value[len(LEGACY_PREFIX):]
+            return SYNC_PREFIX + value[len(LEGACY_PREFIX) :]
         return value
 
     for step in doc.get("steps", []) or []:
@@ -101,9 +102,7 @@ def backfill_guide(guide_id: str, *, dry_run: bool = False) -> dict[str, Any]:
     if doc is None:
         return {"guide_id": guide_id, "status": "not-found"}
 
-    artifact_path = (
-        guide_dir(guide_id) / "output" / "ar_guide_generation" / "unity_guide.json"
-    )
+    artifact_path = guide_dir(guide_id) / "output" / "ar_guide_generation" / "unity_guide.json"
     artifact: dict[str, Any] = {}
     if artifact_path.is_file():
         try:
@@ -151,7 +150,10 @@ def backfill_guide(guide_id: str, *, dry_run: bool = False) -> dict[str, Any]:
                 guide_id=guide_id, part_id=pid, glb_path=cad_dir / obj_filename, display_name=stem
             )
             if record is not None:
-                assets_by_filename[obj_filename] = (str(record["assetId"]), str(record["currentHash"]))
+                assets_by_filename[obj_filename] = (
+                    str(record["assetId"]),
+                    str(record["currentHash"]),
+                )
 
     stats = _patch_document(doc, guide_id=guide_id, assets_by_filename=assets_by_filename)
     changed = bool(stats["objects_assetized"] or stats["urls_migrated"] or stats["arrows_fixed"])
@@ -186,7 +188,9 @@ def run(*, only_guide_id: str | None = None, dry_run: bool = False) -> list[dict
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Backfill pipeline store assets for published guides.")
+    parser = argparse.ArgumentParser(
+        description="Backfill pipeline store assets for published guides."
+    )
     parser.add_argument("--guide", default=None, help="only this guide_id")
     parser.add_argument("--dry-run", action="store_true", help="report without writing")
     args = parser.parse_args()

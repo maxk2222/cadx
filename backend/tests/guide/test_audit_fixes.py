@@ -1909,7 +1909,9 @@ def _assembly_with(pipe_pos=(0.0, 0.0, 0.0)) -> AssemblyState:
     return asm
 
 
-def _verdict_state(tmp_path: Path, iteration: int, score: float, findings, missions=None) -> GuideState:
+def _verdict_state(
+    tmp_path: Path, iteration: int, score: float, findings, missions=None
+) -> GuideState:
     state = GuideState(output_dir=str(tmp_path))
     state.missions_done = missions or ["doc", "steps", "parts", "assembly", "review", "annotate"]
     state.review.iteration = iteration
@@ -2067,9 +2069,7 @@ def test_write_review_report_geometry_ok_is_audit_not_agent(tmp_path: Path) -> N
         "score": 4,
         "geometry_ok": False,  # agent claims broken — the audit disagrees
         "visual_comparison": "manual fig p1 vs render: pipes run vertically in both, consistent layout confirmed per branch",
-        "findings": [
-            {"severity": "blocker", "mission": "assembly", "text": "claimed inversion"}
-        ],
+        "findings": [{"severity": "blocker", "mission": "assembly", "text": "claimed inversion"}],
     }
     with patch("kiara.guide.review_tools._audit_evidence", return_value=(True, [])):
         res = asyncio.run(write_review_report(sess, args))

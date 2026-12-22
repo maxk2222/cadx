@@ -81,17 +81,15 @@ async def register_device(
         pending_count = int(
             (
                 await db.execute(
-                    select(func.count()).select_from(SyncDevice).where(
-                        SyncDevice.status == "pending"
-                    )
+                    select(func.count())
+                    .select_from(SyncDevice)
+                    .where(SyncDevice.status == "pending")
                 )
             ).scalar_one()
         )
         if pending_count >= MAX_PENDING_DEVICES:
             return None, "pending_cap"
-        row = SyncDevice(
-            device_id=device_id, name=name, token_hash=token_hash, status="pending"
-        )
+        row = SyncDevice(device_id=device_id, name=name, token_hash=token_hash, status="pending")
         db.add(row)
     else:
         if row.token_hash != token_hash:
@@ -135,9 +133,7 @@ async def list_devices(db: AsyncSession) -> list[SyncDevice]:
     return list(rows.all())
 
 
-async def decide_device(
-    db: AsyncSession, *, device_id: str, decision: str
-) -> SyncDevice | None:
+async def decide_device(db: AsyncSession, *, device_id: str, decision: str) -> SyncDevice | None:
     """approve/reject/re-pend a device. Revocation is approve→reject or delete."""
     if decision not in VALID_DEVICE_STATUSES:
         raise ValueError(f"unknown decision {decision!r}")

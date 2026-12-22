@@ -14,6 +14,7 @@ Covers the contract the headset depends on:
 - pipeline assets never clobber foreign (user) store records;
 - the new sync-surface ar_assets route serves the published files.
 """
+
 from __future__ import annotations
 
 import json
@@ -222,7 +223,10 @@ def test_hydration_roundtrip_reconstructs_location(tmp_path):
     hydrate_missing_model_paths(doc)
     rehydrated = _cad_objects(doc)[0]
     assert rehydrated["modelLocation"], "hydration reconstructed nothing"
-    assert "store" in rehydrated["modelLocation"] or rehydrated["assetId"] in rehydrated["modelLocation"]
+    assert (
+        "store" in rehydrated["modelLocation"]
+        or rehydrated["assetId"] in rehydrated["modelLocation"]
+    )
 
 
 def test_pipeline_asset_never_clobbers_user_record(tmp_path):
@@ -376,6 +380,8 @@ def test_legacy_document_without_assetid_still_syncs(tmp_path):
     # hydration must not invent assetIds for unknown meshes — but it MAY rewrite
     # locations for known ones; here nothing is in the store under these names
     assert all(not o.get("assetId") for o in cad)
+
+
 # ── Phase 5: the orphan reaper ────────────────────────────────────────────────────────────────
 
 

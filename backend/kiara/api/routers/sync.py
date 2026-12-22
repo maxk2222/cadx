@@ -113,12 +113,10 @@ async def pair_device(body: PairRequest, db: AsyncSession = Depends(get_session)
 
 
 @router.get("/pair/{device_id}/status", response_model=PairStatusResponse)
-async def pair_status(
-    device_id: str, request: Request, db: AsyncSession = Depends(get_session)
-):
+async def pair_status(device_id: str, request: Request, db: AsyncSession = Depends(get_session)):
     """The device's own status, self-authed by its token in the bearer header."""
     auth = request.headers.get("authorization", "").strip()
-    token = auth[len("Bearer "):].strip() if auth.startswith("Bearer ") else ""
+    token = auth[len("Bearer ") :].strip() if auth.startswith("Bearer ") else ""
     result = await sync_devices.device_status(db, device_id=device_id, token=token)
     if result is None:
         raise HTTPException(404, "not found")

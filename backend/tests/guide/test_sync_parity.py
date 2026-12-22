@@ -501,7 +501,9 @@ def test_guide_schema_emission(tmp_path):
     new_objs = [o for o in s1_cad if o.get("isNew") and not o.get("isHeroPreview")]
     assert [o["instanceId"] for o in new_objs] == ["pipe_a#1"]
     assert new_objs[0]["color"] == "#FFD700" and new_objs[0]["opacity"] == 0.85
-    assert new_objs[0]["modelLocation"].endswith("/api/sync/ar_assets/guide-x/cad_models/pipe_a.glb")
+    assert new_objs[0]["modelLocation"].endswith(
+        "/api/sync/ar_assets/guide-x/cad_models/pipe_a.glb"
+    )
     assert new_objs[0]["sourceUnits"] == "m"
     assert new_objs[0]["poseOrigin"] == "web" and new_objs[0]["localOverride"] is False
 

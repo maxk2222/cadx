@@ -394,11 +394,7 @@ def _resolve_context_ref(s: GuideToolSession, name: str, n: str) -> object:
         rid = _pick_resolution(s, name, hits, [])
         if rid:
             return rid
-    pids = {
-        p
-        for c in ctx_toks
-        if (p := _exact_lookup(s, c))
-    }
+    pids = {p for c in ctx_toks if (p := _exact_lookup(s, c))}
     if len(pids) > 1:
         _record_ambiguous(s, name, pids)
         return None

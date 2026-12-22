@@ -34,7 +34,9 @@ def upgrade() -> None:
         )
         """
     )
-    op.execute("CREATE UNIQUE INDEX IF NOT EXISTS ix_syncdevice_device_id ON syncdevice (device_id)")
+    op.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS ix_syncdevice_device_id ON syncdevice (device_id)"
+    )
 
 
 def downgrade() -> None:

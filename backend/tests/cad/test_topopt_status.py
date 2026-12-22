@@ -1009,9 +1009,7 @@ def test_export_verification_stops_between_realizations(
     # serial path there (the count expectation then fails deterministically).
     # run_fem_domain is mocked below, so no native code executes either way;
     # what is under test is the pipeline's control flow around it.
-    monkeypatch.setattr(
-        "kiara.cad.native.native_enabled", lambda _kind="geom": parallel
-    )
+    monkeypatch.setattr("kiara.cad.native.native_enabled", lambda _kind="geom": parallel)
     monkeypatch.setattr("kiara.cad.fem.analyze.run_fem_domain", run_fem_domain)
     info = _verify_export_structure(
         candidate_mesh=candidate,

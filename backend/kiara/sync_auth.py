@@ -124,7 +124,7 @@ approved_device_cache = _ApprovedDeviceCache()
 
 def _bearer_token(headers: dict[bytes, bytes]) -> str:
     auth = headers.get(b"authorization", b"").decode("latin-1").strip()
-    return auth[len("Bearer "):].strip() if auth.startswith("Bearer ") else ""
+    return auth[len("Bearer ") :].strip() if auth.startswith("Bearer ") else ""
 
 
 class SyncAuthMiddleware:

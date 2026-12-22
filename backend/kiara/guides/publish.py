@@ -183,7 +183,9 @@ def _materialize_cad_models(state: Any, guide_id: str) -> dict[str, str]:
     return name_by_part
 
 
-def _register_pipeline_assets(state: Any, guide_id: str, cad_names: dict[str, str]) -> dict[str, tuple[str, str]]:
+def _register_pipeline_assets(
+    state: Any, guide_id: str, cad_names: dict[str, str]
+) -> dict[str, tuple[str, str]]:
     """AR-sync plan A1: every materialized part mesh becomes a store asset under its
     deterministic uuid5(guide_id, part_id) identity, so the headset's existing store
     machinery (shell spawn, hash-checked incremental download, offline cache) serves

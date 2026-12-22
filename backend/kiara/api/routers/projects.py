@@ -139,9 +139,7 @@ async def list_projects(
         )
         pc = await db.execute(select(func.count()).select_from(Part).where(Part.project_id == p.id))
         vid, status, thumb, gid = await _latest_meta(p.id, db)
-        out.append(
-            _out(p, c.scalar_one(), pc.scalar_one(), vid, status, thumb, gid)
-        )
+        out.append(_out(p, c.scalar_one(), pc.scalar_one(), vid, status, thumb, gid))
     return out
 
 

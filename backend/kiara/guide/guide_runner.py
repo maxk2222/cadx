@@ -762,9 +762,7 @@ def _review_verdict(
         return "fail", ""
     # remember this round — idempotent per iteration so a crash/resume
     # re-verdict does not duplicate the memory
-    state.repair_history = [
-        e for e in state.repair_history if e.iteration != rep.iteration
-    ] + [
+    state.repair_history = [e for e in state.repair_history if e.iteration != rep.iteration] + [
         RepairRound(
             iteration=rep.iteration,
             fingerprint=fp_now,
