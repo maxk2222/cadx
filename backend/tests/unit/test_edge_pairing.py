@@ -110,7 +110,9 @@ def test_status_self_authed_wrong_token_invisible(client):
     assert r.status_code == 404
     r = client.get(f"/api/edges/pair/{eid}/status")
     assert r.status_code == 404
-    r = client.get(f"/api/edges/pair/{eid}/status", headers={"authorization": f"Bearer {'tok' * 8}"})
+    r = client.get(
+        f"/api/edges/pair/{eid}/status", headers={"authorization": f"Bearer {'tok' * 8}"}
+    )
     assert r.status_code == 200
     assert r.json()["status"] == "pending"
 
@@ -158,7 +160,9 @@ def test_approved_edge_token_connects_and_binds(client):
 
     asyncio.run(_approve(eid))
     with client.websocket_connect(f"/api/sidecar/link?token={token}") as ws:
-        ws.send_json({"type": "hello", "name": "rig", "caps": {"llm": True}, "machine": {"device": "cuda"}})
+        ws.send_json(
+            {"type": "hello", "name": "rig", "caps": {"llm": True}, "machine": {"device": "cuda"}}
+        )
         # the connection lives — the bound edge_id is on the registry entry
         import time
 
@@ -251,7 +255,7 @@ def test_token_hash_never_leaves_server(client):
 
 def test_auto_integrate_wires_factory_config(client):
     """first approved edge decision with untouched-factory runtime config:
-    mesh_base_url points at the tunnel, llm_backend flips to sidecar."""
+    mesh_base_url points at the tunnel, model_provider flips to client."""
     import asyncio
 
     eid = str(uuid.uuid4())
@@ -268,7 +272,7 @@ def test_auto_integrate_wires_factory_config(client):
     settings = asyncio.run(_go())
     assert settings.mesh_base_url.endswith("/api/edge")
     assert settings.mesh_api_key.get_secret_value()  # provisioned token wired
-    assert settings.llm_backend == "sidecar"
+    assert settings.model_provider == "client"
 
 
 def test_auto_integrate_never_stomps_operator_config(client):
@@ -284,7 +288,9 @@ def test_auto_integrate_never_stomps_operator_config(client):
 
         async with session_scope() as db:
             # operator already configured their own mesh server
-            existing = RuntimeSettings(mesh_base_url="http://gpu-host:8765", mesh_api_key=SecretStr("mine"))
+            existing = RuntimeSettings(
+                mesh_base_url="http://gpu-host:8765", mesh_api_key=SecretStr("mine")
+            )
             await save_runtime_settings(db, existing)
             await edge_devices.decide_edge(db, edge_id=eid, decision="approved")
             await el._maybe_auto_integrate()
@@ -297,4 +303,4 @@ def test_auto_integrate_never_stomps_operator_config(client):
     assert settings.mesh_api_key.get_secret_value() == "mine"
     # llm was ALSO already-configured-looking? no — but mesh was, and the
     # llm flip depends on mesh pointing at the tunnel, which it does not
-    assert settings.llm_backend == "external"
+    assert settings.model_provider == "external"

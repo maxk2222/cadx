@@ -102,9 +102,9 @@ async def register_edge(
         pending_count = int(
             (
                 await db.execute(
-                    select(func.count()).select_from(EdgeDevice).where(
-                        EdgeDevice.status == "pending"
-                    )
+                    select(func.count())
+                    .select_from(EdgeDevice)
+                    .where(EdgeDevice.status == "pending")
                 )
             ).scalar_one()
         )
@@ -154,7 +154,7 @@ async def edge_by_token(db: AsyncSession, token: str) -> EdgeDevice | None:
     token = (token or "").strip()
     if len(token) < 16:
         return None
-    row = (
+    return (
         await db.execute(
             select(EdgeDevice).where(
                 EdgeDevice.token_hash == hash_edge_token(token),
@@ -162,7 +162,6 @@ async def edge_by_token(db: AsyncSession, token: str) -> EdgeDevice | None:
             )
         )
     ).scalar_one_or_none()
-    return row
 
 
 async def any_approved_edge(db: AsyncSession) -> bool:
@@ -171,9 +170,7 @@ async def any_approved_edge(db: AsyncSession) -> bool:
     count = int(
         (
             await db.execute(
-                select(func.count()).select_from(EdgeDevice).where(
-                    EdgeDevice.status == "approved"
-                )
+                select(func.count()).select_from(EdgeDevice).where(EdgeDevice.status == "approved")
             )
         ).scalar_one()
     )
@@ -185,9 +182,7 @@ async def list_edges(db: AsyncSession) -> list[EdgeDevice]:
     return list(rows.all())
 
 
-async def decide_edge(
-    db: AsyncSession, *, edge_id: str, decision: str
-) -> EdgeDevice | None:
+async def decide_edge(db: AsyncSession, *, edge_id: str, decision: str) -> EdgeDevice | None:
     """approve/reject/re-pend an edge. Revocation is approve→reject or delete."""
     if decision not in VALID_EDGE_STATUSES:
         raise ValueError(f"unknown decision {decision!r}")

@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, create_model
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, create_model, field_validator
 
 from kiara.db.models import (
     ArtifactKind,
@@ -99,13 +99,22 @@ class RunOptions(BaseModel):
     max_iterations: int | None = Field(default=None, ge=1, le=200)
     max_repairs: int | None = Field(default=None, ge=0, le=200)
     pass_score: int | None = Field(default=None, ge=0, le=100)
-    # provider backend overrides (None -> project settings -> runtime default)
-    llm_backend: Literal["external", "sidecar"] | None = None
-    mesh_backend: Literal["sidecar", "tripo"] | None = None
-    image_backend: Literal["sidecar", "openai"] | None = None
+    # provider backend overrides (None -> project settings -> runtime
+    # default). "client" = the paired kiara-edge client; legacy "sidecar"
+    # payloads stay valid through the field alias/validator
+    model_provider: Literal["external", "client"] | None = Field(
+        default=None, validation_alias=AliasChoices("model_provider", "llm_backend")
+    )
+    mesh_backend: Literal["client", "tripo"] | None = None
+    image_backend: Literal["client", "openai"] | None = None
     mesh_model: str | None = Field(default=None, max_length=80)
     image_model: str | None = Field(default=None, max_length=80)
     image_edit_model: str | None = Field(default=None, max_length=80)
+
+    @field_validator("model_provider", "mesh_backend", "image_backend", mode="before")
+    @classmethod
+    def _migrate_sidecar_value(cls, value):
+        return "client" if value == "sidecar" else value
 
 
 class PartCreate(BaseModel):

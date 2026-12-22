@@ -135,15 +135,15 @@ async def llm_models(db: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     capability is not reported there, so `vision` stays False). sidecar:
     GET {mesh_base_url}/v1/models filtered to kind=="llm"."""
     settings = await load_runtime_settings(db)
-    backend = settings.llm_backend
+    backend = settings.model_provider
     try:
-        if backend == "sidecar":
+        if backend == "client":
             base = settings.mesh_base_url.strip().rstrip("/")
             if not base:
                 return {
                     "backend": backend,
                     "models": [],
-                    "error": "local sidecar not configured",
+                    "error": "local client not configured",
                 }
             mesh_headers = {}
             mesh_key = settings.mesh_api_key.get_secret_value()
@@ -207,7 +207,7 @@ async def mesh_config(db: AsyncSession = Depends(get_session)) -> dict[str, Any]
     GUI must not hold the mesh bearer key)."""
     target = _mesh_config_target(await load_runtime_settings(db))
     if target is None:
-        return {"config": {}, "error": "local sidecar not configured"}
+        return {"config": {}, "error": "local client not configured"}
     url, headers = target
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
@@ -226,7 +226,7 @@ async def mesh_config_update(
     sidecar validates itself (unknown keys → 422 passthrough)."""
     target = _mesh_config_target(await load_runtime_settings(db))
     if target is None:
-        return {"config": {}, "error": "local sidecar not configured"}
+        return {"config": {}, "error": "local client not configured"}
     url, headers = target
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:

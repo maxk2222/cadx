@@ -129,7 +129,7 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   (self-authed); admin surface `GET/POST/DELETE /api/edges/devices*` sits on
   endpoint-level `require_admin` because the edge_link router carries
   per-endpoint auth (websockets can't ride browser sessions). The websocket
-  `/api/sidecar/link` accepts approved per-edge tokens (cryptographically
+  `/api/edge/link` (legacy alias `/api/sidecar/link`) accepts approved per-edge tokens (cryptographically
   bound to the device row via the hello) OR the deployment credential
   (env `KIARA_EDGE_TOKEN` else auto-generated+persisted `edge_link_token`
   AppSetting — the unbound bootstrap path); with neither any approved edge
@@ -137,6 +137,9 @@ Documentation index: `docs/README.md`; human-facing dev guide: `CONTRIBUTING.md`
   read as pairing-unavailable, never as stricter-than-pre-pairing lockout.
   Reverse view `/api/edge/v1/*` uses server-token auth — edge tokens are
   tunnel credentials and never pass as consumer credentials (separation).
+  The admin management view `/api/edges/{name}/admin/*` rides the same
+  tunnel to the edge's `/internal/*` surface, gated by `require_admin`
+  (session auth — the UI never holds a tunnel credential).
   Auto-integration (`_maybe_auto_integrate`): the first approved edge's
   connect wires untouched-factory runtime config (`mesh_base_url`→tunnel,
   llm flip only when mesh IS the edge tunnel) — never over operator

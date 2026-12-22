@@ -45,32 +45,32 @@ def test_make_llm_external_gets_no_slot() -> None:
     assert client._io_slot is None
 
 
-def test_make_llm_sidecar_gets_shared_slot() -> None:
+def test_make_llm_client_gets_shared_slot() -> None:
     async def run() -> None:
-        c1 = make_llm(_runtime(), backend="sidecar")
-        c2 = make_llm(_runtime(), backend="sidecar")
+        c1 = make_llm(_runtime(), backend="client")
+        c2 = make_llm(_runtime(), backend="client")
         assert c1._io_slot is c2._io_slot
         assert c1._io_slot is local_llm_slot()
 
     asyncio.run(run())
 
 
-def test_make_mesh_sidecar_slotted_tripo_not() -> None:
+def test_make_mesh_client_slotted_tripo_not() -> None:
     async def run() -> None:
-        sidecar = make_mesh_client(runtime_settings=_runtime(), backend="sidecar")
+        client = make_mesh_client(runtime_settings=_runtime(), backend="client")
         tripo = make_mesh_client(runtime_settings=_runtime(), backend="tripo")
-        assert sidecar is not None and sidecar._io_slot is not None
+        assert client is not None and client._io_slot is not None
         assert tripo is not None and getattr(tripo, "_io_slot", None) is None
 
     asyncio.run(run())
 
 
-def test_make_image_sidecar_slotted_openai_not() -> None:
+def test_make_image_client_slotted_openai_not() -> None:
     async def run() -> None:
         rt = _runtime()
-        sidecar = make_image_client(runtime_settings=rt, backend="sidecar")
+        client = make_image_client(runtime_settings=rt, backend="client")
         cloud = make_image_client(runtime_settings=rt, backend="openai")
-        assert sidecar is not None and sidecar._io_slot is not None
+        assert client is not None and client._io_slot is not None
         assert cloud is not None and getattr(cloud, "_io_slot", None) is None
 
     asyncio.run(run())

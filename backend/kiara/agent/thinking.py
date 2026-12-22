@@ -99,25 +99,25 @@ def thinking_on(ctx: AgentCtx, step: str) -> bool:
     return True
 
 
-# sidecar (llama.cpp --jinja / Qwen3) verified template contract:
+# client (llama.cpp --jinja / Qwen3) verified template contract:
 # enable_thinking is the hard toggle, reasoning_effort bounds the think
 # length (enum low/medium/xhigh on Qwen3.8 — never bare "high")
-_SIDECAR_EFFORT = {"on": "low", "medium": "medium", "high": "xhigh"}
+_CLIENT_EFFORT = {"on": "low", "medium": "medium", "high": "xhigh"}
 
 
 def _dialect_default(ctx: AgentCtx, which: str) -> dict[str, Any] | None:
     """Built-in provider dialect when the configured body is empty.
 
-    Only the sidecar backend has a verified contract — llama.cpp honours
+    Only the client backend has a verified contract — llama.cpp honours
     ``chat_template_kwargs.enable_thinking`` and ``reasoning_effort``.
     External providers keep the empty-body contract (provider default)
     rather than emitting keys they might reject.
     """
-    if ctx.runtime_settings.llm_backend != "sidecar":
+    if ctx.runtime_settings.model_provider != "client":
         return None
     if which == "off":
         return {"chat_template_kwargs": {"enable_thinking": False}}
-    effort = _SIDECAR_EFFORT[which]
+    effort = _CLIENT_EFFORT[which]
     return {
         "reasoning_effort": effort,
         "chat_template_kwargs": {"reasoning_effort": effort},

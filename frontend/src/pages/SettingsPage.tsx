@@ -502,9 +502,9 @@ export default function SettingsPage() {
     }
     // backend selectors need a concrete value even when an older backend
     // payload omits the keys entirely
-    out.llm_backend ??= "external";
-    out.mesh_backend ??= "sidecar";
-    out.image_backend ??= "sidecar";
+    out.model_provider ??= "external";
+    out.mesh_backend ??= "client";
+    out.image_backend ??= "client";
     setForm(out);
     setInitial(out);
   }, [settings.data, form]);
@@ -698,12 +698,12 @@ export default function SettingsPage() {
   const tp = testProvider.data;
 
   // backend selectors — missing keys (old backend payload) default sanely
-  const llmBackend = form.llm_backend || "external";
-  const meshBackend = form.mesh_backend || "sidecar";
-  const imageBackend = form.image_backend || "sidecar";
+  const llmBackend = form.model_provider || "external";
+  const meshBackend = form.mesh_backend || "client";
+  const imageBackend = form.image_backend || "client";
   const llmBackendText =
-    llmBackend === "sidecar"
-      ? `sidecar · ${urlHost(s.mesh_base_url) || "mesh server"}`
+    llmBackend === "client"
+      ? `client · ${urlHost(s.mesh_base_url) || "client"}`
       : `external · ${urlHost(s.llm_base_url) || "no base url"}`;
   const pickedVision = sidecarLlm.find((m) => m.id === form.llm_model_vision);
 
@@ -911,7 +911,7 @@ export default function SettingsPage() {
               : `${t("st.offline")} · ${llmBackendText}`,
           lp?.ok ? "ok" : llmHealth.isPending ? "idle" : "bad",
           lp?.error ??
-            (llmBackend === "sidecar" || s.llm_api_key_set
+            (llmBackend === "client" || s.llm_api_key_set
               ? undefined
               : t("st.no_api_key")),
         )}
@@ -983,17 +983,17 @@ export default function SettingsPage() {
       {tab === "provider" && (
       <Card className="p-4">
         <SectionTitle>{t("provider_title")}</SectionTitle>
-        {/* backend selector — external OpenAI-compatible API or the local sidecar */}
+        {/* backend selector — external OpenAI-compatible API or the paired client */}
         <div className="mb-4 flex gap-1 rounded-lg border border-edge bg-panel/80 p-1">
           {(
             [
               ["external", t("backend_external")],
-              ["sidecar", t("backend_sidecar")],
+              ["client", t("backend_client")],
             ] as const
           ).map(([v, l]) => (
             <button
               key={v}
-              onClick={() => set("llm_backend", v)}
+              onClick={() => set("model_provider", v)}
               className={`flex-1 rounded-md px-3 py-1.5 text-sm transition-colors ${
                 llmBackend === v
                   ? "bg-edge2 font-medium text-fg"
@@ -1064,9 +1064,9 @@ export default function SettingsPage() {
                 hint: t("f.llm_model_code_h"),
               })}
               {sidecarModelField({
-                key: "llm_sidecar_model",
-                label: t("f.llm_sidecar_model"),
-                hint: t("f.llm_sidecar_model_h"),
+                key: "llm_client_model",
+                label: t("f.llm_client_model"),
+                hint: t("f.llm_client_model_h"),
                 empty: t("per_role"),
               })}
             </div>
@@ -1309,7 +1309,7 @@ export default function SettingsPage() {
           key: "mesh_backend",
           label: t("f.mesh_backend"),
           options: [
-            ["sidecar", "Local sidecar"],
+            ["client", t("backend_client")],
             ["tripo", "Tripo3D API"],
           ],
         })}
@@ -1437,7 +1437,7 @@ export default function SettingsPage() {
         )}
       </Card>
 
-      {meshBackend === "sidecar" && <SidecarQueueCard />}
+      {meshBackend === "client" && <SidecarQueueCard />}
 
       <Card className="p-4">
         <div className="mb-3 flex items-center justify-between">
@@ -1469,7 +1469,7 @@ export default function SettingsPage() {
           key: "image_backend",
           label: t("f.image_backend"),
           options: [
-            ["sidecar", "Local sidecar"],
+            ["client", t("backend_client")],
             ["openai", "OpenAI API"],
           ],
         })}

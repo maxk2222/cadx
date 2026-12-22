@@ -592,9 +592,9 @@ def make_mesh_client(
 ) -> MeshPort | None:
     """Build the mesh client from an explicit DB-backed runtime snapshot.
 
-    ``backend`` overrides ``settings.mesh_backend``: ``"sidecar"`` talks to
-    the local mesh-server (mesh_base_url required, else None), ``"tripo"``
-    to the Tripo3D cloud API (tripo_api_key/base/model — no sidecar needed)."""
+    ``backend`` overrides ``settings.mesh_backend``: ``"client"`` talks to
+    the paired edge client (mesh_base_url required, else None), ``"tripo"``
+    to the Tripo3D cloud API (tripo_api_key/base/model — no client needed)."""
     settings = runtime_settings or RuntimeSettings()
     if fake:
         return FakeMeshClient()

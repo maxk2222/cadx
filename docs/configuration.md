@@ -29,8 +29,8 @@ from the `KIARA_SETTINGS_KEY` env var or an auto-generated
 
 | Setting | Default | Notes |
 |---------|---------|-------|
-| `llm_backend` | `external` | `external` = `llm_base_url` provider; `sidecar` = the OpenAI-compatible endpoint on the local mesh-server (`mesh_base_url`; loopback binds need no credentials, non-loopback sidecars enforce the `MESH_API_KEY` bearer) |
-| `llm_sidecar_model` | `""` | single local model for both roles when `llm_backend=sidecar`; empty = `llm_model_*` names apply there too (unknown ids fall back to `auto`) |
+| `model_provider` | `external` | `external` = `llm_base_url` provider; `client` = the OpenAI-compatible endpoint on the paired kiara-edge client (`mesh_base_url`; loopback binds need no credentials, non-loopback clients enforce the `MESH_API_KEY` bearer). Stored `llm_backend`/`sidecar` values migrate on read |
+| `llm_client_model` | `""` | single local model for both roles when `model_provider=client`; empty = `llm_model_*` names apply there too (unknown ids fall back to `auto`) |
 | `llm_base_url` | `https://api.openai.com/v1` | any OpenAI-compatible endpoint |
 | `llm_api_key` | — | write-only in the UI; never logged or returned by the API |
 | `llm_model_vision` | `gpt-4o` | needs image input for intake/critique |
@@ -237,8 +237,8 @@ TopOpt toggles `fem`, `fem_note`, `fem_material`, `fem_voxel_mm`, `topopt`,
 `topopt_volfrac`, `topopt_iterations`.
 
 Provider backends and models can also be overridden per project and per run
-(RunOptions / OptionsPanel): `llm_backend` (`external`/`sidecar`),
-`mesh_backend` (`sidecar`/`tripo`), `image_backend` (`sidecar`/`openai`),
+(RunOptions / OptionsPanel): `model_provider` (`external`/`client`),
+`mesh_backend` (`client`/`tripo`), `image_backend` (`client`/`openai`),
 `mesh_model`, `image_model`, `image_edit_model`. Merge order is unchanged:
 version options win over project settings, which win over runtime defaults.
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic import AliasChoices, BaseModel, Field, SecretStr, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kiara.db.models import AppSetting
@@ -28,12 +28,18 @@ class RuntimeSettings(BaseModel):
     llm_base_url: str = "https://api.openai.com/v1"
     llm_api_key: SecretStr = SecretStr("")
     # provider routing: "external" = llm_base_url provider (OpenAI-compatible
-    # cloud/self-hosted), "sidecar" = the OpenAI-compatible endpoint on the
-    # local mesh-server sidecar (mesh_base_url, no auth)
-    llm_backend: Literal["external", "sidecar"] = "external"
-    # optional single local model for both roles when llm_backend="sidecar"
+    # cloud/self-hosted), "client" = a paired kiara-edge client hosting the
+    # OpenAI-compatible local endpoint (mesh_base_url / the edge tunnel)
+    model_provider: Literal["external", "client"] = Field(
+        default="external",
+        validation_alias=AliasChoices("model_provider", "llm_backend"),
+    )
+    # optional single local model for both roles when model_provider="client"
     # ("" = llm_model_vision/llm_model_code apply there too)
-    llm_sidecar_model: str = ""
+    llm_client_model: str = Field(
+        default="",
+        validation_alias=AliasChoices("llm_client_model", "llm_sidecar_model"),
+    )
     llm_model_vision: str = "gpt-4o"
     llm_model_code: str = "gpt-4o"
     llm_json_mode: Literal["json_object", "json_schema", "none"] = "json_object"
@@ -295,11 +301,12 @@ class RuntimeSettings(BaseModel):
     # Authorization: Bearer); seeded from MESH_API_KEY env on first boot
     mesh_api_key: SecretStr = SecretStr("")
     mesh_model: str = "auto"
-    # provider routing: "sidecar" = local mesh-server, "tripo" = Tripo3D cloud
-    mesh_backend: Literal["sidecar", "tripo"] = "sidecar"
-    # provider routing: "sidecar" = local mesh-server, "openai" = OpenAI-
+    # provider routing: "client" = the paired kiara-edge client (local
+    # mesh/image generation over mesh_base_url), "tripo" = Tripo3D cloud
+    mesh_backend: Literal["client", "tripo"] = "client"
+    # provider routing: "client" = the paired client, "openai" = OpenAI-
     # compatible images API (image_api_base falls back to llm_base_url)
-    image_backend: Literal["sidecar", "openai"] = "sidecar"
+    image_backend: Literal["client", "openai"] = "client"
     tripo_api_key: SecretStr = SecretStr("")
     tripo_api_base: str = "https://api.tripo3d.ai/v2/openapi"
     tripo_model: str = "v2.5-20250123"
@@ -372,6 +379,12 @@ class RuntimeSettings(BaseModel):
     @classmethod
     def _decrypt_secrets(cls, value: Any) -> Any:
         return decrypt_stored(value)
+
+    @field_validator("model_provider", "mesh_backend", "image_backend", mode="before")
+    @classmethod
+    def _migrate_sidecar_value(cls, value: Any) -> Any:
+        # pre-consolidation rows carry the old lane name for the same unit
+        return "client" if value == "sidecar" else value
 
     @field_validator(
         "llm_extra_body",

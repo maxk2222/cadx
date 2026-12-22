@@ -658,7 +658,7 @@ async def run_agent_job(ctx: dict[str, Any], payload: dict[str, Any]) -> dict[st
         job_runtime = _job_runtime(runtime_settings, merged)
         llm = _make_llm(
             job_runtime,
-            backend=merged.llm_backend,
+            backend=merged.model_provider,
             caps=await load_caps_session(),
             caps_cb=record_caps_session,
             should_abort=check_cancel,
@@ -898,7 +898,7 @@ async def run_guide_job(ctx: dict[str, Any], payload: dict[str, Any]) -> dict[st
         job_runtime = _job_runtime(runtime_settings, merged)
         llm = _make_llm(
             job_runtime,
-            backend=merged.llm_backend,
+            backend=merged.model_provider,
             caps=await load_caps_session(),
             caps_cb=record_caps_session,
             should_abort=check_cancel,
@@ -1650,7 +1650,7 @@ async def _try_optimize_session(
     job_runtime = _job_runtime(runtime_settings, settings)
     llm = _make_llm(
         job_runtime,
-        backend=settings.llm_backend,
+        backend=settings.model_provider,
         caps=await load_caps_session(),
         caps_cb=record_caps_session,
         should_abort=check_cancel,
@@ -3261,7 +3261,7 @@ def _job_runtime(runtime: RuntimeSettings, merged: ProjectSettings) -> RuntimeSe
     ``ctx.runtime_settings.*``."""
     updates: dict[str, Any] = {}
     for key in (
-        "llm_backend",
+        "model_provider",
         "mesh_backend",
         "image_backend",
         "mesh_model",

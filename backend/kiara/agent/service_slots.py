@@ -3,7 +3,7 @@
 Every external-service call (LLM, mesh gen, image gen) runs inside an
 agent-queue job. The queue's ``max_jobs`` bounds how many jobs run at once,
 not how many are inside a *local-resource* call simultaneously: a local
-sidecar (mesh-server LLM / mesh gen / image gen) shares one GPU, so
+client (edge LLM / mesh gen / image gen) shares one GPU, so
 unbounded fan-out just thrashes it.
 
 Cloud providers are remote I/O — their calls must never queue behind a

@@ -540,8 +540,8 @@ def make_image_client(
 ) -> ImagePort | None:
     """Build the image client for the configured backend.
 
-    ``backend`` overrides ``settings.image_backend``: ``"sidecar"`` talks to
-    the local mesh-server (mesh_base_url), ``"openai"`` to an
+    ``backend`` overrides ``settings.image_backend``: ``"client"`` talks to
+    the paired edge client (mesh_base_url), ``"openai"`` to an
     OpenAI-compatible images API (image_api_base/key fall back to the llm_*
     provider)."""
     settings = runtime_settings or RuntimeSettings()

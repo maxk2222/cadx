@@ -38,7 +38,7 @@ export function optionsCount(o: RunOptions): number {
   if (o.max_iterations != null) n++;
   if (o.max_repairs != null) n++;
   if (o.pass_score != null) n++;
-  if (o.llm_backend) n++;
+  if (o.model_provider) n++;
   if (o.mesh_backend) n++;
   if (o.image_backend) n++;
   if (o.mesh_model) n++;
@@ -83,9 +83,9 @@ export function OptionChips({ options }: { options: RunOptions | null | undefine
           <Wrench className="h-3 w-3" /> {t("opt.fasteners")}
         </Chip>
       )}
-      {options.llm_backend && (
+      {options.model_provider && (
         <Chip tone="blue" title={t("opt.llm_override")}>
-          llm→{options.llm_backend}
+          llm→{options.model_provider}
         </Chip>
       )}
       {options.mesh_backend && (
@@ -211,23 +211,23 @@ export default function OptionsPanel({
   const [open, setOpen] = useState(count > 0);
   const set = (patch: Partial<RunOptions>) => onChange({ ...value, ...patch });
 
-  // sidecar model lists — only fetched when the panel is open and the
-  // corresponding backend override selects the sidecar
-  const sidecarModels = useQuery({
+  // client model lists — only fetched when the panel is open and the
+  // corresponding backend override selects the client
+  const clientModels = useQuery({
     queryKey: ["meshModels"],
     queryFn: api.meshModels,
-    enabled: open && value.mesh_backend === "sidecar",
+    enabled: open && value.mesh_backend === "client",
     staleTime: 30_000,
     retry: false,
   });
   const imageModels = useQuery({
     queryKey: ["imageModels"],
     queryFn: api.imageModels,
-    enabled: open && value.image_backend === "sidecar",
+    enabled: open && value.image_backend === "client",
     staleTime: 30_000,
     retry: false,
   });
-  const meshOpts = (sidecarModels.data ?? []).filter(
+  const meshOpts = (clientModels.data ?? []).filter(
     (m) => m.kind !== "image" && m.kind !== "llm",
   );
   const customMaterial =
@@ -350,20 +350,20 @@ export default function OptionsPanel({
           <Group label={t("opt.group_backends")}>
             <Sel
               label="llm"
-              value={value.llm_backend ?? ""}
+              value={value.model_provider ?? ""}
               options={[
                 DEFAULT_OPT,
                 ["external", "external"],
-                ["sidecar", "sidecar"],
+                ["client", "client"],
               ]}
-              onChange={(v) => set({ llm_backend: (v || undefined) as RunOptions["llm_backend"] })}
+              onChange={(v) => set({ model_provider: (v || undefined) as RunOptions["model_provider"] })}
             />
             <Sel
               label="mesh"
               value={value.mesh_backend ?? ""}
               options={[
                 DEFAULT_OPT,
-                ["sidecar", "sidecar"],
+                ["client", "client"],
                 ["tripo", "tripo"],
               ]}
               onChange={(v) => set({ mesh_backend: (v || undefined) as RunOptions["mesh_backend"] })}
@@ -373,12 +373,12 @@ export default function OptionsPanel({
               value={value.image_backend ?? ""}
               options={[
                 DEFAULT_OPT,
-                ["sidecar", "sidecar"],
+                ["client", "client"],
                 ["openai", "openai"],
               ]}
               onChange={(v) => set({ image_backend: (v || undefined) as RunOptions["image_backend"] })}
             />
-            {value.mesh_backend === "sidecar" && (
+            {value.mesh_backend === "client" && (
               <Sel
                 label={t("opt.mesh_model")}
                 value={value.mesh_model ?? ""}
@@ -386,7 +386,7 @@ export default function OptionsPanel({
                 onChange={(v) => set({ mesh_model: v || undefined })}
               />
             )}
-            {value.image_backend === "sidecar" && (
+            {value.image_backend === "client" && (
               <>
                 <Sel
                   label={t("opt.image_model")}

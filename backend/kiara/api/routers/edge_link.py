@@ -326,20 +326,20 @@ async def _maybe_auto_integrate() -> None:
             settings.mesh_api_key = SecretStr(server_token)
             changed.append("mesh_base_url")
         llm_untouched = (
-            settings.llm_backend == "external"
+            settings.model_provider == "external"
             and settings.llm_base_url.strip().rstrip("/") == "https://api.openai.com/v1"
             and not settings.llm_api_key.get_secret_value()
         )
         # the llm flip is only sound when the mesh surface IS the edge tunnel —
         # with an operator-configured foreign mesh server, flipping llm to
-        # sidecar would silently route generation somewhere the operator never
+        # client would silently route generation somewhere the operator never
         # intended. mesh pointing at /api/edge is the precise adoption signal.
         if llm_untouched and settings.mesh_base_url.strip().endswith("/api/edge"):
-            # the sidecar llm backend routes through mesh_base_url — with the
+            # the client llm provider routes through mesh_base_url — with the
             # tunnel wired above this adopts the edge for llm too, strictly
             # because the factory state could not run any local model anyway
-            settings.llm_backend = "sidecar"
-            changed.append("llm_backend")
+            settings.model_provider = "client"
+            changed.append("model_provider")
         if changed:
             await save_runtime_settings(db, settings)
             # save_runtime_settings deliberately does not commit (the settings
@@ -355,9 +355,9 @@ async def _maybe_auto_integrate() -> None:
 
 
 def _runs_in_container() -> bool:
-    import os
+    from pathlib import Path
 
-    return os.path.exists("/.dockerenv")
+    return Path("/.dockerenv").exists()
 
 
 async def _dispatch_frame(edge: EdgeConnection, msg: dict) -> None:
@@ -384,6 +384,10 @@ async def _dispatch_frame(edge: EdgeConnection, msg: dict) -> None:
         edge.machine = dict(msg.get("machine") or {})
 
 
+# canonical path is /api/edge/link; the pre-consolidation /api/sidecar/link
+# stays registered so already-deployed edges (EDGE_LINK_URL baked into their
+# unit files) keep connecting until they re-pair or update
+@router.websocket("/api/edge/link")
 @router.websocket("/api/sidecar/link")
 async def sidecar_link(ws: WebSocket) -> None:
     """the tunnel endpoint. Auth model: an approved per-edge pairing token
@@ -394,7 +398,9 @@ async def sidecar_link(ws: WebSocket) -> None:
     offered = ws.query_params.get("token") or ""
     verdict, edge_row = await _ws_authenticate(offered)
     if verdict == "closed":
-        await ws.close(code=4003, reason="edge links disabled — no token configured, no edge approved")
+        await ws.close(
+            code=4003, reason="edge links disabled — no token configured, no edge approved"
+        )
         return
     if verdict == "rejected":
         await ws.close(code=4001, reason="invalid link token")
@@ -433,7 +439,10 @@ async def sidecar_link(ws: WebSocket) -> None:
                     await edge_devices.note_machine_caps(
                         db,
                         row,
-                        machine={**dict(hello.get("machine") or {}), "caps": dict(hello.get("caps") or {})},
+                        machine={
+                            **dict(hello.get("machine") or {}),
+                            "caps": dict(hello.get("caps") or {}),
+                        },
                         name=name,
                     )
         except Exception as exc:
@@ -510,7 +519,9 @@ async def _reverse_impl(path: str, request: Request, edge_name: str | None) -> R
     if not server_token:
         async with session_scope() as db:
             if not await edge_devices.any_approved_edge(db):
-                raise HTTPException(404, "edge links disabled — no token configured, no edge approved")
+                raise HTTPException(
+                    404, "edge links disabled — no token configured, no edge approved"
+                )
         # paired edges exist but the reverse view needs its own credential —
         # generate it on first use so auto-integration has something to wire
         async with session_scope() as db:
@@ -530,7 +541,13 @@ async def _reverse_impl(path: str, request: Request, edge_name: str | None) -> R
             raise HTTPException(503, "no edge connected")
     body = await request.body()
     headers = {"content-type": request.headers.get("content-type", "application/json")}
-    rid, q = await edge.request(request.method, f"/v1/{path}", body, headers)
+    return await _tunnel_forward(edge, request.method, f"/v1/{path}", body, headers)
+
+
+async def _tunnel_forward(
+    edge: EdgeConnection, method: str, tunnel_path: str, body: bytes, headers: dict
+) -> Response:
+    rid, q = await edge.request(method, tunnel_path, body, headers)
 
     async def gen():
         try:
@@ -563,6 +580,46 @@ async def _reverse_impl(path: str, request: Request, edge_name: str | None) -> R
     meta = edge.meta.get(rid, {"status": 502, "headers": {}})
     content_type = meta["headers"].get("content-type", "application/json")
     return StreamingResponse(gen(), status_code=meta["status"], media_type=content_type)
+
+
+@router.api_route(
+    "/api/edges/admin/{path:path}",
+    methods=["GET", "POST", "PUT", "DELETE"],
+)
+async def edge_admin_default(
+    path: str, request: Request, _admin=Depends(require_admin)
+) -> Response:
+    return await _edge_admin_impl(path, request, edge_name=None)
+
+
+@router.api_route(
+    "/api/edges/{edge_name}/admin/{path:path}",
+    methods=["GET", "POST", "PUT", "DELETE"],
+)
+async def edge_admin_named(
+    edge_name: str, path: str, request: Request, _admin=Depends(require_admin)
+) -> Response:
+    """admin-proxied management surface — maps to the edge's /internal/*
+    routes over the tunnel (the edge grants tunnel-originated internal
+    traffic its child credential; a public-port client can never reach
+    them). Auth is the admin session, not the edge token: the settings UI
+    never holds a tunnel credential. This is how the Clients page
+    installs/configures the managed runtime and reads residents/logs."""
+    return await _edge_admin_impl(path, request, edge_name=edge_name)
+
+
+async def _edge_admin_impl(path: str, request: Request, edge_name: str | None) -> Response:
+    if edge_name is not None:
+        edge = registry.get(edge_name)
+        if edge is None:
+            raise HTTPException(404, f"edge '{edge_name}' not connected")
+    else:
+        edge = registry.default()
+        if edge is None:
+            raise HTTPException(503, "no edge connected")
+    body = await request.body()
+    headers = {"content-type": request.headers.get("content-type", "application/json")}
+    return await _tunnel_forward(edge, request.method, f"/internal/{path}", body, headers)
 
 
 @router.get("/api/edges")
@@ -612,12 +669,10 @@ async def edge_register(body: EdgePairRequest, db: AsyncSession = Depends(get_se
 
 
 @router.get("/api/edges/pair/{edge_id}/status", response_model=EdgePairStatusResponse)
-async def edge_pair_status(
-    edge_id: str, request: Request, db: AsyncSession = Depends(get_session)
-):
+async def edge_pair_status(edge_id: str, request: Request, db: AsyncSession = Depends(get_session)):
     """The edge's own status, self-authed by its token in the bearer header."""
     auth = request.headers.get("authorization", "").strip()
-    token = auth[len("Bearer "):].strip() if auth.startswith("Bearer ") else ""
+    token = auth[len("Bearer ") :].strip() if auth.startswith("Bearer ") else ""
     result = await edge_devices.edge_status(db, edge_id=edge_id, token=token)
     if result is None:
         raise HTTPException(404, "not found")

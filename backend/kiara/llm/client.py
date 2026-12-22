@@ -114,7 +114,7 @@ def _retryable_status(status: int) -> bool:
     return status == 429 or status >= 500
 
 
-# cached capability probes older than this are re-checked live — the sidecar
+# cached capability probes older than this are re-checked live — the client
 # context window is a deploy-time property, not a model constant
 _CAPS_TTL_S = 6 * 3600
 
@@ -401,7 +401,7 @@ class LLMClient:
     async def _ensure_caps(self, role: Role) -> None:
         """Resolve this role's context window once: manual setting > cached
         caps > live probe. Cached probes expire after _CAPS_TTL_S and are
-        re-probed — a sidecar redeploy with a different ctx must not keep
+        re-probed — a client redeploy with a different ctx must not keep
         serving the stale window forever. Non-fatal — unknown stays None and
         callers keep heuristic defaults."""
         if role in self._probed_roles:
@@ -837,7 +837,7 @@ class LLMClient:
         extra_body: dict[str, Any] | None = None,
     ) -> LLMResponse:
         # local-backend slot: serializes concurrent calls into the shared
-        # sidecar GPU. External providers get io_slot=None — their calls are
+        # client GPU. External providers get io_slot=None — their calls are
         # remote I/O and must never queue behind a local cap.
         if self._io_slot is None:
             return await self._chat(
@@ -1080,36 +1080,38 @@ def make_llm(
 ) -> LLMClient:
     """Central LLM factory — resolves the configured provider backend.
 
-    ``backend`` overrides ``runtime.llm_backend`` (per-job RunOptions):
+    ``backend`` overrides ``runtime.model_provider`` (per-job RunOptions):
 
     - ``"external"`` (default): ``llm_base_url`` + ``llm_api_key`` — OpenAI,
       OpenRouter, vLLM, ... — the historical behaviour.
-    - ``"sidecar"``: the OpenAI-compatible chat endpoint hosted by the local
-      mesh-server sidecar at ``runtime.mesh_base_url`` (``mesh_api_key``
-      when the server enforces bearer auth, e.g. MESH_LAN=1). When
-      ``llm_sidecar_model`` is set it pins BOTH roles to that one local
+    - ``"client"``: the OpenAI-compatible chat endpoint hosted by the paired
+      kiara-edge client at ``runtime.mesh_base_url`` (``mesh_api_key``
+      when the endpoint enforces bearer auth, e.g. a LAN bind). When
+      ``llm_client_model`` is set it pins BOTH roles to that one local
       model; otherwise the configured role models apply there too.
     """
-    mode = backend or runtime.llm_backend
-    if mode == "sidecar":
+    mode = backend or runtime.model_provider
+    if mode == "sidecar":  # pre-consolidation lane name leaking past validation
+        mode = "client"
+    if mode == "client":
         from kiara.agent.service_slots import local_llm_slot
 
         base = runtime.mesh_base_url.strip().rstrip("/")
         if not base:
-            raise ValueError("local sidecar not configured")
-        # the sidecar serves chat under /v1/chat/completions (mesh_base_url
+            raise ValueError("local client not configured")
+        # the client serves chat under /v1/chat/completions (mesh_base_url
         # itself is version-agnostic — HttpMeshClient appends /v1 the same way)
         if not base.endswith("/v1"):
             base = f"{base}/v1"
-        model = runtime.llm_sidecar_model.strip() or None
+        model = runtime.llm_client_model.strip() or None
         # forward the HF token so lazy downloads of gated model repos work
-        # (the sidecar middleware applies it as HF_TOKEN for the process)
-        # X-Mesh-Internal marks KIARA-originated traffic — the sidecar queue
+        # (the client middleware applies it as HF_TOKEN for the process)
+        # X-Mesh-Internal marks KIARA-originated traffic — the client queue
         # classifies it under its configured internal priority
         headers = {"X-Mesh-Internal": "1"}
         if tok := runtime.hf_token.get_secret_value():
             headers["X-HF-Token"] = tok
-        # LAN-exposed sidecars enforce Authorization: Bearer — mesh_api_key
+        # LAN-exposed clients enforce Authorization: Bearer — mesh_api_key
         # doubles as the OpenAI api_key the client sends
         key = getattr(runtime, "mesh_api_key", None)
         return LLMClient(

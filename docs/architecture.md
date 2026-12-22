@@ -25,7 +25,7 @@ compose stack — only the worker talks to it (`mesh_base_url` runtime
 setting), and generated
 GLBs flow to the executor purely through `DATA_DIR` files. Beyond mesh
 generation it also hosts local text-to-image and — when
-`llm_backend="sidecar"` — the agent's LLM itself via
+`model_provider="client"` — the agent's LLM itself via
 `POST /v1/chat/completions` (OpenAI-compatible proxy onto managed
 mlx-lm/mlx-vlm/llama.cpp server subprocesses). Internally it is a multi-model host:
 a memory ledger admits residents only while `mem_headroom_mb` stays free
@@ -168,8 +168,8 @@ sequenceDiagram
   validation of standard-part calls), `cadlib/` (reviewed helpers allowed in
   the sandbox), tasks (queue payloads)
 - `llm/` — `client.py` (httpx, OpenAI-compatible; `make_llm` is the central
-  factory — `llm_backend=external` uses `llm_base_url`/`llm_api_key`,
-  `sidecar` points both roles at the mesh-server's `/v1` chat endpoint),
+  factory — `model_provider=external` uses `llm_base_url`/`llm_api_key`,
+  `client` points both roles at the paired edge's `/v1` chat endpoint),
   `structured.py`
   (parse/validate/re-ask), `tools.py` (tool-call parsing/fallbacks),
   `images.py` (EXIF→resize→JPEG→data-URL), `schemas.py` (Pydantic

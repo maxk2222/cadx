@@ -22,7 +22,7 @@ from kiara.runtime_config import RuntimeSettings, save_runtime_settings
 
 def test_backend_runoptions_reach_project_settings():
     opts = RunOptions(
-        llm_backend="sidecar",
+        model_provider="client",
         mesh_backend="tripo",
         image_backend="openai",
         mesh_model="tripo-v2",
@@ -30,7 +30,7 @@ def test_backend_runoptions_reach_project_settings():
         image_edit_model="flux-kontext",
     ).model_dump(exclude_none=True)
     merged = _merge_settings({}, opts)
-    assert merged.llm_backend == "sidecar"
+    assert merged.model_provider == "client"
     assert merged.mesh_backend == "tripo"
     assert merged.image_backend == "openai"
     assert merged.mesh_model == "tripo-v2"
@@ -40,9 +40,9 @@ def test_backend_runoptions_reach_project_settings():
 
 def test_version_options_win_over_project_settings():
     merged = _merge_settings(
-        {"mesh_backend": "tripo", "material": "pla"}, {"mesh_backend": "sidecar"}
+        {"mesh_backend": "tripo", "material": "pla"}, {"mesh_backend": "client"}
     )
-    assert merged.mesh_backend == "sidecar"  # version options win
+    assert merged.mesh_backend == "client"  # version options win
     assert merged.material == "pla"  # untouched project keys survive
 
 
@@ -63,7 +63,7 @@ def test_job_runtime_applies_overrides():
     assert jr.image_edit_model == "auto"  # no override -> runtime default
     assert jr.mesh_backend == "tripo"
     # the global snapshot is untouched
-    assert rt.mesh_model == "global-mesh" and rt.mesh_backend == "sidecar"
+    assert rt.mesh_model == "global-mesh" and rt.mesh_backend == "client"
 
 
 def test_job_runtime_no_overrides_returns_same_object():
@@ -108,8 +108,8 @@ def test_new_secret_fields_not_public():
 
 def test_settings_update_accepts_new_fields():
     body = SettingsUpdate(
-        llm_backend="sidecar",
-        llm_sidecar_model="qwen3",
+        model_provider="client",
+        llm_client_model="qwen3",
         mesh_backend="tripo",
         image_backend="openai",
         tripo_api_key="tk",
@@ -119,7 +119,7 @@ def test_settings_update_accepts_new_fields():
     )
     fields = body.model_fields_set
     for f in (
-        "llm_backend",
+        "model_provider",
         "mesh_backend",
         "image_backend",
         "tripo_api_key",
@@ -283,7 +283,7 @@ async def test_mesh_proxy_passthroughs(client, monkeypatch):
 
 
 async def test_llm_models_endpoint_external(client, monkeypatch):
-    await _set_runtime(llm_backend="external", llm_base_url="https://llm.test/v1")
+    await _set_runtime(model_provider="external", llm_base_url="https://llm.test/v1")
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/v1/models":
@@ -305,8 +305,8 @@ async def test_llm_models_endpoint_external(client, monkeypatch):
         await _clear_runtime()
 
 
-async def test_llm_models_endpoint_sidecar(client, monkeypatch):
-    await _set_runtime(llm_backend="sidecar", mesh_base_url="http://sidecar.test")
+async def test_llm_models_endpoint_client(client, monkeypatch):
+    await _set_runtime(model_provider="client", mesh_base_url="http://sidecar.test")
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/v1/models":
@@ -331,7 +331,7 @@ async def test_llm_models_endpoint_sidecar(client, monkeypatch):
         _mock_httpx(monkeypatch, handler)
         r = await client.get("/api/settings/llm-models")
         body = r.json()
-        assert body["backend"] == "sidecar"
+        assert body["backend"] == "client"
         # only kind=="llm" listed, vision+downloaded flags mapped through
         assert body["models"] == [
             {"id": "qwen3", "vision": True, "downloaded": True, "context_tokens": 262144}
@@ -340,13 +340,13 @@ async def test_llm_models_endpoint_sidecar(client, monkeypatch):
         await _clear_runtime()
 
 
-async def test_llm_models_endpoint_sidecar_unconfigured(client):
-    # sidecar backend selected but no mesh_base_url -> clean error, no 500
-    await _set_runtime(llm_backend="sidecar")
+async def test_llm_models_endpoint_client_unconfigured(client):
+    # client provider selected but no mesh_base_url -> clean error, no 500
+    await _set_runtime(model_provider="client")
     try:
         r = await client.get("/api/settings/llm-models")
         body = r.json()
-        assert body["backend"] == "sidecar"
+        assert body["backend"] == "client"
         assert body["models"] == [] and "not configured" in body["error"]
     finally:
         await _clear_runtime()
@@ -357,14 +357,14 @@ async def test_settings_out_new_fields(client):
         mesh_backend="tripo",
         tripo_api_key=SecretStr("tk-secret"),
         image_backend="openai",
-        llm_backend="sidecar",
+        model_provider="client",
         mesh_base_url="http://sidecar.test",
     )
     try:
         r = await client.get("/api/settings")
         assert r.status_code == 200
         body = r.json()
-        assert body["llm_backend"] == "sidecar"
+        assert body["model_provider"] == "client"
         assert body["mesh_backend"] == "tripo"
         assert body["image_backend"] == "openai"
         assert body["tripo_api_key_set"] is True

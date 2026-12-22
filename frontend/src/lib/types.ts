@@ -113,9 +113,9 @@ export interface RunOptions {
   max_repairs?: number;
   pass_score?: number;
   /** backend overrides — null/undefined = use the global setting */
-  llm_backend?: "external" | "sidecar" | null;
-  mesh_backend?: "sidecar" | "tripo" | null;
-  image_backend?: "sidecar" | "openai" | null;
+  model_provider?: "external" | "client" | null;
+  mesh_backend?: "client" | "tripo" | null;
+  image_backend?: "client" | "openai" | null;
   mesh_model?: string | null;
   image_model?: string | null;
   image_edit_model?: string | null;
@@ -941,7 +941,7 @@ export interface LiveRenders {
 }
 
 export interface Settings {
-  llm_backend: "external" | "sidecar";
+  model_provider: "external" | "client";
   llm_base_url: string;
   llm_model_vision: string;
   llm_model_code: string;
@@ -959,7 +959,7 @@ export interface Settings {
   llm_degenerate_stall_s: number;
   llm_extra_body: string;
   llm_tools: "auto" | "on" | "off";
-  llm_sidecar_model: string;
+  llm_client_model: string;
   agent_max_iterations: number;
   agent_max_repairs: number;
   agent_pass_score: number;
@@ -1017,12 +1017,12 @@ export interface Settings {
   topopt_default_volfrac: number;
   topopt_default_rmin_mm: number;
   mesh_base_url: string;
-  mesh_backend: "sidecar" | "tripo";
+  mesh_backend: "client" | "tripo";
   mesh_model: string;
   tripo_api_base: string;
   tripo_model: string;
   tripo_api_key_set: boolean;
-  image_backend: "sidecar" | "openai";
+  image_backend: "client" | "openai";
   image_model: string;
   image_edit_model: string;
   image_openai_model: string;
@@ -1104,7 +1104,7 @@ export interface MeshModelInfo {
   name: string;
   device: string;
   backend: string;
-  /** the sidecar hosts llm / mesh / image adapter families */
+  /** the client hosts llm / mesh / image adapter families */
   kind: "mesh" | "image" | "llm";
   supports_multiview: boolean;
   max_images: number;
@@ -1118,7 +1118,7 @@ export interface MeshModelInfo {
   supports_edit: boolean;
   /** edit-only adapter — cannot do text-to-image */
   requires_image: boolean;
-  /** weights present on the sidecar host (downloadable when false) */
+  /** weights present on the client host (downloadable when false) */
   downloaded: boolean;
   /** a download job is currently running for this model */
   downloading: boolean;
@@ -1134,13 +1134,13 @@ export interface MeshModelInfo {
   unavailable_reason?: string | null;
   /** effective context window the llm adapter serves at (llm kind only) */
   context_len: number | null;
-  /** pinned residents are never evicted by the sidecar queue */
+  /** pinned residents are never evicted by the client queue */
   pinned: boolean;
   /** user-registered model (custom HF repo) — can be unregistered */
   custom: boolean;
 }
 
-/** GET /mesh/queue — scheduler state of the sidecar. */
+/** GET /mesh/queue — scheduler state of the client. */
 export interface MeshQueue {
   jobs: {
     id: string;
@@ -1172,7 +1172,7 @@ export interface MeshDownloadStatus {
 
 /** GET /settings/llm-models — models offered by the active LLM backend. */
 export interface LlmModelsResult {
-  backend: "external" | "sidecar";
+  backend: "external" | "client";
   models: {
     id: string;
     vision: boolean;
@@ -1194,7 +1194,7 @@ export interface MeshHealth {
   vram_total_mb?: number | null;
 }
 
-/** GET/PUT /settings/mesh-config — the sidecar's runtime-mutable scheduling
+/** GET/PUT /settings/mesh-config — the client's runtime-mutable scheduling
  * knobs, proxied by the backend (the GUI never holds the bearer key). */
 export interface MeshConfigView {
   config: Record<

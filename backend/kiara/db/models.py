@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field, field_validator
 from sqlalchemy import JSON, Column, UniqueConstraint, event, inspect
 from sqlmodel import Field as SField
 from sqlmodel import SQLModel
@@ -125,10 +125,14 @@ class ProjectSettings(BaseModel):
     gen_mode: GenMode = "auto"
     mesh_model: str = ""
     # provider backend overrides (None -> runtime default); RunOptions carries
-    # the same keys so per-run options merge over these project defaults
-    llm_backend: Literal["external", "sidecar"] | None = None
-    mesh_backend: Literal["sidecar", "tripo"] | None = None
-    image_backend: Literal["sidecar", "openai"] | None = None
+    # the same keys so per-run options merge over these project defaults.
+    # "client" = the paired kiara-edge client; stored "sidecar" rows migrate
+    # on read via the field alias/validators below
+    model_provider: Literal["external", "client"] | None = Field(
+        default=None, validation_alias=AliasChoices("model_provider", "llm_backend")
+    )
+    mesh_backend: Literal["client", "tripo"] | None = None
+    image_backend: Literal["client", "openai"] | None = None
     image_model: str | None = None  # empty/None -> runtime default
     image_edit_model: str | None = None
     mesh_steps: int | None = None
@@ -143,6 +147,13 @@ class ProjectSettings(BaseModel):
     topopt: bool = False  # apply topology optimization after base generation
     topopt_volfrac: float | None = None
     topopt_iterations: int | None = None
+
+    @field_validator("model_provider", "mesh_backend", "image_backend", mode="before")
+    @classmethod
+    def _migrate_sidecar_value(cls, value):
+        # rows written before the client-consolidation carry the old lane
+        # name — same unit, new term
+        return "client" if value == "sidecar" else value
 
 
 EVAL_PROJECT_PREFIX = "eval:"

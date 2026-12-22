@@ -163,7 +163,7 @@ docker run --device=/dev/kfd --device=/dev/dri --group-add video \
 mesh_server/scripts/install_step1x.sh    # Step1X-3D (CUDA only)
 mesh_server/scripts/install_omni.sh      # Hunyuan3D-Omni (torch MPS/CUDA/ROCm)
 
-# local LLMs for llm_backend=sidecar (kind="llm" catalog — see mesh-server-api.md)
+# local LLMs for model_provider=client (kind="llm" catalog — see mesh-server-api.md)
 mesh_server/scripts/install_llm.sh     # dedicated .venv-llm on arm64 macOS,
                                        # llama.cpp llm extra on other hosts
 ```
